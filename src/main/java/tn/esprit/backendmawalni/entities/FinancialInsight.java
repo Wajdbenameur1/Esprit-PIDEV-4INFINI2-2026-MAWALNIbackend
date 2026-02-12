@@ -2,6 +2,7 @@ package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import tn.esprit.backendmawalni.entities.enums.IndicatorType;
 
 import java.time.LocalDateTime;
 

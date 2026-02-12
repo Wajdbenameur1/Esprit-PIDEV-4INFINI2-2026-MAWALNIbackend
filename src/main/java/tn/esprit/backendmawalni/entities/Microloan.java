@@ -25,6 +25,8 @@ public class Microloan {
     private LoanStatus status;
 
     @ManyToOne
+    @JoinColumn(name = "user_id")
+
     private User user;
 
     @OneToMany(mappedBy = "loan")

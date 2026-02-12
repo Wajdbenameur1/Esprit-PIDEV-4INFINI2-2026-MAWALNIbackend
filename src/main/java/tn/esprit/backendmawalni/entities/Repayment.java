@@ -19,6 +19,7 @@ public class Repayment {
     @ManyToOne
     private Microloan loan;
     @ManyToOne
+    @JoinColumn(name = "user_id")
     private User user;
 }
 

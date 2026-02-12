@@ -37,7 +37,7 @@ public class User {
     @OneToMany(mappedBy = "user")
     private List<SupplierCard> supplierCards;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<Blog> blogs;
 
     @OneToOne(mappedBy = "user", cascade = CascadeType.ALL)
@@ -50,19 +50,19 @@ public class User {
     @OneToMany(mappedBy = "user")
     private List<Project> projects;
 
-    @OneToMany(mappedBy = "project.user")
+    @OneToMany(mappedBy = "user")
     private List<Document> documents;
 
-    @OneToMany(mappedBy = "project.user")
+    @OneToMany(mappedBy = "user")
     private List<Revenue> revenues;
 
-    @OneToMany(mappedBy = "project.user")
+    @OneToMany(mappedBy = "user")
     private List<Expenses> expenses;
 
-    @OneToMany(mappedBy = "project.user")
+    @OneToMany(mappedBy = "user")
     private List<FinancialSnapshot> financialSnapshots;
 
-    @OneToMany(mappedBy = "project.user")
+    @OneToMany(mappedBy = "user")
     private List<RiskAssessment> riskAssessments;
     @OneToMany(mappedBy = "user")
     private List<Insurance> insurances;

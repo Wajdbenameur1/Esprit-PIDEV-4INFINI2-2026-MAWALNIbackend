@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.entities;
+package tn.esprit.backendmawalni.entities.enums;
 
 public enum IndicatorType {
     FPI,

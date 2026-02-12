@@ -25,6 +25,7 @@ public class Insurance {
     @OneToOne(mappedBy = "insurance")
     private Microloan microloan;
     @ManyToOne
+    @JoinColumn(name = "user_id")
     private User user;
 
 }
