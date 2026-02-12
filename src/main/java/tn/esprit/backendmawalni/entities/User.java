@@ -67,4 +67,10 @@ public class User {
 
     @OneToMany(mappedBy = "project.user")
     private List<RiskAssessment> riskAssessments;
+    @OneToMany(mappedBy = "user")
+    private List<Insurance> insurances;
+    @OneToMany(mappedBy = "user")
+    private List<Repayment> repayments;
+
+
 }
