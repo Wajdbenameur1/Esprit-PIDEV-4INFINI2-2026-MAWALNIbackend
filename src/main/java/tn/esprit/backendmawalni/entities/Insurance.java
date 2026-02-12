@@ -24,5 +24,8 @@ public class Insurance {
     private InsuranceStatus status;
     @OneToOne(mappedBy = "insurance")
     private Microloan microloan;
+    @ManyToOne
+    private User user;
+
 }
 
