@@ -17,6 +17,7 @@ public class CardAccount {
     private Long accountId;
 
     private String accountNumber;
+
     private BigDecimal balance;
 
     @Enumerated(EnumType.STRING)
@@ -24,9 +25,12 @@ public class CardAccount {
 
     private LocalDateTime createdAt;
 
-    @OneToMany(mappedBy = "account")
-    private List<AccountTransaction> transactions;
-    @OneToOne(mappedBy = "account", cascade = CascadeType.ALL)
-    private SupplierCard supplierCard;
-}
+    // One account belongs to one user
+    @ManyToOne
+    @JoinColumn(name = "user_id")
+    private User user;
 
+    // One account can have many supplier cards
+    @OneToMany(mappedBy = "cardAccount", cascade = CascadeType.ALL)
+    private List<SupplierCard> supplierCards;
+}
