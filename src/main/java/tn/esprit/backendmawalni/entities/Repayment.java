@@ -16,8 +16,9 @@ public class Repayment {
     private Double amount;
     private LocalDate repaymentDate;
     private String status;
-
     @ManyToOne
     private Microloan loan;
+    @ManyToOne
+    private User user;
 }
 

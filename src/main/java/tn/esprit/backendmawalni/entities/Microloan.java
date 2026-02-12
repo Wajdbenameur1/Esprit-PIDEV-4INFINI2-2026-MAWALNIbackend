@@ -34,5 +34,6 @@ public class Microloan {
     @OneToOne
     @JoinColumn(name = "insurance_id")
     private Insurance insurance;
+
 }
 
