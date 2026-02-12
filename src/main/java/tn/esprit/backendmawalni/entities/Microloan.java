@@ -3,6 +3,8 @@ package tn.esprit.backendmawalni.entities;
 import jakarta.persistence.*;
 import lombok.Data;
 import tn.esprit.backendmawalni.entities.enums.LoanStatus;
+import java.util.List;
+
 
 import java.time.LocalDate;
 import java.util.List;

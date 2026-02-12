@@ -27,25 +27,41 @@ public class User {
     private Role role;
     private Double salary;
 
-    @OneToMany(mappedBy = "user")
-    private List<Project> projects;
-
+    // Relations existantes
     @OneToMany(mappedBy = "user")
     private List<Microloan> loans;
 
     @OneToMany(mappedBy = "user")
     private List<Complaints> complaints;
+
     @OneToMany(mappedBy = "user")
     private List<SupplierCard> supplierCards;
 
     @OneToMany(mappedBy = "user")
-    private List<Blog>blogs;
+    private List<Blog> blogs;
+
     @OneToOne(mappedBy = "user", cascade = CascadeType.ALL)
     private CreditScore creditScore;
+
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<PartnerEntreprise> partnerEntreprises;
 
+    // 🔹 Relations avec tes nouvelles entités ameni
+    @OneToMany(mappedBy = "user")
+    private List<Project> projects;
 
+    @OneToMany(mappedBy = "project.user")
+    private List<Document> documents;
 
+    @OneToMany(mappedBy = "project.user")
+    private List<Revenue> revenues;
+
+    @OneToMany(mappedBy = "project.user")
+    private List<Expenses> expenses;
+
+    @OneToMany(mappedBy = "project.user")
+    private List<FinancialSnapshot> financialSnapshots;
+
+    @OneToMany(mappedBy = "project.user")
+    private List<RiskAssessment> riskAssessments;
 }
-

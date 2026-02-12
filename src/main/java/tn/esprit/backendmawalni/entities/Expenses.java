@@ -1,22 +1,26 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.*;
+
+import java.time.LocalDate;
 
 @Entity
 @Data
+@NoArgsConstructor
+@AllArgsConstructor
 public class Expenses {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long expenseId;
 
-    private String description;
+    private String category;
     private Double amount;
-    private String activity;
+    private LocalDate date;
+    private Boolean recurring;
 
     @ManyToOne
     @JoinColumn(name = "project_id")
     private Project project;
 }
-
