@@ -1,11 +1,15 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.*;
 
 import java.time.LocalDateTime;
-
 @Entity
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+
 @Data
 public class Comments {
 

@@ -14,7 +14,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CommentsController {
 
-    private final CommentsService commentsService;
+    private  CommentsService commentsService;
 
     // GET ALL
     @GetMapping
@@ -36,11 +36,11 @@ public class CommentsController {
     }
 
     // UPDATE
-    @PutMapping("/{id}")
+    /*@PutMapping("/{id}")
     public ResponseEntity<Comments> updateComment(@PathVariable Long id, @RequestBody Comments comment) {
         Comments updated = commentsService.updateComment(id, comment);
         return ResponseEntity.ok(updated);
-    }
+    }*/
 
     // DELETE
     @DeleteMapping("/{id}")

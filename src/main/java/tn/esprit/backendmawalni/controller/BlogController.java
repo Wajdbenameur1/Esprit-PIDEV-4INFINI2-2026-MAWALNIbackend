@@ -12,9 +12,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/blogs")
 @RequiredArgsConstructor
+
 public class BlogController {
 
-    private final BlogService blogService;
+    private  BlogService blogService;
 
     // GET ALL
     @GetMapping
@@ -36,11 +37,11 @@ public class BlogController {
     }
 
     // UPDATE
-    @PutMapping("/{id}")
+    /*@PutMapping("/{id}")
     public ResponseEntity<Blog> updateBlog(@PathVariable Long id, @RequestBody Blog blog) {
-        Blog updated = blogService.updateBlog(id, blog);
-        return ResponseEntity.ok(updated);
-    }
+        //Blog updated = blogService.updateBlog(id, blog);
+        //return ResponseEntity.ok(updated);
+    }*/
 
     // DELETE
     @DeleteMapping("/{id}")
@@ -50,9 +51,9 @@ public class BlogController {
     }
 
     // LIKE un blog
-    @PostMapping("/{id}/like")
+    /*@PostMapping("/{id}/like")
     public ResponseEntity<Blog> likeBlog(@PathVariable Long id) {
-        Blog liked = blogService.likeBlog(id);
-        return ResponseEntity.ok(liked);
-    }
+        //Blog liked = blogService.likeBlog(id);
+        //return ResponseEntity.ok(liked);
+    }*/
 }
