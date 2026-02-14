@@ -1,15 +1,12 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import lombok.Data;
 import tn.esprit.backendmawalni.entities.enums.AccountStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Entity
-@Data
 public class CardAccount {
 
     @Id
@@ -25,12 +22,58 @@ public class CardAccount {
 
     private LocalDateTime createdAt;
 
-    // One account belongs to one user
-    @ManyToOne
-    @JoinColumn(name = "user_id")
-    private User user;
+    // @OneToMany(mappedBy = "cardAccount")
+    // private List<SupplierCard> supplierCards;
 
-    // One account can have many supplier cards
-    @OneToMany(mappedBy = "cardAccount", cascade = CascadeType.ALL)
-    private List<SupplierCard> supplierCards;
+    public CardAccount() {
+    }
+
+    public Long getAccountId() {
+        return accountId;
+    }
+
+    public void setAccountId(Long accountId) {
+        this.accountId = accountId;
+    }
+
+    public String getAccountNumber() {
+        return accountNumber;
+    }
+
+    public void setAccountNumber(String accountNumber) {
+        this.accountNumber = accountNumber;
+    }
+
+    public BigDecimal getBalance() {
+        return balance;
+    }
+
+    public void setBalance(BigDecimal balance) {
+        this.balance = balance;
+    }
+
+    public AccountStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(AccountStatus status) {
+        this.status = status;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    // COMMENTÉ TEMPORAIREMENT
+    // public List<SupplierCard> getSupplierCards() {
+    //     return supplierCards;
+    // }
+    //
+    // public void setSupplierCards(List<SupplierCard> supplierCards) {
+    //     this.supplierCards = supplierCards;
+    // }
 }

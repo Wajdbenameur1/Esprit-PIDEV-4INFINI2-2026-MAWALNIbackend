@@ -1,20 +1,17 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import lombok.Data;
 import tn.esprit.backendmawalni.entities.enums.CardStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
 
 @Entity
-@Data
 public class SupplierCard {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long cardId;
+    private Long supplierCardId;
 
     private String cardNumber;
 
@@ -27,17 +24,78 @@ public class SupplierCard {
 
     private LocalDate expirationDate;
 
-    // Many cards belong to one CardAccount
     @ManyToOne
     @JoinColumn(name = "account_id")
     private CardAccount cardAccount;
 
-    // If needed: card owner
-    @ManyToOne
-    @JoinColumn(name = "user_id")
-    private User user;
+    // @OneToMany(mappedBy = "supplierCard")
+    // private List<AccountTransaction> accountTransactions;
 
-    // One card has many transactions
-    @OneToMany(mappedBy = "supplierCard", cascade = CascadeType.ALL)
-    private List<AccountTransaction> transactions;
+    public SupplierCard() {
+    }
+
+    public Long getSupplierCardId() {
+        return supplierCardId;
+    }
+
+    public void setSupplierCardId(Long supplierCardId) {
+        this.supplierCardId = supplierCardId;
+    }
+
+    public String getCardNumber() {
+        return cardNumber;
+    }
+
+    public void setCardNumber(String cardNumber) {
+        this.cardNumber = cardNumber;
+    }
+
+    public BigDecimal getBalance() {
+        return balance;
+    }
+
+    public void setBalance(BigDecimal balance) {
+        this.balance = balance;
+    }
+
+    public CardStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(CardStatus status) {
+        this.status = status;
+    }
+
+    public LocalDate getIssueDate() {
+        return issueDate;
+    }
+
+    public void setIssueDate(LocalDate issueDate) {
+        this.issueDate = issueDate;
+    }
+
+    public LocalDate getExpirationDate() {
+        return expirationDate;
+    }
+
+    public void setExpirationDate(LocalDate expirationDate) {
+        this.expirationDate = expirationDate;
+    }
+
+    public CardAccount getCardAccount() {
+        return cardAccount;
+    }
+
+    public void setCardAccount(CardAccount cardAccount) {
+        this.cardAccount = cardAccount;
+    }
+
+    // COMMENTÉ TEMPORAIREMENT
+    // public List<AccountTransaction> getAccountTransactions() {
+    //     return accountTransactions;
+    // }
+    //
+    // public void setAccountTransactions(List<AccountTransaction> accountTransactions) {
+    //     this.accountTransactions = accountTransactions;
+    // }
 }
