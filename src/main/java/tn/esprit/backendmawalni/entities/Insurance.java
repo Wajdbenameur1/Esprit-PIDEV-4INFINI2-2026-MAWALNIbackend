@@ -2,12 +2,16 @@ package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import tn.esprit.backendmawalni.entities.enums.InsuranceStatus;
 
 import java.time.LocalDate;
-
+@Setter
+@Getter
 @Entity
 @Data
+
 public class Insurance {
 
     @Id

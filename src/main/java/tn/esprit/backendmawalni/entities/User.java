@@ -1,13 +1,12 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import tn.esprit.backendmawalni.entities.enums.Role;
 
 import java.util.List;
-
+@Getter
+@Setter
 @Entity
 @Data
 @NoArgsConstructor
@@ -17,7 +16,6 @@ public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long userId;
-
     private String name;
     private String email;
     private String password;
