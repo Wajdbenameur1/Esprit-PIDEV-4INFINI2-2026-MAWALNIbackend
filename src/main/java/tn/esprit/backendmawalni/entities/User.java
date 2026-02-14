@@ -33,6 +33,9 @@ public class User {
     private List<Complaints> complaints;
 
     @OneToMany(mappedBy = "user")
+    private List<BlockedAccount> blockedAccountList;
+
+    @OneToMany(mappedBy = "user")
     private List<SupplierCard> supplierCards;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
