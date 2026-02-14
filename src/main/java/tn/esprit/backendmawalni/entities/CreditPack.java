@@ -22,4 +22,7 @@ public class CreditPack {
 
     @OneToMany(mappedBy = "creditPack")
     private List<Project> projects;
+    @ManyToOne
+    @JoinColumn(name = "user_id")
+    private User user;
 }
