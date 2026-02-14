@@ -1,14 +1,14 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.List;
 
 @Entity
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
+@Getter
+@Setter
 public class CreditPack {
 
     @Id
@@ -22,7 +22,9 @@ public class CreditPack {
 
     @OneToMany(mappedBy = "creditPack")
     private List<Project> projects;
+
     @ManyToOne
     @JoinColumn(name = "user_id")
     private User user;
+
 }

@@ -1,14 +1,14 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.time.LocalDate;
 
 @Entity
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
+@Getter
+@Setter
 public class Revenue {
 
     @Id
@@ -23,7 +23,9 @@ public class Revenue {
     @ManyToOne
     @JoinColumn(name = "project_id")
     private Project project;
+
     @ManyToOne
     @JoinColumn(name = "user_id")
     private User user;
+
 }

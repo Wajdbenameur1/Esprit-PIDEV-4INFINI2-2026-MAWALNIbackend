@@ -1,38 +1,35 @@
 package tn.esprit.backendmawalni.services;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.CreditPack;
 import tn.esprit.backendmawalni.repositories.CreditPackRepository;
 
 import java.util.List;
-import java.util.Optional;
 
 @Service
+@RequiredArgsConstructor
 public class CreditPackService {
 
     private final CreditPackRepository creditPackRepository;
 
-    public CreditPackService(CreditPackRepository creditPackRepository) {
-        this.creditPackRepository = creditPackRepository;
-    }
-
-    // GET ALL
+    // ─── GET ALL ───
     public List<CreditPack> getAll() {
         return creditPackRepository.findAll();
     }
 
-    // GET ONE
+    // ─── GET BY ID ───
     public CreditPack getById(Long id) {
         return creditPackRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("CreditPack not found with id: " + id));
     }
 
-    // CREATE
+    // ─── CREATE ───
     public CreditPack create(CreditPack creditPack) {
         return creditPackRepository.save(creditPack);
     }
 
-    // UPDATE
+    // ─── UPDATE ───
     public CreditPack update(Long id, CreditPack updatedPack) {
         CreditPack existing = creditPackRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("CreditPack not found with id: " + id));
@@ -43,11 +40,12 @@ public class CreditPackService {
         return creditPackRepository.save(existing);
     }
 
-    // DELETE
-    public void delete(Long id) {
+    // ─── DELETE ───
+    public boolean delete(Long id) {
         if (!creditPackRepository.existsById(id)) {
-            throw new RuntimeException("CreditPack not found with id: " + id);
+            return false;
         }
         creditPackRepository.deleteById(id);
+        return true;
     }
 }
