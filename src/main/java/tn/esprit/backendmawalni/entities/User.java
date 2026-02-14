@@ -1,5 +1,7 @@
 package tn.esprit.backendmawalni.entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -20,10 +22,12 @@ public class User {
 
     private String name;
     private String email;
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
     private String address;
     private String numTelephone;
     private String photoUrl;
+    @Enumerated(EnumType.STRING)
     private Role role;
     private Double salary;
 
@@ -32,9 +36,11 @@ public class User {
     private List<Microloan> loans;
 
     @OneToMany(mappedBy = "user")
+    @JsonIgnore
     private List<Complaints> complaints;
 
     @OneToMany(mappedBy = "user")
+    @JsonIgnore
     private List<BlockedAccount> blockedAccountList;
 
     @OneToMany(mappedBy = "user")
