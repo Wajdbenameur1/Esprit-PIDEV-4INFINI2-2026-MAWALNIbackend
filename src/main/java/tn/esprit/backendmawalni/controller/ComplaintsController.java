@@ -13,7 +13,7 @@ import java.util.List;
 @CrossOrigin("*")
 
 public class ComplaintsController {
-    @Autowired
+
     private ComplaintsService complaintsService;
 
     // CREATE

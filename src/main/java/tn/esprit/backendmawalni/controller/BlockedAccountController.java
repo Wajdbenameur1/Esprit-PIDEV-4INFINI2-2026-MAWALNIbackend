@@ -11,7 +11,6 @@ import java.util.List;
 @RequestMapping("/blocked-accounts")
 @CrossOrigin("*")
 public class BlockedAccountController {
-    @Autowired
     private BlockedAccountService service;
 
     // CREATE

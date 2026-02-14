@@ -10,7 +10,7 @@ import java.util.List;
 @RequestMapping("/early-withdrawals")
 @CrossOrigin("*")
 public class EarlyWithdrawalController {
-    @Autowired
+
     private EarlyWithdrawalService service;
 
     // CREATE (linked to blockedAccount)

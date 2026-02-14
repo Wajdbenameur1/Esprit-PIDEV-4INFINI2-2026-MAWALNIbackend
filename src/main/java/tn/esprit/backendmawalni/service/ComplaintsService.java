@@ -2,11 +2,12 @@ package tn.esprit.backendmawalni.service;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import tn.esprit.backendmawalni.Repository.ComplaintRepository;
+import tn.esprit.backendmawalni.Repository.UserRepository;
 import tn.esprit.backendmawalni.entities.Complaints;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.ComplaintStatus;
-import tn.esprit.backendmawalni.repository.ComplaintRepository;
-import tn.esprit.backendmawalni.repository.UserRepository;
+
 
 import java.time.LocalDateTime;
 import java.util.List;

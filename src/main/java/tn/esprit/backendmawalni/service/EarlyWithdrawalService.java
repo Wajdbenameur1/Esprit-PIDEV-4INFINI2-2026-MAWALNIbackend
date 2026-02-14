@@ -2,10 +2,11 @@ package tn.esprit.backendmawalni.service;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import tn.esprit.backendmawalni.Repository.BlockedAccountRepository;
+import tn.esprit.backendmawalni.Repository.EarlyWithdrawalRepository;
 import tn.esprit.backendmawalni.entities.BlockedAccount;
 import tn.esprit.backendmawalni.entities.EarlyWithdrawal;
-import tn.esprit.backendmawalni.repository.BlockedAccountRepository;
-import tn.esprit.backendmawalni.repository.EarlyWithdrawalRepository;
+
 
 import java.time.LocalDateTime;
 import java.util.List;

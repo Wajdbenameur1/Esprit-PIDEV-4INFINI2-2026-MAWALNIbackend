@@ -2,11 +2,11 @@ package tn.esprit.backendmawalni.service;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import tn.esprit.backendmawalni.Repository.BlockedAccountRepository;
+import tn.esprit.backendmawalni.Repository.UserRepository;
 import tn.esprit.backendmawalni.entities.BlockedAccount;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
-import tn.esprit.backendmawalni.repository.BlockedAccountRepository;
-import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;

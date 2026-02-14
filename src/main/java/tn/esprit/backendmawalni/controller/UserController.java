@@ -1,45 +1,64 @@
 package tn.esprit.backendmawalni.controller;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import tn.esprit.backendmawalni.entities.User;
+import tn.esprit.backendmawalni.dto.UserRequestDTO;
+import tn.esprit.backendmawalni.dto.UserResponseDTO;
 import tn.esprit.backendmawalni.service.UserService;
 
 import java.util.List;
+
 @RestController
 @RequestMapping("/users")
-@CrossOrigin("*")
+@RequiredArgsConstructor
 public class UserController {
-    @Autowired
-    private UserService userService;
+
+    final private UserService userService;
 
     // CREATE
     @PostMapping("/add")
-    public User addUser(@RequestBody User user) {
-        return userService.addUser(user);
+    public ResponseEntity<UserResponseDTO> addUser(@RequestBody UserRequestDTO requestDto) {
+        UserResponseDTO created = userService.createUser(requestDto);
+        return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
     // READ ALL
     @GetMapping("/all")
-    public List<User> getAll() {
-        return userService.getAllUsers();
+    public ResponseEntity<List<UserResponseDTO>> getAll() {
+        return ResponseEntity.ok(userService.getAllUsers());
     }
 
     // READ ONE
     @GetMapping("/{id}")
-    public User getOne(@PathVariable Long id) {
-        return userService.getUserById(id);
+    public ResponseEntity<UserResponseDTO> getOne(@PathVariable Long id) {
+        UserResponseDTO user = userService.getUserById(id);
+        if (user == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(user);
     }
 
     // UPDATE
     @PutMapping("/{id}")
-    public User update(@PathVariable Long id, @RequestBody User user) {
-        return userService.updateUser(id, user);
+    public ResponseEntity<UserResponseDTO> update(
+            @PathVariable Long id,
+            @RequestBody UserRequestDTO requestDto) {
+        UserResponseDTO updated = userService.updateUser(id, requestDto);
+        if (updated == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(updated);
     }
 
     // DELETE
     @DeleteMapping("/delete/{id}")
-    public void delete(@PathVariable Long id) {
-        userService.deleteUser(id);
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        boolean deleted = userService.deleteUser(id);
+        return deleted
+                ? ResponseEntity.noContent().build()
+                : ResponseEntity.notFound().build();
     }
 }

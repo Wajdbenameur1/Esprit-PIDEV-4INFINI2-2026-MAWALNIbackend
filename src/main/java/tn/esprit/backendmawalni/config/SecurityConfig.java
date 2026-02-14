@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.config;
+/*package tn.esprit.backendmawalni.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -56,4 +56,4 @@ public class SecurityConfig {  // ou WebSecurityConfig, SecurityConfiguration...
 
         return source;
     }
-}
+}*/
