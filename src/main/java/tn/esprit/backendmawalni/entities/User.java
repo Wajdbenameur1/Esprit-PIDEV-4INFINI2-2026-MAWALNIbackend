@@ -53,16 +53,16 @@ public class User {
     @OneToMany(mappedBy = "user")
     private List<Project> projects;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "project.user")
     private List<Document> documents;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "project.user")
     private List<Revenue> revenues;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "project.user")
     private List<Expenses> expenses;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "project.user")
     private List<FinancialSnapshot> financialSnapshots;
 
     @OneToMany(mappedBy = "project.user")
