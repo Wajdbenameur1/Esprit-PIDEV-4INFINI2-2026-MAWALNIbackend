@@ -1,9 +1,11 @@
-/*package tn.esprit.backendmawalni.config;
+package tn.esprit.backendmawalni.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -13,23 +15,41 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
-public class SecurityConfig {  // ou WebSecurityConfig, SecurityConfiguration...
+public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))  // ← très important !
-                .csrf(csrf -> csrf.disable())  // désactive si API pure (sinon configure correctement)
+                // Activation de CORS (doit être avant les règles d'autorisation)
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
 
-                // Tes règles d'autorisation
+                // Désactivation de CSRF (standard pour une API REST en développement)
+                .csrf(csrf -> csrf.disable())
+
+                // Règles d'autorisation - L'ORDRE EST TRÈS IMPORTANT
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/public/**").permitAll()
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .anyRequest().authenticated()
+                                // ────────────────────────────────────────────────────────────────
+                                // TOUS les endpoints d'authentification sont publics
+                                .requestMatchers("/api/auth/**").permitAll()
+
+                                // Autres endpoints publics si besoin
+                                .requestMatchers("/api/public/**").permitAll()
+                                .requestMatchers("/error").permitAll()           // utile pour les erreurs
+                                .requestMatchers("/actuator/**").permitAll()     // si tu utilises actuator
+
+                                // Endpoints admin protégés (exemple)
+                                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+
+                                // Tout le reste nécessite une authentification
+                                .anyRequest().authenticated()
+                        // ────────────────────────────────────────────────────────────────
                 );
 
-        // Optionnel : si tu utilises JWT ou autre
-        // .oauth2ResourceServer(...) ou .httpBasic() ou .formLogin() etc.
+        // Si tu veux activer l'authentification basique temporairement (pour tester)
+        // .httpBasic(withDefaults());
+
+        // Si tu utilises JWT plus tard, tu ajouteras ici :
+        // .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
 
         return http.build();
     }
@@ -38,22 +58,37 @@ public class SecurityConfig {  // ou WebSecurityConfig, SecurityConfiguration...
     CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // ← Mets tes origines ici (change en prod !)
+        // Origines autorisées en développement
         configuration.setAllowedOrigins(List.of(
-                "http://localhost:4200",       // Angular dev
-                "http://127.0.0.1:4200",
-                "https://ton-frontend.com"     // ← ajoute ton domaine prod
+                "http://localhost:4200",
+                "http://127.0.0.1:4200"
+                // Ajoute ton domaine de production plus tard :
+                // "https://ton-app-frontend.com"
         ));
 
+        // Méthodes autorisées
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("*"));           // ou liste précise : "Authorization", "Content-Type"...
-        configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition")); // si besoin
-        configuration.setAllowCredentials(true);                 // très important si cookies ou auth avec credentials
-        configuration.setMaxAge(3600L);                          // 1 heure de cache pour preflight
+
+        // Tous les headers sont autorisés (pratique en dev)
+        configuration.setAllowedHeaders(List.of("*"));
+
+        // Headers que le frontend peut lire
+        configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
+
+        // Important si tu utilises credentials (cookies, Authorization header, etc.)
+        configuration.setAllowCredentials(true);
+
+        // Cache du preflight request (OPTIONS) pendant 1 heure
+        configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);  // applique à tous les endpoints
+        source.registerCorsConfiguration("/**", configuration);
 
         return source;
     }
-}*/
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder(12);
+    }
+}

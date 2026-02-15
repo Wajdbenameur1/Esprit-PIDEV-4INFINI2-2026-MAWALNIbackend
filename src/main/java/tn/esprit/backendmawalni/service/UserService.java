@@ -57,7 +57,7 @@ public class UserService {
     //               MAPPINGS
     // ────────────────────────────────────────────────
 
-    private User mapRequestToEntity(UserRequestDTO dto) {
+    protected User mapRequestToEntity(UserRequestDTO dto) {
         User user = new User();
         user.setName(dto.getName());
         user.setEmail(dto.getEmail());
@@ -70,7 +70,7 @@ public class UserService {
         return user;
     }
 
-    private void updateEntityFromRequest(User user, UserRequestDTO dto) {
+    protected void updateEntityFromRequest(User user, UserRequestDTO dto) {
         if (dto.getName() != null)        user.setName(dto.getName());
         if (dto.getEmail() != null)       user.setEmail(dto.getEmail());
         if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
@@ -83,7 +83,7 @@ public class UserService {
         if (dto.getSalary() != null)      user.setSalary(dto.getSalary());
     }
 
-    private UserResponseDTO mapToResponseDto(User user) {
+    protected UserResponseDTO mapToResponseDto(User user) {
         if (user == null) return null;
         return UserResponseDTO.builder()
                 .userId(user.getUserId())
