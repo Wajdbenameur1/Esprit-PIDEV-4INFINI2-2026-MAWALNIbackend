@@ -13,11 +13,23 @@ public class Comments {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long commentId;
 
-    private String comment;
-    private LocalDateTime commentDate;
+    @Column(length = 2000)
+    private String content;
+
+    private LocalDateTime createdDate;
+
+    private Integer sentimentScore;
 
     @ManyToOne
     @JoinColumn(name = "blog_id")
     private Blog blog;
+
+    @ManyToOne
+    @JoinColumn(name = "user_id")
+    private User user;
+
+    @OneToOne
+    @JoinColumn(name = "financial_insight_id")
+    private FinancialInsight financialInsight;
 }
 

@@ -14,14 +14,21 @@ public class Blog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long blogId;
 
-    private String blogPhoto;
-    private LocalDateTime creationDate;
-    private Integer likes;
+    private String blogTitle;
 
-    @OneToMany(mappedBy = "blog")
+    @Column(length = 5000)
+    private String blogContent;
+
+    private String blogPhoto;
+
+    private LocalDateTime creationDate;
+
+    private Integer likes = 0;
+
+    @OneToMany(mappedBy = "blog", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Comments> comments;
+
     @ManyToOne
     @JoinColumn(name = "user_id")
     private User user;
 }
-

@@ -1,13 +1,14 @@
 package tn.esprit.backendmawalni.entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import tn.esprit.backendmawalni.entities.enums.Role;
 
 import java.util.List;
-
+@Getter
+@Setter
 @Entity
 @Data
 @NoArgsConstructor
@@ -17,13 +18,15 @@ public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long userId;
-
     private String name;
+    @Column(name = "email", unique = true, nullable = false)
     private String email;
+    @Column(nullable = false)
     private String password;
     private String address;
     private String numTelephone;
     private String photoUrl;
+    @Enumerated(EnumType.STRING)
     private Role role;
     private Double salary;
 
@@ -32,12 +35,17 @@ public class User {
     private List<Microloan> loans;
 
     @OneToMany(mappedBy = "user")
+    @JsonIgnore
     private List<Complaints> complaints;
+
+    @OneToMany(mappedBy = "user")
+    @JsonIgnore
+    private List<BlockedAccount> blockedAccountList;
 
     @OneToMany(mappedBy = "user")
     private List<SupplierCard> supplierCards;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<Blog> blogs;
 
     @OneToOne(mappedBy = "user", cascade = CascadeType.ALL)
@@ -64,4 +72,10 @@ public class User {
 
     @OneToMany(mappedBy = "user")
     private List<RiskAssessment> riskAssessments;
+    @OneToMany(mappedBy = "user")
+    private List<Insurance> insurances;
+    @OneToMany(mappedBy = "user")
+    private List<Repayment> repayments;
+
+
 }

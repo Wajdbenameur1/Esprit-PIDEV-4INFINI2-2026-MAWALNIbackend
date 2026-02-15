@@ -26,6 +26,10 @@ public class Command {
     private LocalDateTime createdAt;
 
     @ManyToOne
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @ManyToOne
     @JoinColumn(name = "service_id", nullable = false)
     private Service service;
 

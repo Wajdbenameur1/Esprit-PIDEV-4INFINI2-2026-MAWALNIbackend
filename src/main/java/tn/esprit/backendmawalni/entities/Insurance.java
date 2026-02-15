@@ -2,12 +2,16 @@ package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import tn.esprit.backendmawalni.entities.enums.InsuranceStatus;
 
 import java.time.LocalDate;
-
+@Setter
+@Getter
 @Entity
 @Data
+
 public class Insurance {
 
     @Id
@@ -24,5 +28,9 @@ public class Insurance {
     private InsuranceStatus status;
     @OneToOne(mappedBy = "insurance")
     private Microloan microloan;
+    @ManyToOne
+    @JoinColumn(name = "user_id")
+    private User user;
+
 }
 

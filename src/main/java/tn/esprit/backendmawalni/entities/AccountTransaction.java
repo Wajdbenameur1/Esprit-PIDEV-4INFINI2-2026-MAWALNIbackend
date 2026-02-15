@@ -21,10 +21,15 @@ public class AccountTransaction {
     private TransactionType transactionType;
 
     private LocalDateTime transactionDate;
+
     private String description;
 
+    // Many transactions belong to one SupplierCard
     @ManyToOne
-    @JoinColumn(name = "account_id")
-    private CardAccount account;
-}
+    @JoinColumn(name = "supplier_card_id")
+    private SupplierCard supplierCard;
 
+    // One transaction has one TransactionRiskAssessment
+    @OneToOne(mappedBy = "transaction", cascade = CascadeType.ALL)
+    private TransactionRiskAssessment transactionRiskAssessment;
+}

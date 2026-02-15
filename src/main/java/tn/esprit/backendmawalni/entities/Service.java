@@ -29,9 +29,14 @@ public class Service {
 
     private LocalDateTime createdAt;
 
-    @OneToMany(mappedBy = "service")
+    @OneToMany(mappedBy = "service",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true,
+            fetch = FetchType.LAZY)
     private List<Command> commands;
-    @ManyToOne
-    @JoinColumn(name = "partnerEntreprise_id")
+
+    // 🔹 Relation avec PartnerEntreprise (Plusieurs services -> 1 PartnerEntreprise)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "partner_entreprise_id", nullable = false)
     private PartnerEntreprise partnerEntreprise;
 }
