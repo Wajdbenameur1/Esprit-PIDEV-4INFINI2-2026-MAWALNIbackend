@@ -1,0 +1,21 @@
+package tn.esprit.backendmawalni.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
+
+import java.time.LocalDateTime;
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class BlockedAccountRequestDTO {
+    private Double amount;
+    private Integer durationMonths;
+    private Double interestRate;
+    private LocalDateTime startDate;
+    private LocalDateTime endDate;
+    private BlockedAccountStatus status;
+}

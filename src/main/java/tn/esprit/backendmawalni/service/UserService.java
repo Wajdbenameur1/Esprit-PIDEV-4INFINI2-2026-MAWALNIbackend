@@ -3,7 +3,7 @@ package tn.esprit.backendmawalni.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import tn.esprit.backendmawalni.Repository.UserRepository;
+import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.dto.UserRequestDTO;
 import tn.esprit.backendmawalni.dto.UserResponseDTO;
 import tn.esprit.backendmawalni.entities.User;

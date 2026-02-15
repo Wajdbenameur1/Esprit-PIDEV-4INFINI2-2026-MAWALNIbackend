@@ -25,8 +25,11 @@ public class User {
     private String address;
     private String numTelephone;
     private String photoUrl;
-    @Enumerated(EnumType.STRING)
+    @Enumerated(EnumType.ORDINAL)
+    @Column(name = "role")
     private Role role;
+
+
     private Double salary;
 
     // Relations existantes
