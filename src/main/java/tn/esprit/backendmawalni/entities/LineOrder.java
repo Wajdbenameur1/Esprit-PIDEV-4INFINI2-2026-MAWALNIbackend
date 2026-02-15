@@ -25,6 +25,7 @@ public class LineOrder {
 
     private BigDecimal totalPrice;
 
+
     // N -> 1 Command
     @ManyToOne
     @JoinColumn(name = "command_id", nullable = false)
