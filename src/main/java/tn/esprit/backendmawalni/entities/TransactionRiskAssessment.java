@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
+@Table(name = "transaction_risk_assessments")
 public class TransactionRiskAssessment {
 
     @Id
@@ -16,25 +17,28 @@ public class TransactionRiskAssessment {
     @Enumerated(EnumType.STRING)
     private RiskLevel riskLevel;
 
+    @Column(precision = 5, scale = 2)
     private BigDecimal riskScore;
 
+    @Column(length = 500)
     private String riskFactors;
 
     private LocalDateTime assessmentDate;
 
     private Boolean isFlagged;
 
+    @Column(length = 1000)
     private String notes;
 
-    @OneToOne
-    @JoinColumn(name = "transaction_id")
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "transaction_id", nullable = false, unique = true)
     private AccountTransaction transaction;
 
     // Constructeurs
     public TransactionRiskAssessment() {
     }
 
-    // Getters et Setters
+    // Getters & Setters
     public Long getRiskAssessmentId() {
         return riskAssessmentId;
     }

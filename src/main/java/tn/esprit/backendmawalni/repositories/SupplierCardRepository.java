@@ -21,7 +21,7 @@ public interface SupplierCardRepository extends JpaRepository<SupplierCard, Long
     List<SupplierCard> findByCardAccountAccountId(Long accountId);
 
     // Trouver les cartes par utilisateur
-    List<SupplierCard> findByUserUserId(Long userId);
+    //List<SupplierCard> findByUserUserId(Long userId);
 
     // Trouver les cartes par statut
     List<SupplierCard> findByStatus(CardStatus status);

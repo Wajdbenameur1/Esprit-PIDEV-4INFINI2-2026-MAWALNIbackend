@@ -7,12 +7,14 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
+@Table(name = "account_transactions")
 public class AccountTransaction {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long transactionId;
 
+    @Column(precision = 19, scale = 2, nullable = false)
     private BigDecimal amount;
 
     @Enumerated(EnumType.STRING)
@@ -22,16 +24,19 @@ public class AccountTransaction {
 
     private String description;
 
-    @ManyToOne
-    @JoinColumn(name = "supplier_card_id")
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "supplier_card_id", nullable = false)
     private SupplierCard supplierCard;
 
-    // @OneToOne(mappedBy = "transaction")
-    // private TransactionRiskAssessment transactionRiskAssessment;
+    @OneToOne
+    @JoinColumn(name = "risk_assessment_id")  // ← FK pour la relation OneToOne, pas de mappedBy
+    private TransactionRiskAssessment riskAssessment;
 
+    // Constructeurs
     public AccountTransaction() {
     }
 
+    // Getters & Setters
     public Long getTransactionId() {
         return transactionId;
     }
@@ -80,12 +85,11 @@ public class AccountTransaction {
         this.supplierCard = supplierCard;
     }
 
-    // COMMENTÉ TEMPORAIREMENT
-    // public TransactionRiskAssessment getTransactionRiskAssessment() {
-    //     return transactionRiskAssessment;
-    // }
-    //
-    // public void setTransactionRiskAssessment(TransactionRiskAssessment transactionRiskAssessment) {
-    //     this.transactionRiskAssessment = transactionRiskAssessment;
-    // }
+    public TransactionRiskAssessment getRiskAssessment() {
+        return riskAssessment;
+    }
+
+    public void setRiskAssessment(TransactionRiskAssessment riskAssessment) {
+        this.riskAssessment = riskAssessment;
+    }
 }

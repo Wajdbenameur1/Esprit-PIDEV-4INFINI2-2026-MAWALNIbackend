@@ -18,7 +18,7 @@ public interface CardAccountRepository extends JpaRepository<CardAccount, Long> 
     Optional<CardAccount> findByAccountNumber(String accountNumber);
 
     // Trouver les comptes par utilisateur
-    List<CardAccount> findByUserUserId(Long userId);
+    //List<CardAccount> findByUserUserId(Long userId);
 
     // Trouver les comptes par statut
     List<CardAccount> findByStatus(AccountStatus status);
