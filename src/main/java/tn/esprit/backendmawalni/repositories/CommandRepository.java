@@ -9,7 +9,8 @@ import java.util.List;
 
 @Repository
 public interface CommandRepository extends JpaRepository<Command, Long> {
-    List<Command> findByUserId(Long userId);
-    List<Command> findByServiceId(Long serviceId);
-    List<Command> findByStatus(CommandStatus status);  // ← CommandStatus, PAS String
+    List<Command> findByUserUserId(Long userId);
+    List<Command> findByStatus(CommandStatus status);
+    List<Command> findByServiceServiceId(Long serviceId);
+    // ← CommandStatus, PAS String
 }

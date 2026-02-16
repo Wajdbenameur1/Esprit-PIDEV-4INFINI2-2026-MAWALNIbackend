@@ -10,11 +10,11 @@ import tn.esprit.backendmawalni.entities.enums.CommandStatus;
 
 import java.time.LocalDateTime;
 
-@Entity
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
+@Entity
 public class Command {
 
     @Id
