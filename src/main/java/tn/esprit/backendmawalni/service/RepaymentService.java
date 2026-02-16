@@ -2,7 +2,7 @@ package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import tn.esprit.backendmawalni.Repository.RepaymentRepository;
+import tn.esprit.backendmawalni.repository.RepaymentRepository;
 import tn.esprit.backendmawalni.dto.RepaymentRequestDTO;
 import tn.esprit.backendmawalni.dto.RepaymentResponseDTO;
 import tn.esprit.backendmawalni.entities.Repayment;

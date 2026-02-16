@@ -2,7 +2,7 @@ package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import tn.esprit.backendmawalni.Repository.InsuranceRepository;
+import tn.esprit.backendmawalni.repository.InsuranceRepository;
 import tn.esprit.backendmawalni.dto.InsuranceRequestDTO;
 import tn.esprit.backendmawalni.dto.InsuranceResponseDTO;
 import tn.esprit.backendmawalni.entities.Insurance;

@@ -1,46 +1,54 @@
 package tn.esprit.backendmawalni.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
-import tn.esprit.backendmawalni.entities.BlockedAccount;
+import tn.esprit.backendmawalni.dto.BlockedAccountRequestDTO;
+import tn.esprit.backendmawalni.dto.BlockedAccountResponseDTO;
 import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
 import tn.esprit.backendmawalni.service.BlockedAccountService;
 
 import java.util.List;
+
 @RestController
 @RequestMapping("/blocked-accounts")
 @CrossOrigin("*")
 public class BlockedAccountController {
-    private BlockedAccountService service;
+
+    private final BlockedAccountService service;
+
+    public BlockedAccountController(BlockedAccountService service) {
+        this.service = service;
+    }
 
     // CREATE
     @PostMapping("/add/{userId}")
-    public BlockedAccount add(@PathVariable Long userId, @RequestBody BlockedAccount ba) {
-        return service.addBlockedAccount(userId, ba);
+    public BlockedAccountResponseDTO add(@PathVariable Long userId,
+                                         @RequestBody BlockedAccountRequestDTO dto) {
+        return service.addBlockedAccount(userId, dto);
     }
 
     // READ ALL
     @GetMapping("/all")
-    public List<BlockedAccount> all() {
+    public List<BlockedAccountResponseDTO> all() {
         return service.getAll();
     }
 
     // READ ONE
     @GetMapping("/{id}")
-    public BlockedAccount one(@PathVariable Long id) {
+    public BlockedAccountResponseDTO one(@PathVariable Long id) {
         return service.getById(id);
     }
 
     // UPDATE (full)
     @PutMapping("/{id}")
-    public BlockedAccount update(@PathVariable Long id, @RequestBody BlockedAccount ba) {
-        return service.update(id, ba);
+    public BlockedAccountResponseDTO update(@PathVariable Long id,
+                                            @RequestBody BlockedAccountRequestDTO dto) {
+        return service.update(id, dto);
     }
 
     // UPDATE STATUS
     @PutMapping("/{id}/status")
-    public BlockedAccount updateStatus(@PathVariable Long id,
-                                       @RequestParam BlockedAccountStatus status) {
+    public BlockedAccountResponseDTO updateStatus(@PathVariable Long id,
+                                                  @RequestParam BlockedAccountStatus status) {
         return service.updateStatus(id, status);
     }
 
@@ -52,7 +60,7 @@ public class BlockedAccountController {
 
     // READ BY USER
     @GetMapping("/user/{userId}")
-    public List<BlockedAccount> byUser(@PathVariable Long userId) {
+    public List<BlockedAccountResponseDTO> byUser(@PathVariable Long userId) {
         return service.getByUser(userId);
     }
 }
