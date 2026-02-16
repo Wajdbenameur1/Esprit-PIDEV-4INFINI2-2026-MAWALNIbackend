@@ -1,6 +1,7 @@
 package tn.esprit.backendmawalni.services;
 
 import tn.esprit.backendmawalni.entities.Payment;
+import tn.esprit.backendmawalni.entities.enums.PaymentStatus;  // ✅ IMPORTANT
 import java.util.List;
 
 public interface IPaymentService {
@@ -13,12 +14,11 @@ public interface IPaymentService {
     List<Payment> getAllPayments();
     Payment getPaymentByCommandId(Long commandId);
     Payment getPaymentByTransactionId(String transactionId);
-    List<Payment> getPaymentsByStatus(String status);
-    List<Payment> getPaymentsByMethod(String paymentMethod);
+    List<Payment> getPaymentsByStatus(PaymentStatus status);  // ✅ PaymentStatus, PAS String
 
     // UPDATE
     Payment updatePayment(Long id, Payment payment);
-    Payment updatePaymentStatus(Long id, String status);
+    Payment updatePaymentStatus(Long id, PaymentStatus status);  // ✅ PaymentStatus, PAS String
 
     // DELETE
     void deletePayment(Long id);

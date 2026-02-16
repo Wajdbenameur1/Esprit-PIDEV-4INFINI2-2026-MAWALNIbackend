@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import tn.esprit.backendmawalni.entities.enums.PaymentStatus;
 
 import java.time.LocalDateTime;
 
@@ -23,7 +24,7 @@ public class Payment {
 
     private String currency = "TND";
 
-    private String paymentMethod; // CARD, CASH, TRANSFER
+    // ❌ paymentMethod supprimé - toujours par carte
 
     private String transactionId;
 
@@ -31,7 +32,8 @@ public class Payment {
 
     private String tax;
 
-    private String status = "PENDING"; // PENDING, SUCCESS, FAILED
+    @Enumerated(EnumType.STRING)
+    private PaymentStatus status = PaymentStatus.PENDING;
 
     private LocalDateTime createdAt;
 

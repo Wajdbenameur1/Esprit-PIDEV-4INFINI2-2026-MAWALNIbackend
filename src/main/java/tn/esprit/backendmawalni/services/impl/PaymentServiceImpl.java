@@ -4,8 +4,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.Payment;
+import tn.esprit.backendmawalni.entities.enums.PaymentStatus;
 import tn.esprit.backendmawalni.repositories.PaymentRepository;
-import tn.esprit.backendmawalni.services.IPaymentService;  // ← IMPORT MANQUANT AJOUTÉ
+import tn.esprit.backendmawalni.services.IPaymentService;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -19,11 +20,11 @@ public class PaymentServiceImpl implements IPaymentService {
 
     @Override
     public Payment createPayment(Payment payment) {
-        log.info("Création d'un nouveau paiement");
+        log.info("Création d'un nouveau paiement (par carte)");
         payment.setCreatedAt(LocalDateTime.now());
 
-        if (payment.getStatus() == null || payment.getStatus().isEmpty()) {
-            payment.setStatus("PENDING");
+        if (payment.getStatus() == null) {
+            payment.setStatus(PaymentStatus.PENDING);
         }
         if (payment.getCurrency() == null || payment.getCurrency().isEmpty()) {
             payment.setCurrency("TND");
@@ -73,17 +74,9 @@ public class PaymentServiceImpl implements IPaymentService {
     }
 
     @Override
-    public List<Payment> getPaymentsByStatus(String status) {
+    public List<Payment> getPaymentsByStatus(PaymentStatus status) {
         log.info("Récupération des paiements avec le statut: {}", status);
         List<Payment> payments = paymentRepository.findByStatus(status);
-        log.info("Nombre de paiements trouvés: {}", payments.size());
-        return payments;
-    }
-
-    @Override
-    public List<Payment> getPaymentsByMethod(String paymentMethod) {
-        log.info("Récupération des paiements avec la méthode: {}", paymentMethod);
-        List<Payment> payments = paymentRepository.findByPaymentMethod(paymentMethod);
         log.info("Nombre de paiements trouvés: {}", payments.size());
         return payments;
     }
@@ -98,9 +91,6 @@ public class PaymentServiceImpl implements IPaymentService {
         }
         if (payment.getStatus() != null) {
             existingPayment.setStatus(payment.getStatus());
-        }
-        if (payment.getPaymentMethod() != null) {
-            existingPayment.setPaymentMethod(payment.getPaymentMethod());
         }
         if (payment.getTransactionId() != null) {
             existingPayment.setTransactionId(payment.getTransactionId());
@@ -118,7 +108,7 @@ public class PaymentServiceImpl implements IPaymentService {
     }
 
     @Override
-    public Payment updatePaymentStatus(Long id, String status) {
+    public Payment updatePaymentStatus(Long id, PaymentStatus status) {
         log.info("Mise à jour du statut du paiement {} à: {}", id, status);
         Payment payment = getPaymentById(id);
         payment.setStatus(status);

@@ -1,6 +1,5 @@
 package tn.esprit.backendmawalni.controllers;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -10,11 +9,15 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/services")
-@RequiredArgsConstructor
 @CrossOrigin(origins = "*")
 public class ServiceController {
 
     private final IServiceService serviceService;
+
+    // ← CONSTRUCTEUR MANUEL AJOUTÉ
+    public ServiceController(IServiceService serviceService) {
+        this.serviceService = serviceService;
+    }
 
     // CREATE
     @PostMapping

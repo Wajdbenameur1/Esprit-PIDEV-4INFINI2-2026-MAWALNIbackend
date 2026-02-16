@@ -1,6 +1,5 @@
 package tn.esprit.backendmawalni.controllers;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -10,11 +9,15 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/line-orders")
-@RequiredArgsConstructor
 @CrossOrigin(origins = "*")
 public class LineOrderController {
 
     private final ILineOrderService lineOrderService;
+
+    // ← CONSTRUCTEUR MANUEL AJOUTÉ
+    public LineOrderController(ILineOrderService lineOrderService) {
+        this.lineOrderService = lineOrderService;
+    }
 
     /**
      * CREATE - Créer une nouvelle ligne de commande

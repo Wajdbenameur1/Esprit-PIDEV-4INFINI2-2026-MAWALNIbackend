@@ -1,6 +1,5 @@
 package tn.esprit.backendmawalni.controllers;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -10,11 +9,15 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/partners")
-@RequiredArgsConstructor
 @CrossOrigin(origins = "*")
 public class PartnerEntrepriseController {
 
-    private final IPartenerEntrepriseService partnerEntrepriseService;  // ✅ Corrigé: nom de variable en camelCase
+    private final IPartenerEntrepriseService partnerEntrepriseService;
+
+    // ← CONSTRUCTEUR MANUEL AJOUTÉ
+    public PartnerEntrepriseController(IPartenerEntrepriseService partnerEntrepriseService) {
+        this.partnerEntrepriseService = partnerEntrepriseService;
+    }
 
     // CREATE
     @PostMapping
