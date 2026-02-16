@@ -14,7 +14,6 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @AllArgsConstructor
 public class LineOrder {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long lineOrderId;
@@ -25,15 +24,11 @@ public class LineOrder {
 
     private BigDecimal totalPrice;
 
-
-    // N -> 1 Command
     @ManyToOne
     @JoinColumn(name = "command_id", nullable = false)
     private Command command;
 
-    // N -> 1 Service
     @ManyToOne
     @JoinColumn(name = "service_id", nullable = false)
     private Service service;
-
 }

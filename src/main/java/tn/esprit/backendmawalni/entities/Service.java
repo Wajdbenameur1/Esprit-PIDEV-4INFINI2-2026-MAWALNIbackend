@@ -8,7 +8,6 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Entity
 @Getter
@@ -16,7 +15,6 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Service {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long serviceId;
@@ -29,14 +27,7 @@ public class Service {
 
     private LocalDateTime createdAt;
 
-    @OneToMany(mappedBy = "service",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true,
-            fetch = FetchType.LAZY)
-    private List<Command> commands;
-
-    // 🔹 Relation avec PartnerEntreprise (Plusieurs services -> 1 PartnerEntreprise)
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne
     @JoinColumn(name = "partner_entreprise_id", nullable = false)
     private PartnerEntreprise partnerEntreprise;
 }

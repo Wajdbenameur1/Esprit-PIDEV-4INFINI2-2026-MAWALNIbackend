@@ -16,7 +16,7 @@ public class PaymentController {
 
     private final IPaymentService paymentService;
 
-    // ← CONSTRUCTEUR MANUEL AJOUTÉ
+    // Constructeur manuel
     public PaymentController(IPaymentService paymentService) {
         this.paymentService = paymentService;
     }

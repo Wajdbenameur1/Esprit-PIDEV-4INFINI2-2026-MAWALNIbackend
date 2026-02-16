@@ -15,29 +15,26 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Payment {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long paymentId;
 
     private String amount;
 
-    private String currency = "TND";
-
-    // ❌ paymentMethod supprimé - toujours par carte
-
     private String transactionId;
 
-    private String feeProvider;
-
-    private String tax;
+    private String currency;
 
     @Enumerated(EnumType.STRING)
-    private PaymentStatus status = PaymentStatus.PENDING;
+    private PaymentStatus status;
 
     private LocalDateTime createdAt;
 
+    private String tax;
+
+    private String feeProvider;
+
     @OneToOne
-    @JoinColumn(name = "command_id", unique = true)
+    @JoinColumn(name = "command_id")
     private Command command;
 }

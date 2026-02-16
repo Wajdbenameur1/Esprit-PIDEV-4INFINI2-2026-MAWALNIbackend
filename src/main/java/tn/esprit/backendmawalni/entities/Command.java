@@ -1,6 +1,5 @@
 package tn.esprit.backendmawalni.entities;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -10,13 +9,12 @@ import tn.esprit.backendmawalni.entities.enums.CommandStatus;
 
 import java.time.LocalDateTime;
 
+@Entity
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Entity
 public class Command {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long commandId;
@@ -24,7 +22,7 @@ public class Command {
     private String amount;
 
     @Enumerated(EnumType.STRING)
-    private CommandStatus status = CommandStatus.PENDING;
+    private CommandStatus status;
 
     private LocalDateTime createdAt;
 
@@ -35,8 +33,4 @@ public class Command {
     @ManyToOne
     @JoinColumn(name = "service_id", nullable = false)
     private Service service;
-
-    @OneToOne(mappedBy = "command", cascade = CascadeType.ALL)
-    @JsonIgnore
-    private Payment payment;
 }
