@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.CreditPack;
-import tn.esprit.backendmawalni.services.CreditPackService;
+import tn.esprit.backendmawalni.service.CreditPackService;
 
 import java.util.List;
 

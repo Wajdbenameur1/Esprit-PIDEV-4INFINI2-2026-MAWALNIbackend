@@ -26,7 +26,7 @@ public class User {
     private String address;
     private String numTelephone;
     private String photoUrl;
-    @Enumerated(EnumType.ORDINAL)
+    @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private Role role;
 

@@ -1,57 +1,76 @@
 package tn.esprit.backendmawalni.config;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
+/**
+ * Configuration de sécurité Spring Security 6.x avec JWT
+ * Compatible avec Spring Boot 3.x
+ */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
+    @Autowired
+    private JwtAuthenticationFilter jwtAuthFilter;
+
+    @Autowired
+    private UserDetailsService userDetailsService;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // Activation de CORS (doit être avant les règles d'autorisation)
+                // Activation de CORS
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
 
-                // Désactivation de CSRF (standard pour une API REST en développement)
+                // Désactivation de CSRF (pas nécessaire avec JWT)
                 .csrf(csrf -> csrf.disable())
 
-                // Règles d'autorisation - L'ORDRE EST TRÈS IMPORTANT
+                // Règles d'autorisation
                 .authorizeHttpRequests(auth -> auth
-                                // ────────────────────────────────────────────────────────────────
-                                // TOUS les endpoints d'authentification sont publics
-                                .requestMatchers("/api/auth/**").permitAll()
+                        // Endpoints publics (authentification)
+                        .requestMatchers("/api/auth/**").permitAll()
 
-                                // Autres endpoints publics si besoin
-                                .requestMatchers("/api/public/**").permitAll()
-                                .requestMatchers("/error").permitAll()           // utile pour les erreurs
-                                .requestMatchers("/actuator/**").permitAll()     // si tu utilises actuator
+                        // Autres endpoints publics
+                        .requestMatchers("/api/public/**").permitAll()
+                        .requestMatchers("/error").permitAll()
+                        .requestMatchers("/actuator/**").permitAll()
 
-                                // Endpoints admin protégés (exemple)
-                                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // Endpoints admin protégés
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
-                                // Tout le reste nécessite une authentification
-                                .anyRequest().authenticated()
-                        // ────────────────────────────────────────────────────────────────
-                );
+                        // Tout le reste nécessite une authentification
+                        .anyRequest().authenticated()
+                )
 
-        // Si tu veux activer l'authentification basique temporairement (pour tester)
-        // .httpBasic(withDefaults());
+                // Configuration de la gestion des sessions : STATELESS pour JWT
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
 
-        // Si tu utilises JWT plus tard, tu ajouteras ici :
-        // .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+                // Ajout du provider d'authentification
+                .authenticationProvider(authenticationProvider(passwordEncoder()))
+
+                // Ajout du filtre JWT AVANT le filtre d'authentification standard
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
@@ -60,27 +79,26 @@ public class SecurityConfig {
     CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // Origines autorisées en développement
+        // Origines autorisées
         configuration.setAllowedOrigins(List.of(
                 "http://localhost:4200",
                 "http://127.0.0.1:4200"
-                // Ajoute ton domaine de production plus tard :
-                // "https://ton-app-frontend.com"
+                // Ajoute ton domaine de production ici
         ));
 
         // Méthodes autorisées
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
 
-        // Tous les headers sont autorisés (pratique en dev)
+        // Tous les headers sont autorisés
         configuration.setAllowedHeaders(List.of("*"));
 
-        // Headers que le frontend peut lire
+        // Headers exposés au frontend
         configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
 
-        // Important si tu utilises credentials (cookies, Authorization header, etc.)
+        // Important pour les credentials
         configuration.setAllowCredentials(true);
 
-        // Cache du preflight request (OPTIONS) pendant 1 heure
+        // Cache du preflight request
         configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
@@ -93,8 +111,21 @@ public class SecurityConfig {
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder(12);
     }
+
     @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration authenticationConfiguration) throws Exception {
-        return authenticationConfiguration.getAuthenticationManager();
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
+        return config.getAuthenticationManager();
+    }
+
+    /**
+     * IMPORTANT : Pour Spring Security 6.x
+     * Le UserDetailsService est passé directement au constructeur de DaoAuthenticationProvider
+     */
+    @Bean
+    public AuthenticationProvider authenticationProvider(PasswordEncoder passwordEncoder) {
+        // Spring Security 6.x : UserDetailsService dans le constructeur
+        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
+        authProvider.setPasswordEncoder(passwordEncoder);
+        return authProvider;
     }
 }

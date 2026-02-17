@@ -4,7 +4,7 @@ package tn.esprit.backendmawalni.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import tn.esprit.backendmawalni.Repository.UserRepository;
+import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.dto.RegisterRequestDTO;
 import tn.esprit.backendmawalni.dto.UserResponseDTO;
 import tn.esprit.backendmawalni.entities.User;

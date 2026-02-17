@@ -5,7 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.ProjectRequestDTO;
 import tn.esprit.backendmawalni.dto.ProjectResponseDTO;
-import tn.esprit.backendmawalni.services.ProjectService;
+import tn.esprit.backendmawalni.service.BlockedAccountService;
 
 import java.util.List;
 
@@ -14,7 +14,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ProjectController {
 
-    private final ProjectService projectService;
+    private final BlockedAccountService.ProjectService projectService;
 
     // ─── GET ALL ───
     @GetMapping
