@@ -34,8 +34,17 @@ public class SecurityConfig {
                                 // TOUS les endpoints d'authentification sont publics
                                 .requestMatchers("/api/auth/**").permitAll()
 
+
+
                                 // Autres endpoints publics si besoin
                                 .requestMatchers("/api/public/**").permitAll()
+                                .requestMatchers("/api/credit-packs/**").permitAll()
+                                .requestMatchers("/api/pack-fields/**").permitAll()  // <-- permis temporairement
+                                .requestMatchers("/api/pack-documents/**").permitAll()
+                                .requestMatchers("/api/projects/**").permitAll()
+                                .requestMatchers("/api/documents/**").permitAll()
+                                .requestMatchers("/api/expenses/**").permitAll()
+                                .requestMatchers("/api/revenues/**").permitAll()// <-- permis temporairement
                                 .requestMatchers("/error").permitAll()           // utile pour les erreurs
                                 .requestMatchers("/actuator/**").permitAll()     // si tu utilises actuator
 

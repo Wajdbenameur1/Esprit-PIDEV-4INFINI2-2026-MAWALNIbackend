@@ -1,65 +1,85 @@
 package tn.esprit.backendmawalni.controller;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.backendmawalni.dto.CreditPackCreationDTO;
 import tn.esprit.backendmawalni.entities.CreditPack;
-import tn.esprit.backendmawalni.services.CreditPackService;
+import tn.esprit.backendmawalni.entities.PackFieldDefinition;
+import tn.esprit.backendmawalni.entities.PackRequiredDocument;
+import tn.esprit.backendmawalni.entities.enums.DocumentType;
+import tn.esprit.backendmawalni.repositories.CreditPackRepository;
+import tn.esprit.backendmawalni.repositories.PackFieldDefinitionRepository;
+import tn.esprit.backendmawalni.repositories.PackRequiredDocumentRepository;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/credit-packs")
 @RequiredArgsConstructor
 public class CreditPackController {
 
-    private final CreditPackService creditPackService;
+    private final CreditPackRepository packRepo;
+    private final PackFieldDefinitionRepository fieldRepo;
+    private final PackRequiredDocumentRepository docRepo;
 
-    // ─── GET ALL ───
     @GetMapping
-    public ResponseEntity<List<CreditPack>> getAll() {
-        List<CreditPack> packs = creditPackService.getAll();
-        return ResponseEntity.ok(packs);
+    public List<CreditPack> getAll() {
+        return packRepo.findAll();
     }
 
-    // ─── GET BY ID ───
     @GetMapping("/{id}")
     public ResponseEntity<CreditPack> getById(@PathVariable Long id) {
-        CreditPack pack = creditPackService.getById(id);
-        if (pack != null) {
-            return ResponseEntity.ok(pack);
-        } else {
-            return ResponseEntity.notFound().build();
-        }
+        return packRepo.findById(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
     }
 
-    // ─── CREATE ───
     @PostMapping
-    public ResponseEntity<CreditPack> create(@RequestBody CreditPack pack) {
-        CreditPack created = creditPackService.create(pack);
-        return new ResponseEntity<>(created, HttpStatus.CREATED);
-    }
-
-    // ─── UPDATE ───
-    @PutMapping("/{id}")
-    public ResponseEntity<CreditPack> update(@PathVariable Long id, @RequestBody CreditPack pack) {
-        CreditPack updated = creditPackService.update(id, pack);
-        if (updated != null) {
-            return ResponseEntity.ok(updated);
-        } else {
-            return ResponseEntity.notFound().build();
+    public ResponseEntity<CreditPack> create(@RequestBody CreditPackCreationDTO dto) {
+        if (dto.getName() == null || dto.getName().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(null);
         }
-    }
 
-    // ─── DELETE ───
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        boolean deleted = creditPackService.delete(id);
-        if (deleted) {
-            return ResponseEntity.noContent().build();
-        } else {
-            return ResponseEntity.notFound().build();
+        CreditPack pack = new CreditPack();
+        pack.setName(dto.getName());
+        pack.setSector(dto.getSector());
+        pack.setDescription(dto.getDescription());
+        pack.setMaxRatioOnSalary(dto.getMaxRatioOnSalary());
+
+        CreditPack savedPack = packRepo.save(pack);
+
+        // Création des champs (fields) à partir de List<String>
+        if (dto.getFields() != null && !dto.getFields().isEmpty()) {
+            List<PackFieldDefinition> fields = dto.getFields().stream()
+                    .map(name -> {
+                        PackFieldDefinition field = new PackFieldDefinition();
+                        field.setFieldKey(name.toLowerCase().replaceAll("\\s+", "_"));
+                        field.setLabel(name);
+                        field.setFieldType("TEXT");
+                        field.setRequired(true);
+                        field.setCreditPack(savedPack);
+                        return field;
+                    })
+                    .map(fieldRepo::save)  // Sauvegarde chaque field
+                    .collect(Collectors.toList());
         }
+
+        // Création des documents requis à partir de List<String>
+        if (dto.getRequiredDocuments() != null && !dto.getRequiredDocuments().isEmpty()) {
+            List<PackRequiredDocument> docs = dto.getRequiredDocuments().stream()
+                    .map(type -> {
+                        PackRequiredDocument doc = new PackRequiredDocument();
+                        doc.setDocumentType(DocumentType.valueOf(type));
+                        doc.setCreditPack(savedPack);
+                        return doc;
+                    })
+                    .map(docRepo::save)  // Sauvegarde chaque doc
+                    .collect(Collectors.toList());
+        }
+
+        // Retourne le pack créé (avec ID généré)
+        return ResponseEntity.status(201).body(savedPack);
     }
 }
