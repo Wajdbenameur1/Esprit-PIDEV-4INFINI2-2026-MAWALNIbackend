@@ -45,6 +45,7 @@ public class PartenerEntrepriseServiceImpl implements IPartenerEntrepriseService
     @Override
     public List<PartnerEntreprise> getPartnerEntreprisesByUserId(Long userId) {
         log.info("Récupération des partenaires entreprises pour l'utilisateur ID: {}", userId);
+        // Méthode corrigée – compatible avec @Query("... pe.user.userId = :userId")
         List<PartnerEntreprise> partners = partnerEntrepriseRepository.findByUserId(userId);
         log.info("Nombre de partenaires entreprises trouvés: {}", partners.size());
         return partners;

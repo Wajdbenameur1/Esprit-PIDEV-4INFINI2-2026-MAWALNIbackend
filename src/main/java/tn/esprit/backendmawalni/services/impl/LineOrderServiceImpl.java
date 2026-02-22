@@ -6,7 +6,6 @@ import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.LineOrder;
 import tn.esprit.backendmawalni.repositories.LineOrderRepository;
 import tn.esprit.backendmawalni.services.ILineOrderService;
-import tn.esprit.backendmawalni.services.IServiceService;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -55,7 +54,10 @@ public class LineOrderServiceImpl implements ILineOrderService {
     @Override
     public List<LineOrder> getLineOrdersByCommandId(Long commandId) {
         log.info("Récupération des lignes de commande pour la commande ID: {}", commandId);
-        List<LineOrder> lineOrders = lineOrderRepository.findByCommandId(commandId);
+
+        // ← LIGNE CORRIGÉE : on utilise le nom réel de la méthode du repository
+        List<LineOrder> lineOrders = lineOrderRepository.findByCommandCommandId(commandId);
+
         log.info("Nombre de lignes de commande trouvées: {}", lineOrders.size());
         return lineOrders;
     }
@@ -63,7 +65,10 @@ public class LineOrderServiceImpl implements ILineOrderService {
     @Override
     public List<LineOrder> getLineOrdersByServiceId(Long serviceId) {
         log.info("Récupération des lignes de commande pour le service ID: {}", serviceId);
-        List<LineOrder> lineOrders = lineOrderRepository.findByServiceId(serviceId);
+
+        // ← LIGNE CORRIGÉE : on utilise le nom réel de la méthode du repository
+        List<LineOrder> lineOrders = lineOrderRepository.findByServiceServiceId(serviceId);
+
         log.info("Nombre de lignes de commande trouvées: {}", lineOrders.size());
         return lineOrders;
     }

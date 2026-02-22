@@ -37,4 +37,9 @@ public class Payment {
     @OneToOne
     @JoinColumn(name = "command_id")
     private Command command;
+
+    @ManyToOne
+    @JoinColumn(name = "loan_id")
+    private Microloan loan;
+
 }
