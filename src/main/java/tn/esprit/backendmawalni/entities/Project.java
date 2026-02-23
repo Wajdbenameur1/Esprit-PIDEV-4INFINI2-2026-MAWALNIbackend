@@ -1,20 +1,14 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import lombok.*;
-import tn.esprit.backendmawalni.entities.enums.ProjectStatus;
+import lombok.Getter;
+import lombok.Setter;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Map;
-import java.util.List;
 
+@Entity
 @Getter
 @Setter
-@Entity
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
 public class Project {
 
     @Id
@@ -22,36 +16,27 @@ public class Project {
     private Long projectId;
 
     private String projectName;
-
-    @Enumerated(EnumType.STRING)
-    private ProjectStatus status;
-
+    private String status;
     private Double calculatedMaxAmount;
 
-    private LocalDate requestDate;
-    private LocalDate decisionDate;
+    private LocalDateTime requestDate;
+    private LocalDateTime decisionDate;
     private Boolean clientConfirmation;
     private String adminComment;
 
+    @Column(updatable = false)
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    @ElementCollection
-    @CollectionTable(name = "project_field_values", joinColumns = @JoinColumn(name = "project_id"))
-    @MapKeyColumn(name = "field_key")
-    @Column(name = "field_value")
-    private Map<String, String> dynamicFields;
-
-    @ManyToOne
-    @JoinColumn(name = "user_id")
-    private User user;
+    @Lob
+    private String dynamicFields;
 
     @ManyToOne
     @JoinColumn(name = "credit_pack_id")
     private CreditPack creditPack;
 
+    @ManyToOne
+    @JoinColumn(name = "user_id")
+    private User user;
 
-    @OneToMany(mappedBy = "project")
-    private List<Microloan>microloans;
-  }
-
+}

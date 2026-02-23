@@ -1,5 +1,7 @@
 package tn.esprit.backendmawalni.entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.*;
 import tn.esprit.backendmawalni.entities.enums.Role;
@@ -17,12 +19,18 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long userId;
     private String name;
+    @Column(name = "email", unique = true, nullable = false)
     private String email;
+    @Column(nullable = false)
     private String password;
     private String address;
     private String numTelephone;
     private String photoUrl;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role")
     private Role role;
+
+
     private Double salary;
 
     // Relations existantes
@@ -30,9 +38,11 @@ public class User {
     private List<Microloan> loans;
 
     @OneToMany(mappedBy = "user")
+    @JsonIgnore
     private List<Complaints> complaints;
 
     @OneToMany(mappedBy = "user")
+    @JsonIgnore
     private List<BlockedAccount> blockedAccountList;
 
     @OneToMany(mappedBy = "user")

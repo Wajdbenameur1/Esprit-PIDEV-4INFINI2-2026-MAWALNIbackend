@@ -2,7 +2,7 @@ package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import tn.esprit.backendmawalni.Repository.MicroloanRepository;
+import tn.esprit.backendmawalni.repository.MicroloanRepository;
 import tn.esprit.backendmawalni.dto.MicroloanRequestDTO;
 import tn.esprit.backendmawalni.dto.MicroloanResponseDTO;
 import tn.esprit.backendmawalni.entities.Microloan;
