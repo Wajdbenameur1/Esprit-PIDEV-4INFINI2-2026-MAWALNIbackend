@@ -21,10 +21,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
-/**
- * Configuration de sécurité Spring Security 6.x avec JWT
- * Compatible avec Spring Boot 3.x
- */
+
+
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
@@ -117,10 +115,7 @@ public class SecurityConfig {
         return config.getAuthenticationManager();
     }
 
-    /**
-     * IMPORTANT : Pour Spring Security 6.x
-     * Le UserDetailsService est passé directement au constructeur de DaoAuthenticationProvider
-     */
+  
     @Bean
     public AuthenticationProvider authenticationProvider(PasswordEncoder passwordEncoder) {
         // Spring Security 6.x : UserDetailsService dans le constructeur
