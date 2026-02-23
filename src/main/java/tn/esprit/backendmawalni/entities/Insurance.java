@@ -44,7 +44,7 @@ public class Insurance {
     @OneToOne(mappedBy = "insurance")
     private Microloan microloan;
     @ManyToOne
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "user_id")
     private User user;
 
     @AssertTrue(message = "La date de fin doit être après la date de début")
