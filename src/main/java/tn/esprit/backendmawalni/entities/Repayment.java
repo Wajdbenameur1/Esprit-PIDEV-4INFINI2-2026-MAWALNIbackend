@@ -32,13 +32,6 @@ public class Repayment {
     @ManyToOne
     @JoinColumn(name = "user_id")
     private User user;
-    @AssertTrue(message = "Le montant du remboursement ne peut pas dépasser le solde restant du microcrédit")
-    private boolean isAmountValid() {
-        if (loan == null || amount == null || loan.getAmount() == null) {
-            return true; // @NotNull gère déjà
-        }
-        // Option simple : le remboursement ne peut pas dépasser le montant du microcrédit
-        return amount <= loan.getAmount();
-    }
+
 }
 
