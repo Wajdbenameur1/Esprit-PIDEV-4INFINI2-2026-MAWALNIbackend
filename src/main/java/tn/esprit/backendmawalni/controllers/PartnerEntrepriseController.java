@@ -8,7 +8,7 @@ import tn.esprit.backendmawalni.services.IPartenerEntrepriseService;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/partners")
+@RequestMapping("/api/partner-entreprises")
 @CrossOrigin(origins = "*")
 public class PartnerEntrepriseController {
 

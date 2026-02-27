@@ -1,6 +1,6 @@
 package tn.esprit.backendmawalni.entities;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIdentityInfo;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.*;
@@ -32,9 +32,8 @@ public class PartnerEntreprise {
     private String rib;
 
     // 🔹 Plusieurs entreprises -> 1 User
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "user_id", nullable = false)
-    @JsonBackReference
     private User user;
 
     // 🔹 1 entreprise -> plusieurs services
