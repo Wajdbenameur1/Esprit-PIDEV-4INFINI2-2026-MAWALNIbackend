@@ -1,10 +1,13 @@
 package tn.esprit.backendmawalni.controllers;
 
+import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.TransactionRiskAssessmentDTO;
 import tn.esprit.backendmawalni.entities.enums.RiskLevel;
@@ -28,9 +31,24 @@ public class TransactionRiskAssessmentController {
         this.assessmentService = assessmentService;
     }
 
+    // ── Gestion des erreurs de validation ─────────────────────────────────────
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Map<String, String> handleValidationErrors(MethodArgumentNotValidException ex) {
+        Map<String, String> errors = new HashMap<>();
+        ex.getBindingResult().getAllErrors().forEach(error -> {
+            String field = ((FieldError) error).getField();
+            String message = error.getDefaultMessage();
+            errors.put(field, message);
+        });
+        return errors;
+    }
+
+    // ── CRUD ──────────────────────────────────────────────────────────────────
+
     @PostMapping
     public ResponseEntity<TransactionRiskAssessmentDTO> createAssessment(
-            @RequestBody TransactionRiskAssessmentDTO assessmentDTO) {
+            @Valid @RequestBody TransactionRiskAssessmentDTO assessmentDTO) {
         log.info("REST request to create risk assessment");
         TransactionRiskAssessmentDTO createdAssessment = assessmentService.createAssessment(assessmentDTO);
         return new ResponseEntity<>(createdAssessment, HttpStatus.CREATED);
@@ -61,7 +79,7 @@ public class TransactionRiskAssessmentController {
     @PutMapping("/{id}")
     public ResponseEntity<TransactionRiskAssessmentDTO> updateAssessment(
             @PathVariable Long id,
-            @RequestBody TransactionRiskAssessmentDTO assessmentDTO) {
+            @Valid @RequestBody TransactionRiskAssessmentDTO assessmentDTO) {
         log.info("REST request to update risk assessment with ID: {}", id);
         TransactionRiskAssessmentDTO updatedAssessment = assessmentService.updateAssessment(id, assessmentDTO);
         return ResponseEntity.ok(updatedAssessment);
@@ -71,11 +89,9 @@ public class TransactionRiskAssessmentController {
     public ResponseEntity<Map<String, String>> deleteAssessment(@PathVariable Long id) {
         log.info("REST request to delete risk assessment with ID: {}", id);
         assessmentService.deleteAssessment(id);
-
         Map<String, String> response = new HashMap<>();
         response.put("message", "Évaluation de risque supprimée avec succès");
         response.put("assessmentId", id.toString());
-
         return ResponseEntity.ok(response);
     }
 
@@ -102,7 +118,8 @@ public class TransactionRiskAssessmentController {
     }
 
     @PostMapping("/assess-transaction/{transactionId}")
-    public ResponseEntity<TransactionRiskAssessmentDTO> assessTransaction(@PathVariable Long transactionId) {
+    public ResponseEntity<TransactionRiskAssessmentDTO> assessTransaction(
+            @PathVariable Long transactionId) {
         log.info("REST request to auto-assess transaction with ID: {}", transactionId);
         TransactionRiskAssessmentDTO assessment = assessmentService.assessTransaction(transactionId);
         return new ResponseEntity<>(assessment, HttpStatus.CREATED);

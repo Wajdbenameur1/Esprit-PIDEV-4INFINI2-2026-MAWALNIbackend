@@ -7,9 +7,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.backendmawalni.dto.CardAccountDTO;
 import tn.esprit.backendmawalni.entities.CardAccount;
+import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.AccountStatus;
 import tn.esprit.backendmawalni.exceptions.ResourceNotFoundException;
 import tn.esprit.backendmawalni.repositories.CardAccountRepository;
+import tn.esprit.backendmawalni.repositories.UserRepository;
 import tn.esprit.backendmawalni.services.ICardAccountService;
 
 import java.math.BigDecimal;
@@ -25,16 +27,18 @@ public class CardAccountServiceImpl implements ICardAccountService {
     private static final Logger log = LoggerFactory.getLogger(CardAccountServiceImpl.class);
 
     private final CardAccountRepository accountRepository;
+    private final UserRepository userRepository; // ✅ AJOUTÉ
 
     @Autowired
-    public CardAccountServiceImpl(CardAccountRepository accountRepository) {
+    public CardAccountServiceImpl(CardAccountRepository accountRepository,
+                                  UserRepository userRepository) { // ✅ AJOUTÉ
         this.accountRepository = accountRepository;
+        this.userRepository = userRepository; // ✅ AJOUTÉ
     }
 
-    @Override
+    @Override // ✅ Un seul @Override (suppression du doublon)
     public CardAccountDTO createAccount(CardAccountDTO accountDTO) {
         log.info("Creating new card account");
-
         CardAccount account = new CardAccount();
 
         if (accountDTO.getAccountNumber() != null) {
@@ -47,9 +51,15 @@ public class CardAccountServiceImpl implements ICardAccountService {
         account.setStatus(accountDTO.getStatus() != null ? accountDTO.getStatus() : AccountStatus.ACTIVE);
         account.setBalance(accountDTO.getBalance() != null ? accountDTO.getBalance() : BigDecimal.ZERO);
 
-        CardAccount savedAccount = accountRepository.save(account);
-        log.info("Card account created with ID: {}", savedAccount.getAccountId());
+        // Assignation du User (optionnel pour les tests)
+        if (accountDTO.getUserId() != null) {
+            User user = userRepository.findById(accountDTO.getUserId())
+                    .orElseThrow(() -> new ResourceNotFoundException("User", "userId", accountDTO.getUserId()));
+            account.setUser(user);
+        }
 
+        CardAccount savedAccount = accountRepository.save(account);
+        log.info("Card account created successfully with ID: {}", savedAccount.getAccountId());
         return convertToDTO(savedAccount);
     }
 
@@ -113,10 +123,6 @@ public class CardAccountServiceImpl implements ICardAccountService {
             throw new IllegalStateException("Cannot delete account with non-zero balance");
         }
 
-        //if (account.getSupplierCards() != null && !account.getSupplierCards().isEmpty()) {
-          //  throw new IllegalStateException("Cannot delete account with existing cards");
-        //}
-
         accountRepository.delete(account);
         log.info("Card account deleted successfully with ID: {}", id);
     }
@@ -124,7 +130,11 @@ public class CardAccountServiceImpl implements ICardAccountService {
     @Override
     @Transactional(readOnly = true)
     public List<CardAccountDTO> getAccountsByUser(Long userId) {
-        throw new UnsupportedOperationException("User functionality not implemented");
+        log.info("Fetching accounts for user ID: {}", userId);
+        return accountRepository.findAll().stream()
+                .filter(a -> a.getUser() != null && a.getUser().getUserId().equals(userId))
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
     }
 
     @Override
@@ -150,13 +160,18 @@ public class CardAccountServiceImpl implements ICardAccountService {
     @Override
     @Transactional(readOnly = true)
     public Long countAccountsByUser(Long userId) {
-        throw new UnsupportedOperationException("User functionality not implemented");
+        return accountRepository.findAll().stream()
+                .filter(a -> a.getUser() != null && a.getUser().getUserId().equals(userId))
+                .count();
     }
 
     @Override
     @Transactional(readOnly = true)
     public BigDecimal getTotalBalanceByUser(Long userId) {
-        throw new UnsupportedOperationException("User functionality not implemented");
+        return accountRepository.findAll().stream()
+                .filter(a -> a.getUser() != null && a.getUser().getUserId().equals(userId))
+                .map(CardAccount::getBalance)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     @Override
@@ -226,9 +241,10 @@ public class CardAccountServiceImpl implements ICardAccountService {
         dto.setStatus(account.getStatus());
         dto.setCreatedAt(account.getCreatedAt());
 
-        //if (account.getSupplierCards() != null) {
-          //  dto.setNumberOfCards(account.getSupplierCards().size());
-        //}
+        // ✅ AJOUTÉ : retourner le userId dans la réponse
+        if (account.getUser() != null) {
+            dto.setUserId(account.getUser().getUserId());
+        }
 
         return dto;
     }

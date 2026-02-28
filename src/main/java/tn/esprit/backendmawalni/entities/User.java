@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "user")   // ← assure-toi que le nom correspond exactement à ta table
+@Table(name = "user")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -32,11 +32,6 @@ public class User {
 
     private Double salary;
 
-    // ────────────────────────────────────────────────
-    // Relations DIRECTES et logiques avec User
-    // (celles qui ont un @ManyToOne vers User dans l'autre entité)
-    // ────────────────────────────────────────────────
-
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
     private List<CardAccount> cardAccounts = new ArrayList<>();
 
@@ -55,29 +50,14 @@ public class User {
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
     private List<PartnerEntreprise> partnerEntreprises = new ArrayList<>();
 
-    // ────────────────────────────────────────────────
-    // TOUTES LES AUTRES RELATIONS SONT SUPPRIMÉES / COMMENTÉES
-    // pour éviter les erreurs de mapping
-    // ────────────────────────────────────────────────
+    // ✅ Getter explicite pour éviter le problème Lombok avec "userId"
+    public Long getUserId() {
+        return this.userId;
+    }
 
-    // @OneToMany(mappedBy = "user")
-    // private List<Document> documents = new ArrayList<>();
-
-    // @OneToMany(mappedBy = "project.user")
-    // private List<Revenue> revenues = new ArrayList<>();
-
-    // @OneToMany(mappedBy = "project.user")
-    // private List<Expenses> expenses = new ArrayList<>();
-
-    // @OneToMany(mappedBy = "project.user")
-    // private List<FinancialSnapshot> financialSnapshots = new ArrayList<>();
-
-    // @OneToMany(mappedBy = "project.user")
-    // private List<RiskAssessment> riskAssessments = new ArrayList<>();
-
-    // ────────────────────────────────────────────────
-    // Méthodes helpers utiles (optionnelles mais recommandées)
-    // ────────────────────────────────────────────────
+    public void setUserId(Long userId) {
+        this.userId = userId;
+    }
 
     public void addCardAccount(CardAccount cardAccount) {
         cardAccounts.add(cardAccount);
@@ -88,6 +68,4 @@ public class User {
         cardAccounts.remove(cardAccount);
         cardAccount.setUser(null);
     }
-
-    // Tu peux ajouter les mêmes helpers pour complaints, blogs, etc. si tu veux
 }

@@ -1,12 +1,17 @@
 package tn.esprit.backendmawalni.controllers;
 
+import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.CardAccountDTO;
+import tn.esprit.backendmawalni.dto.CardAccountDTO.CreateValidation;
 import tn.esprit.backendmawalni.entities.enums.AccountStatus;
 import tn.esprit.backendmawalni.services.ICardAccountService;
 
@@ -16,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/accounts")
+@RequestMapping("/api/card-accounts")
 @CrossOrigin(origins = "*")
 public class CardAccountController {
 
@@ -29,8 +34,24 @@ public class CardAccountController {
         this.accountService = accountService;
     }
 
+    // ── Gestion des erreurs de validation ─────────────────────────────────────
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Map<String, String> handleValidationErrors(MethodArgumentNotValidException ex) {
+        Map<String, String> errors = new HashMap<>();
+        ex.getBindingResult().getAllErrors().forEach(error -> {
+            String field = ((FieldError) error).getField();
+            String message = error.getDefaultMessage();
+            errors.put(field, message);
+        });
+        return errors;
+    }
+
+    // ── CRUD ──────────────────────────────────────────────────────────────────
+
     @PostMapping
-    public ResponseEntity<CardAccountDTO> createAccount(@RequestBody CardAccountDTO accountDTO) {
+    public ResponseEntity<CardAccountDTO> createAccount(
+            @Valid @RequestBody CardAccountDTO accountDTO) {
         log.info("REST request to create card account");
         CardAccountDTO createdAccount = accountService.createAccount(accountDTO);
         return new ResponseEntity<>(createdAccount, HttpStatus.CREATED);
@@ -60,7 +81,7 @@ public class CardAccountController {
     @PutMapping("/{id}")
     public ResponseEntity<CardAccountDTO> updateAccount(
             @PathVariable Long id,
-            @RequestBody CardAccountDTO accountDTO) {
+            @Valid @RequestBody CardAccountDTO accountDTO) {
         log.info("REST request to update account with ID: {}", id);
         CardAccountDTO updatedAccount = accountService.updateAccount(id, accountDTO);
         return ResponseEntity.ok(updatedAccount);
@@ -70,11 +91,9 @@ public class CardAccountController {
     public ResponseEntity<Map<String, String>> deleteAccount(@PathVariable Long id) {
         log.info("REST request to delete account with ID: {}", id);
         accountService.deleteAccount(id);
-
         Map<String, String> response = new HashMap<>();
         response.put("message", "Compte supprimé avec succès");
         response.put("accountId", id.toString());
-
         return ResponseEntity.ok(response);
     }
 
@@ -111,11 +130,9 @@ public class CardAccountController {
         log.info("REST request to transfer {} from account {} to account {}",
                 amount, fromAccountId, toAccountId);
         accountService.transfer(fromAccountId, toAccountId, amount);
-
         Map<String, String> response = new HashMap<>();
         response.put("message", "Transfert effectué avec succès");
         response.put("amount", amount.toString());
-
         return ResponseEntity.ok(response);
     }
 }
