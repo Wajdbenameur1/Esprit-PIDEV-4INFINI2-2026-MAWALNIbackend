@@ -5,8 +5,8 @@ import java.util.List;
 
 public interface IServiceService {
 
-    // CREATE
-    Service createService(Service service);
+    // CREATE - prend l'ID du partner séparément pour éviter le problème @JsonBackReference
+    Service createService(Service service, Long partnerEntrepriseId);
 
     // READ
     Service getServiceById(Long id);

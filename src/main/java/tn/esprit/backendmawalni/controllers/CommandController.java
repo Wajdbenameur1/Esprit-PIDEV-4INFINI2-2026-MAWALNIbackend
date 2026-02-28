@@ -1,5 +1,6 @@
 package tn.esprit.backendmawalni.controllers;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.Command;
@@ -9,18 +10,18 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/commands")
+@CrossOrigin(origins = "*")
 public class CommandController {
 
     private final ICommandService commandService;
 
-    // ← AJOUTER CE CONSTRUCTEUR
     public CommandController(ICommandService commandService) {
         this.commandService = commandService;
     }
 
     @PostMapping
     public ResponseEntity<Command> createCommand(@RequestBody Command command) {
-        return ResponseEntity.ok(commandService.createCommand(command));
+        return new ResponseEntity<>(commandService.createCommand(command), HttpStatus.CREATED);
     }
 
     @GetMapping("/{id}")

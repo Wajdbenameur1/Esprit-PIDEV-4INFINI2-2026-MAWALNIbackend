@@ -1,6 +1,6 @@
 package tn.esprit.backendmawalni.entities;
 
-import com.fasterxml.jackson.annotation.JsonIdentityInfo;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.*;
@@ -20,23 +20,22 @@ public class PartnerEntreprise {
     private Long partnerEntrepriseId;
 
     private String adresse;
-
     private String identification;
-
     private String patentePhoto;
-
     private String rnePhoto;
-
     private String sector;
-
     private String rib;
 
-    // 🔹 Plusieurs entreprises -> 1 User
+    // Plusieurs entreprises -> 1 User
+    // On ignore les collections de User pour éviter la boucle infinie
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "user_id", nullable = false)
+    @JsonIgnoreProperties({"partnerEntreprises", "password", "salary",
+            "cardAccounts", "loans", "complaints", "blogs", "creditScore",
+            "hibernateLazyInitializer", "handler"})
     private User user;
 
-    // 🔹 1 entreprise -> plusieurs services
+    // 1 entreprise -> plusieurs services
     @OneToMany(mappedBy = "partnerEntreprise",
             cascade = CascadeType.ALL,
             orphanRemoval = true,

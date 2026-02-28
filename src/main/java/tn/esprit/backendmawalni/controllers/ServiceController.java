@@ -14,51 +14,48 @@ public class ServiceController {
 
     private final IServiceService serviceService;
 
-    // ← CONSTRUCTEUR MANUEL AJOUTÉ
     public ServiceController(IServiceService serviceService) {
         this.serviceService = serviceService;
     }
 
     // CREATE
+    // POST /api/services?partnerEntrepriseId=1
     @PostMapping
-    public ResponseEntity<Service> createService(@RequestBody Service service) {
-        Service created = serviceService.createService(service);
+    public ResponseEntity<Service> createService(
+            @RequestBody Service service,
+            @RequestParam Long partnerEntrepriseId) {
+        Service created = serviceService.createService(service, partnerEntrepriseId);
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
     // READ - Par ID
     @GetMapping("/{id}")
     public ResponseEntity<Service> getServiceById(@PathVariable Long id) {
-        Service service = serviceService.getServiceById(id);
-        return ResponseEntity.ok(service);
+        return ResponseEntity.ok(serviceService.getServiceById(id));
     }
 
     // READ - Tous
     @GetMapping
     public ResponseEntity<List<Service>> getAllServices() {
-        List<Service> services = serviceService.getAllServices();
-        return ResponseEntity.ok(services);
+        return ResponseEntity.ok(serviceService.getAllServices());
     }
 
     // READ - Par Partner
     @GetMapping("/partner/{partnerId}")
     public ResponseEntity<List<Service>> getServicesByPartner(@PathVariable Long partnerId) {
-        List<Service> services = serviceService.getServicesByPartnerEntrepriseId(partnerId);
-        return ResponseEntity.ok(services);
+        return ResponseEntity.ok(serviceService.getServicesByPartnerEntrepriseId(partnerId));
     }
 
     // READ - Recherche par nom
     @GetMapping("/search")
     public ResponseEntity<List<Service>> searchServices(@RequestParam String name) {
-        List<Service> services = serviceService.searchServicesByName(name);
-        return ResponseEntity.ok(services);
+        return ResponseEntity.ok(serviceService.searchServicesByName(name));
     }
 
     // UPDATE
     @PutMapping("/{id}")
     public ResponseEntity<Service> updateService(@PathVariable Long id, @RequestBody Service service) {
-        Service updated = serviceService.updateService(id, service);
-        return ResponseEntity.ok(updated);
+        return ResponseEntity.ok(serviceService.updateService(id, service));
     }
 
     // DELETE
