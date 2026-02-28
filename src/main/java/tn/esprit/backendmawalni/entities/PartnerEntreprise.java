@@ -3,6 +3,10 @@ package tn.esprit.backendmawalni.entities;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.*;
 
 import java.util.List;
@@ -19,15 +23,30 @@ public class PartnerEntreprise {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long partnerEntrepriseId;
 
+    @NotBlank(message = "L'adresse est obligatoire")
+    @Size(min = 5, max = 10, message = "L'adresse doit contenir entre 5 et 10 caractères")
     private String adresse;
+
+    @NotBlank(message = "L'identification est obligatoire")
+    @Size(min = 3, max = 10, message = "L'identification doit contenir entre 3 et 10 caractères")
     private String identification;
+
     private String patentePhoto;
+
     private String rnePhoto;
+
+    @NotBlank(message = "Le secteur est obligatoire")
+    @Size(max = 10, message = "Le secteur ne peut pas dépasser 10 caractères")
     private String sector;
+
+    @NotBlank(message = "Le RIB est obligatoire")
+    @Pattern(
+            regexp = "^[0-9]{20,25}$",
+            message = "Le RIB doit contenir uniquement des chiffres (min 20, max 25)"
+    )
     private String rib;
 
-    // Plusieurs entreprises -> 1 User
-    // On ignore les collections de User pour éviter la boucle infinie
+    @NotNull(message = "L'utilisateur est obligatoire")
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "user_id", nullable = false)
     @JsonIgnoreProperties({"partnerEntreprises", "password", "salary",
@@ -35,7 +54,6 @@ public class PartnerEntreprise {
             "hibernateLazyInitializer", "handler"})
     private User user;
 
-    // 1 entreprise -> plusieurs services
     @OneToMany(mappedBy = "partnerEntreprise",
             cascade = CascadeType.ALL,
             orphanRemoval = true,

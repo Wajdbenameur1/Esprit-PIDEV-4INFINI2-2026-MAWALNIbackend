@@ -1,5 +1,6 @@
 package tn.esprit.backendmawalni.controllers;
 
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,7 +21,7 @@ public class CommandController {
     }
 
     @PostMapping
-    public ResponseEntity<Command> createCommand(@RequestBody Command command) {
+    public ResponseEntity<Command> createCommand(@Valid @RequestBody Command command) {
         return new ResponseEntity<>(commandService.createCommand(command), HttpStatus.CREATED);
     }
 
@@ -35,7 +36,9 @@ public class CommandController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Command> updateCommand(@PathVariable Long id, @RequestBody Command command) {
+    public ResponseEntity<Command> updateCommand(
+            @PathVariable Long id,
+            @Valid @RequestBody Command command) {
         return ResponseEntity.ok(commandService.updateCommand(id, command));
     }
 

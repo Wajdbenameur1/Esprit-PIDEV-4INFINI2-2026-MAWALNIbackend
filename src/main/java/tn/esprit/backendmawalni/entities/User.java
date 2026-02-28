@@ -1,5 +1,6 @@
 package tn.esprit.backendmawalni.entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -14,6 +15,7 @@ import java.util.List;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class User {
 
     @Id
@@ -32,12 +34,11 @@ public class User {
 
     private Double salary;
 
-    // ─── Relations gérées par les autres modules ───────────────────────────────
-
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+    @JsonIgnoreProperties("user")
     private List<PartnerEntreprise> partnerEntreprises = new ArrayList<>();
 
-    // ✅ Getters/Setters explicites pour éviter le bug Lombok sur "userId"
+    // ✅ Getters explicites pour éviter le bug Lombok avec "userId"
     public Long getUserId() {
         return this.userId;
     }

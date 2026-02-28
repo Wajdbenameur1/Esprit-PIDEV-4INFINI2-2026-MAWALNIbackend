@@ -2,6 +2,7 @@ package tn.esprit.backendmawalni.entities;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -21,14 +22,24 @@ public class Service {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long serviceId;
 
+    @NotBlank(message = "Le nom du service est obligatoire")
+    @Size(min = 4, max = 10, message = "Le nom doit contenir entre 4 et 10 caractères")
     private String nameService;
+
+    @NotBlank(message = "La description est obligatoire")
+    @Size(min = 10, max = 20, message = "La description doit contenir entre 10 et 20 caractères")
     private String description;
+
+    @NotNull(message = "Le prix est obligatoire")
+    @DecimalMin(value = "0.01", message = "Le prix doit être supérieur à 0")
+    @Digits(integer = 10, fraction = 2, message = "Le prix doit avoir au maximum 2 décimales")
     private BigDecimal price;
+
     private LocalDateTime createdAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "partner_entreprise_id", nullable = false)
-    @JsonBackReference   // côté "enfant" : ne sérialise pas partnerEntreprise pour éviter la boucle
+    @JsonBackReference
     private PartnerEntreprise partnerEntreprise;
 
     @PrePersist

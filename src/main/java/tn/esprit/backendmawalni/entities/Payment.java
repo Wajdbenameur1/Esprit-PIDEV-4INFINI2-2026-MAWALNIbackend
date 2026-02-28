@@ -2,6 +2,7 @@ package tn.esprit.backendmawalni.entities;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -21,24 +22,42 @@ public class Payment {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long paymentId;
 
+    @NotBlank(message = "Le montant est obligatoire")
+    @Pattern(
+            regexp = "^\\d+(\\.\\d{1,2})?$",
+            message = "Le montant doit être un nombre valide (ex: 1500.00)"
+    )
     private String amount;
+
+    @Size(max = 10, message = "L'identifiant de transaction ne peut pas dépasser 10 caractères")
     private String transactionId;
+
+    @Size(max = 10, message = "La devise ne peut pas dépasser 10 caractères")
     private String currency;
 
     @Enumerated(EnumType.STRING)
     private PaymentStatus status;
 
     private LocalDateTime createdAt;
+
+    @Pattern(
+            regexp = "^\\d+(\\.\\d{1,2})?$",
+            message = "La taxe doit être un nombre valide (ex: 15.00)"
+    )
     private String tax;
+
+    @Pattern(
+            regexp = "^\\d+(\\.\\d{1,2})?$",
+            message = "Les frais fournisseur doivent être un nombre valide (ex: 25.00)"
+    )
     private String feeProvider;
 
+    @NotNull(message = "La commande est obligatoire")
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "command_id")
     @JsonIgnoreProperties({"user", "service", "hibernateLazyInitializer", "handler"})
     private Command command;
 
-    // ✅ OBLIGATOIRE : Microloan.java (module collègue) déclare mappedBy = "loan"
-    // → le nom du champ doit rester exactement "loan" pour qu'Hibernate resolve la relation
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "loan_id")
     @JsonIgnoreProperties({"payments", "user", "hibernateLazyInitializer", "handler"})
@@ -46,14 +65,8 @@ public class Payment {
 
     @PrePersist
     protected void onCreate() {
-        if (createdAt == null) {
-            createdAt = LocalDateTime.now();
-        }
-        if (status == null) {
-            status = PaymentStatus.PENDING;
-        }
-        if (currency == null || currency.isEmpty()) {
-            currency = "TND";
-        }
+        if (createdAt == null) createdAt = LocalDateTime.now();
+        if (status == null) status = PaymentStatus.PENDING;
+        if (currency == null || currency.isEmpty()) currency = "TND";
     }
 }

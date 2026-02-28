@@ -1,5 +1,6 @@
 package tn.esprit.backendmawalni.controllers;
 
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,99 +17,54 @@ public class PaymentController {
 
     private final IPaymentService paymentService;
 
-    // Constructeur manuel
     public PaymentController(IPaymentService paymentService) {
         this.paymentService = paymentService;
     }
 
-    /**
-     * CREATE - Créer un nouveau paiement (par carte)
-     * POST /api/payments
-     */
     @PostMapping
-    public ResponseEntity<Payment> createPayment(@RequestBody Payment payment) {
-        Payment created = paymentService.createPayment(payment);
-        return new ResponseEntity<>(created, HttpStatus.CREATED);
+    public ResponseEntity<Payment> createPayment(@Valid @RequestBody Payment payment) {
+        return new ResponseEntity<>(paymentService.createPayment(payment), HttpStatus.CREATED);
     }
 
-    /**
-     * READ - Récupérer un paiement par ID
-     * GET /api/payments/{id}
-     */
     @GetMapping("/{id}")
     public ResponseEntity<Payment> getPaymentById(@PathVariable Long id) {
-        Payment payment = paymentService.getPaymentById(id);
-        return ResponseEntity.ok(payment);
+        return ResponseEntity.ok(paymentService.getPaymentById(id));
     }
 
-    /**
-     * READ - Récupérer tous les paiements
-     * GET /api/payments
-     */
     @GetMapping
     public ResponseEntity<List<Payment>> getAllPayments() {
-        List<Payment> payments = paymentService.getAllPayments();
-        return ResponseEntity.ok(payments);
+        return ResponseEntity.ok(paymentService.getAllPayments());
     }
 
-    /**
-     * READ - Récupérer un paiement par commande
-     * GET /api/payments/command/{commandId}
-     */
     @GetMapping("/command/{commandId}")
     public ResponseEntity<Payment> getPaymentByCommandId(@PathVariable Long commandId) {
-        Payment payment = paymentService.getPaymentByCommandId(commandId);
-        return ResponseEntity.ok(payment);
+        return ResponseEntity.ok(paymentService.getPaymentByCommandId(commandId));
     }
 
-    /**
-     * READ - Récupérer un paiement par transaction ID
-     * GET /api/payments/transaction/{transactionId}
-     */
     @GetMapping("/transaction/{transactionId}")
     public ResponseEntity<Payment> getPaymentByTransactionId(@PathVariable String transactionId) {
-        Payment payment = paymentService.getPaymentByTransactionId(transactionId);
-        return ResponseEntity.ok(payment);
+        return ResponseEntity.ok(paymentService.getPaymentByTransactionId(transactionId));
     }
 
-    /**
-     * READ - Récupérer les paiements par statut
-     * GET /api/payments/status/{status}
-     */
     @GetMapping("/status/{status}")
     public ResponseEntity<List<Payment>> getPaymentsByStatus(@PathVariable PaymentStatus status) {
-        List<Payment> payments = paymentService.getPaymentsByStatus(status);
-        return ResponseEntity.ok(payments);
+        return ResponseEntity.ok(paymentService.getPaymentsByStatus(status));
     }
 
-    /**
-     * UPDATE - Mettre à jour un paiement
-     * PUT /api/payments/{id}
-     */
     @PutMapping("/{id}")
     public ResponseEntity<Payment> updatePayment(
             @PathVariable Long id,
-            @RequestBody Payment payment) {
-        Payment updated = paymentService.updatePayment(id, payment);
-        return ResponseEntity.ok(updated);
+            @Valid @RequestBody Payment payment) {
+        return ResponseEntity.ok(paymentService.updatePayment(id, payment));
     }
 
-    /**
-     * UPDATE - Mettre à jour le statut d'un paiement
-     * PATCH /api/payments/{id}/status
-     */
     @PatchMapping("/{id}/status")
     public ResponseEntity<Payment> updatePaymentStatus(
             @PathVariable Long id,
             @RequestParam PaymentStatus status) {
-        Payment updated = paymentService.updatePaymentStatus(id, status);
-        return ResponseEntity.ok(updated);
+        return ResponseEntity.ok(paymentService.updatePaymentStatus(id, status));
     }
 
-    /**
-     * DELETE - Supprimer un paiement
-     * DELETE /api/payments/{id}
-     */
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deletePayment(@PathVariable Long id) {
         paymentService.deletePayment(id);

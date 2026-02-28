@@ -1,5 +1,6 @@
 package tn.esprit.backendmawalni.controllers;
 
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -14,77 +15,42 @@ public class LineOrderController {
 
     private final ILineOrderService lineOrderService;
 
-    // ← CONSTRUCTEUR MANUEL AJOUTÉ
     public LineOrderController(ILineOrderService lineOrderService) {
         this.lineOrderService = lineOrderService;
     }
 
-    /**
-     * CREATE - Créer une nouvelle ligne de commande
-     * POST /api/line-orders
-     */
     @PostMapping
-    public ResponseEntity<LineOrder> createLineOrder(@RequestBody LineOrder lineOrder) {
-        LineOrder created = lineOrderService.createLineOrder(lineOrder);
-        return new ResponseEntity<>(created, HttpStatus.CREATED);
+    public ResponseEntity<LineOrder> createLineOrder(@Valid @RequestBody LineOrder lineOrder) {
+        return new ResponseEntity<>(lineOrderService.createLineOrder(lineOrder), HttpStatus.CREATED);
     }
 
-    /**
-     * READ - Récupérer une ligne de commande par ID
-     * GET /api/line-orders/{id}
-     */
     @GetMapping("/{id}")
     public ResponseEntity<LineOrder> getLineOrderById(@PathVariable Long id) {
-        LineOrder lineOrder = lineOrderService.getLineOrderById(id);
-        return ResponseEntity.ok(lineOrder);
+        return ResponseEntity.ok(lineOrderService.getLineOrderById(id));
     }
 
-    /**
-     * READ - Récupérer toutes les lignes de commande
-     * GET /api/line-orders
-     */
     @GetMapping
     public ResponseEntity<List<LineOrder>> getAllLineOrders() {
-        List<LineOrder> lineOrders = lineOrderService.getAllLineOrders();
-        return ResponseEntity.ok(lineOrders);
+        return ResponseEntity.ok(lineOrderService.getAllLineOrders());
     }
 
-    /**
-     * READ - Récupérer les lignes de commande par commande
-     * GET /api/line-orders/command/{commandId}
-     */
     @GetMapping("/command/{commandId}")
     public ResponseEntity<List<LineOrder>> getLineOrdersByCommandId(@PathVariable Long commandId) {
-        List<LineOrder> lineOrders = lineOrderService.getLineOrdersByCommandId(commandId);
-        return ResponseEntity.ok(lineOrders);
+        return ResponseEntity.ok(lineOrderService.getLineOrdersByCommandId(commandId));
     }
 
-    /**
-     * READ - Récupérer les lignes de commande par service
-     * GET /api/line-orders/service/{serviceId}
-     */
     @GetMapping("/service/{serviceId}")
     public ResponseEntity<List<LineOrder>> getLineOrdersByServiceId(@PathVariable Long serviceId) {
-        List<LineOrder> lineOrders = lineOrderService.getLineOrdersByServiceId(serviceId);
-        return ResponseEntity.ok(lineOrders);
+        return ResponseEntity.ok(lineOrderService.getLineOrdersByServiceId(serviceId));
     }
 
-    /**
-     * UPDATE - Mettre à jour une ligne de commande
-     * PUT /api/line-orders/{id}
-     */
     @PutMapping("/{id}")
     public ResponseEntity<LineOrder> updateLineOrder(
             @PathVariable Long id,
-            @RequestBody LineOrder lineOrder) {
-        LineOrder updated = lineOrderService.updateLineOrder(id, lineOrder);
-        return ResponseEntity.ok(updated);
+            @Valid @RequestBody LineOrder lineOrder) {
+        return ResponseEntity.ok(lineOrderService.updateLineOrder(id, lineOrder));
     }
 
-    /**
-     * DELETE - Supprimer une ligne de commande
-     * DELETE /api/line-orders/{id}
-     */
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteLineOrder(@PathVariable Long id) {
         lineOrderService.deleteLineOrder(id);
