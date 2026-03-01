@@ -17,7 +17,6 @@ import tn.esprit.backendmawalni.services.ICardAccountService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -27,50 +26,48 @@ public class CardAccountServiceImpl implements ICardAccountService {
     private static final Logger log = LoggerFactory.getLogger(CardAccountServiceImpl.class);
 
     private final CardAccountRepository accountRepository;
-    private final UserRepository userRepository; // ✅ AJOUTÉ
+    private final UserRepository userRepository;
 
     @Autowired
     public CardAccountServiceImpl(CardAccountRepository accountRepository,
-                                  UserRepository userRepository) { // ✅ AJOUTÉ
+                                  UserRepository userRepository) {
         this.accountRepository = accountRepository;
-        this.userRepository = userRepository; // ✅ AJOUTÉ
+        this.userRepository = userRepository;
     }
 
-    @Override // ✅ Un seul @Override (suppression du doublon)
+    // ── CRUD ──────────────────────────────────────────────────────────────────
+
+    @Override
     public CardAccountDTO createAccount(CardAccountDTO accountDTO) {
-        log.info("Creating new card account");
+        log.info("Creating new virtual card account");
+
         CardAccount account = new CardAccount();
-
-        if (accountDTO.getAccountNumber() != null) {
-            account.setAccountNumber(accountDTO.getAccountNumber());
-        } else {
-            account.setAccountNumber(generateAccountNumber());
-        }
-
+        account.setAccountNumber(accountDTO.getAccountNumber());
         account.setCreatedAt(LocalDateTime.now());
         account.setStatus(accountDTO.getStatus() != null ? accountDTO.getStatus() : AccountStatus.ACTIVE);
-        account.setBalance(accountDTO.getBalance() != null ? accountDTO.getBalance() : BigDecimal.ZERO);
 
-        // Assignation du User (optionnel pour les tests)
+        // Solde initial : toujours 0 pour une carte virtuelle
+        // Le solde sera alimenté uniquement via des transactions RECHARGE
+        account.setBalance(BigDecimal.ZERO);
+
+        // Assignation de l'utilisateur (optionnel)
         if (accountDTO.getUserId() != null) {
             User user = userRepository.findById(accountDTO.getUserId())
                     .orElseThrow(() -> new ResourceNotFoundException("User", "userId", accountDTO.getUserId()));
             account.setUser(user);
         }
 
-        CardAccount savedAccount = accountRepository.save(account);
-        log.info("Card account created successfully with ID: {}", savedAccount.getAccountId());
-        return convertToDTO(savedAccount);
+        CardAccount saved = accountRepository.save(account);
+        log.info("Virtual card account created with ID: {}", saved.getAccountId());
+        return convertToDTO(saved);
     }
 
     @Override
     @Transactional(readOnly = true)
     public CardAccountDTO getAccountById(Long id) {
         log.info("Fetching card account with ID: {}", id);
-
         CardAccount account = accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", id));
-
         return convertToDTO(account);
     }
 
@@ -78,10 +75,8 @@ public class CardAccountServiceImpl implements ICardAccountService {
     @Transactional(readOnly = true)
     public CardAccountDTO getAccountByNumber(String accountNumber) {
         log.info("Fetching card account with number: {}", accountNumber);
-
         CardAccount account = accountRepository.findByAccountNumber(accountNumber)
                 .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountNumber", accountNumber));
-
         return convertToDTO(account);
     }
 
@@ -89,7 +84,6 @@ public class CardAccountServiceImpl implements ICardAccountService {
     @Transactional(readOnly = true)
     public List<CardAccountDTO> getAllAccounts() {
         log.info("Fetching all card accounts");
-
         return accountRepository.findAll().stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
@@ -99,17 +93,18 @@ public class CardAccountServiceImpl implements ICardAccountService {
     public CardAccountDTO updateAccount(Long id, CardAccountDTO accountDTO) {
         log.info("Updating card account with ID: {}", id);
 
-        CardAccount existingAccount = accountRepository.findById(id)
+        CardAccount account = accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", id));
 
+        // Seul le statut est modifiable manuellement
+        // Le solde est géré automatiquement par les transactions
         if (accountDTO.getStatus() != null) {
-            existingAccount.setStatus(accountDTO.getStatus());
+            account.setStatus(accountDTO.getStatus());
         }
 
-        CardAccount updatedAccount = accountRepository.save(existingAccount);
-        log.info("Card account updated successfully with ID: {}", id);
-
-        return convertToDTO(updatedAccount);
+        CardAccount updated = accountRepository.save(account);
+        log.info("Card account updated with ID: {}", id);
+        return convertToDTO(updated);
     }
 
     @Override
@@ -119,13 +114,25 @@ public class CardAccountServiceImpl implements ICardAccountService {
         CardAccount account = accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", id));
 
+        // Vérification : solde doit être à 0 avant suppression
         if (account.getBalance().compareTo(BigDecimal.ZERO) != 0) {
-            throw new IllegalStateException("Cannot delete account with non-zero balance");
+            throw new IllegalStateException(
+                    "Impossible de supprimer un compte avec un solde non nul (" + account.getBalance() + " DT)"
+            );
+        }
+
+        // Vérification : compte doit être CLOSED avant suppression
+        if (account.getStatus() != AccountStatus.CLOSED) {
+            throw new IllegalStateException(
+                    "Impossible de supprimer un compte actif — passez-le en CLOSED d'abord"
+            );
         }
 
         accountRepository.delete(account);
-        log.info("Card account deleted successfully with ID: {}", id);
+        log.info("Card account deleted with ID: {}", id);
     }
+
+    // ── Requêtes métier ───────────────────────────────────────────────────────
 
     @Override
     @Transactional(readOnly = true)
@@ -141,7 +148,6 @@ public class CardAccountServiceImpl implements ICardAccountService {
     @Transactional(readOnly = true)
     public List<CardAccountDTO> getAccountsByStatus(AccountStatus status) {
         log.info("Fetching accounts with status: {}", status);
-
         return accountRepository.findByStatus(status).stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
@@ -149,10 +155,9 @@ public class CardAccountServiceImpl implements ICardAccountService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<CardAccountDTO> getAccountsWithBalanceGreaterThan(BigDecimal balance) {
-        log.info("Fetching accounts with balance greater than: {}", balance);
-
-        return accountRepository.findByBalanceGreaterThan(balance).stream()
+    public List<CardAccountDTO> getAccountsWithBalanceGreaterThan(BigDecimal minBalance) {
+        log.info("Fetching accounts with balance > {}", minBalance);
+        return accountRepository.findByBalanceGreaterThan(minBalance).stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
     }
@@ -174,64 +179,47 @@ public class CardAccountServiceImpl implements ICardAccountService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    @Override
-    public CardAccountDTO deposit(Long accountId, BigDecimal amount) {
-        log.info("Depositing {} to account ID: {}", amount, accountId);
+    // ── Opérations virtuelles appelées par AccountTransactionService ──────────
+    // Ces méthodes sont appelées UNIQUEMENT par le service de transaction
+    // Jamais exposées directement au client via un endpoint REST
 
-        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Deposit amount must be positive");
-        }
+    @Override
+    public CardAccountDTO creditFromTransaction(Long accountId, BigDecimal amount) {
+        log.info("Crediting {} DT to virtual account ID: {} (via transaction)", amount, accountId);
 
         CardAccount account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", accountId));
 
         if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new IllegalStateException("Cannot deposit to inactive account");
+            throw new IllegalStateException("Le compte doit être ACTIVE pour recevoir un crédit virtuel");
         }
 
         account.setBalance(account.getBalance().add(amount));
-        CardAccount updatedAccount = accountRepository.save(account);
-
-        log.info("Deposit successful. New balance: {}", updatedAccount.getBalance());
-        return convertToDTO(updatedAccount);
+        return convertToDTO(accountRepository.save(account));
     }
 
     @Override
-    public CardAccountDTO withdraw(Long accountId, BigDecimal amount) {
-        log.info("Withdrawing {} from account ID: {}", amount, accountId);
-
-        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Withdrawal amount must be positive");
-        }
+    public CardAccountDTO debitFromTransaction(Long accountId, BigDecimal amount) {
+        log.info("Debiting {} DT from virtual account ID: {} (via transaction)", amount, accountId);
 
         CardAccount account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", accountId));
 
         if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new IllegalStateException("Cannot withdraw from inactive account");
+            throw new IllegalStateException("Le compte doit être ACTIVE pour effectuer un achat virtuel");
         }
 
         if (account.getBalance().compareTo(amount) < 0) {
-            throw new IllegalStateException("Insufficient balance");
+            throw new IllegalStateException(
+                    "Solde insuffisant — disponible: " + account.getBalance() + " DT, demandé: " + amount + " DT"
+            );
         }
 
         account.setBalance(account.getBalance().subtract(amount));
-        CardAccount updatedAccount = accountRepository.save(account);
-
-        log.info("Withdrawal successful. New balance: {}", updatedAccount.getBalance());
-        return convertToDTO(updatedAccount);
+        return convertToDTO(accountRepository.save(account));
     }
 
-    @Override
-    public CardAccountDTO transfer(Long fromAccountId, Long toAccountId, BigDecimal amount) {
-        log.info("Transferring {} from account {} to account {}", amount, fromAccountId, toAccountId);
-
-        withdraw(fromAccountId, amount);
-        deposit(toAccountId, amount);
-
-        log.info("Transfer successful");
-        return getAccountById(fromAccountId);
-    }
+    // ── Conversion entité → DTO ───────────────────────────────────────────────
 
     private CardAccountDTO convertToDTO(CardAccount account) {
         CardAccountDTO dto = new CardAccountDTO();
@@ -240,16 +228,9 @@ public class CardAccountServiceImpl implements ICardAccountService {
         dto.setBalance(account.getBalance());
         dto.setStatus(account.getStatus());
         dto.setCreatedAt(account.getCreatedAt());
-
-        // ✅ AJOUTÉ : retourner le userId dans la réponse
         if (account.getUser() != null) {
             dto.setUserId(account.getUser().getUserId());
         }
-
         return dto;
-    }
-
-    private String generateAccountNumber() {
-        return "ACC-" + UUID.randomUUID().toString().substring(0, 10).toUpperCase();
     }
 }

@@ -6,19 +6,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.FieldError;
-import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.backendmawalni.dto.ApiResponse;
 import tn.esprit.backendmawalni.dto.CardAccountDTO;
-import tn.esprit.backendmawalni.dto.CardAccountDTO.CreateValidation;
 import tn.esprit.backendmawalni.entities.enums.AccountStatus;
 import tn.esprit.backendmawalni.services.ICardAccountService;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/card-accounts")
@@ -26,7 +21,6 @@ import java.util.Map;
 public class CardAccountController {
 
     private static final Logger log = LoggerFactory.getLogger(CardAccountController.class);
-
     private final ICardAccountService accountService;
 
     @Autowired
@@ -34,105 +28,93 @@ public class CardAccountController {
         this.accountService = accountService;
     }
 
-    // ── Gestion des erreurs de validation ─────────────────────────────────────
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Map<String, String> handleValidationErrors(MethodArgumentNotValidException ex) {
-        Map<String, String> errors = new HashMap<>();
-        ex.getBindingResult().getAllErrors().forEach(error -> {
-            String field = ((FieldError) error).getField();
-            String message = error.getDefaultMessage();
-            errors.put(field, message);
-        });
-        return errors;
-    }
-
     // ── CRUD ──────────────────────────────────────────────────────────────────
 
     @PostMapping
-    public ResponseEntity<CardAccountDTO> createAccount(
+    public ResponseEntity<ApiResponse<CardAccountDTO>> createAccount(
             @Valid @RequestBody CardAccountDTO accountDTO) {
-        log.info("REST request to create card account");
-        CardAccountDTO createdAccount = accountService.createAccount(accountDTO);
-        return new ResponseEntity<>(createdAccount, HttpStatus.CREATED);
+        log.info("REST request to create virtual card account");
+        CardAccountDTO created = accountService.createAccount(accountDTO);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(created, "Compte virtuel créé avec succès"));
     }
 
     @GetMapping
-    public ResponseEntity<List<CardAccountDTO>> getAllAccounts() {
+    public ResponseEntity<ApiResponse<List<CardAccountDTO>>> getAllAccounts() {
         log.info("REST request to get all accounts");
         List<CardAccountDTO> accounts = accountService.getAllAccounts();
-        return ResponseEntity.ok(accounts);
+        return ResponseEntity.ok(
+                ApiResponse.success(accounts, accounts.size() + " compte(s) trouvé(s)"));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<CardAccountDTO> getAccountById(@PathVariable Long id) {
-        log.info("REST request to get account with ID: {}", id);
-        CardAccountDTO account = accountService.getAccountById(id);
-        return ResponseEntity.ok(account);
+    public ResponseEntity<ApiResponse<CardAccountDTO>> getAccountById(@PathVariable Long id) {
+        log.info("REST request to get account ID: {}", id);
+        return ResponseEntity.ok(ApiResponse.success(accountService.getAccountById(id)));
     }
 
     @GetMapping("/number/{accountNumber}")
-    public ResponseEntity<CardAccountDTO> getAccountByNumber(@PathVariable String accountNumber) {
-        log.info("REST request to get account with number: {}", accountNumber);
-        CardAccountDTO account = accountService.getAccountByNumber(accountNumber);
-        return ResponseEntity.ok(account);
+    public ResponseEntity<ApiResponse<CardAccountDTO>> getAccountByNumber(
+            @PathVariable String accountNumber) {
+        log.info("REST request to get account number: {}", accountNumber);
+        return ResponseEntity.ok(ApiResponse.success(accountService.getAccountByNumber(accountNumber)));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<CardAccountDTO> updateAccount(
+    public ResponseEntity<ApiResponse<CardAccountDTO>> updateAccount(
             @PathVariable Long id,
             @Valid @RequestBody CardAccountDTO accountDTO) {
-        log.info("REST request to update account with ID: {}", id);
-        CardAccountDTO updatedAccount = accountService.updateAccount(id, accountDTO);
-        return ResponseEntity.ok(updatedAccount);
+        log.info("REST request to update account ID: {}", id);
+        return ResponseEntity.ok(
+                ApiResponse.success(accountService.updateAccount(id, accountDTO),
+                        "Compte mis à jour avec succès"));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Map<String, String>> deleteAccount(@PathVariable Long id) {
-        log.info("REST request to delete account with ID: {}", id);
+    public ResponseEntity<ApiResponse<Void>> deleteAccount(@PathVariable Long id) {
+        log.info("REST request to delete account ID: {}", id);
         accountService.deleteAccount(id);
-        Map<String, String> response = new HashMap<>();
-        response.put("message", "Compte supprimé avec succès");
-        response.put("accountId", id.toString());
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(ApiResponse.success(null, "Compte supprimé avec succès"));
     }
+
+    // ── Requêtes métier ───────────────────────────────────────────────────────
 
     @GetMapping("/status/{status}")
-    public ResponseEntity<List<CardAccountDTO>> getAccountsByStatus(@PathVariable AccountStatus status) {
+    public ResponseEntity<ApiResponse<List<CardAccountDTO>>> getAccountsByStatus(
+            @PathVariable AccountStatus status) {
         log.info("REST request to get accounts with status: {}", status);
         List<CardAccountDTO> accounts = accountService.getAccountsByStatus(status);
-        return ResponseEntity.ok(accounts);
+        return ResponseEntity.ok(ApiResponse.success(accounts));
     }
 
-    @PostMapping("/{accountId}/deposit")
-    public ResponseEntity<CardAccountDTO> deposit(
-            @PathVariable Long accountId,
-            @RequestParam BigDecimal amount) {
-        log.info("REST request to deposit {} to account ID: {}", amount, accountId);
-        CardAccountDTO account = accountService.deposit(accountId, amount);
-        return ResponseEntity.ok(account);
+    @GetMapping("/user/{userId}")
+    public ResponseEntity<ApiResponse<List<CardAccountDTO>>> getAccountsByUser(
+            @PathVariable Long userId) {
+        log.info("REST request to get accounts for user ID: {}", userId);
+        List<CardAccountDTO> accounts = accountService.getAccountsByUser(userId);
+        return ResponseEntity.ok(
+                ApiResponse.success(accounts, accounts.size() + " compte(s) pour cet utilisateur"));
     }
 
-    @PostMapping("/{accountId}/withdraw")
-    public ResponseEntity<CardAccountDTO> withdraw(
-            @PathVariable Long accountId,
-            @RequestParam BigDecimal amount) {
-        log.info("REST request to withdraw {} from account ID: {}", amount, accountId);
-        CardAccountDTO account = accountService.withdraw(accountId, amount);
-        return ResponseEntity.ok(account);
+    @GetMapping("/user/{userId}/count")
+    public ResponseEntity<ApiResponse<Long>> countAccountsByUser(@PathVariable Long userId) {
+        log.info("REST request to count accounts for user ID: {}", userId);
+        return ResponseEntity.ok(ApiResponse.success(accountService.countAccountsByUser(userId)));
     }
 
-    @PostMapping("/transfer")
-    public ResponseEntity<Map<String, String>> transfer(
-            @RequestParam Long fromAccountId,
-            @RequestParam Long toAccountId,
+    @GetMapping("/user/{userId}/total-balance")
+    public ResponseEntity<ApiResponse<BigDecimal>> getTotalBalanceByUser(@PathVariable Long userId) {
+        log.info("REST request to get total balance for user ID: {}", userId);
+        return ResponseEntity.ok(
+                ApiResponse.success(accountService.getTotalBalanceByUser(userId),
+                        "Solde total de l'utilisateur"));
+    }
+
+    @GetMapping("/balance-greater-than")
+    public ResponseEntity<ApiResponse<List<CardAccountDTO>>> getAccountsWithBalanceGreaterThan(
             @RequestParam BigDecimal amount) {
-        log.info("REST request to transfer {} from account {} to account {}",
-                amount, fromAccountId, toAccountId);
-        accountService.transfer(fromAccountId, toAccountId, amount);
-        Map<String, String> response = new HashMap<>();
-        response.put("message", "Transfert effectué avec succès");
-        response.put("amount", amount.toString());
-        return ResponseEntity.ok(response);
+        log.info("REST request to get accounts with balance > {}", amount);
+        List<CardAccountDTO> accounts = accountService.getAccountsWithBalanceGreaterThan(amount);
+        return ResponseEntity.ok(ApiResponse.success(accounts));
     }
 }

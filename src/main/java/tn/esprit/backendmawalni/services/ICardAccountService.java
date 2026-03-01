@@ -8,7 +8,7 @@ import java.util.List;
 
 public interface ICardAccountService {
 
-    // CRUD
+    // ── CRUD de base ──────────────────────────────────────────────────────────
     CardAccountDTO createAccount(CardAccountDTO accountDTO);
     CardAccountDTO getAccountById(Long id);
     CardAccountDTO getAccountByNumber(String accountNumber);
@@ -16,15 +16,16 @@ public interface ICardAccountService {
     CardAccountDTO updateAccount(Long id, CardAccountDTO accountDTO);
     void deleteAccount(Long id);
 
-    // Requêtes métier
+    // ── Requêtes métier ───────────────────────────────────────────────────────
     List<CardAccountDTO> getAccountsByUser(Long userId);
     List<CardAccountDTO> getAccountsByStatus(AccountStatus status);
-    List<CardAccountDTO> getAccountsWithBalanceGreaterThan(BigDecimal balance);
+    List<CardAccountDTO> getAccountsWithBalanceGreaterThan(BigDecimal minBalance);
     Long countAccountsByUser(Long userId);
     BigDecimal getTotalBalanceByUser(Long userId);
 
-    // Opérations sur le solde
-    CardAccountDTO deposit(Long accountId, BigDecimal amount);
-    CardAccountDTO withdraw(Long accountId, BigDecimal amount);
-    CardAccountDTO transfer(Long fromAccountId, Long toAccountId, BigDecimal amount);
+    // ── Opérations virtuelles (débitées via transactions) ─────────────────────
+    // Le solde est mis à jour automatiquement lors d'une AccountTransaction
+    // Pas de dépôt/retrait espèces — carte virtuelle uniquement
+    CardAccountDTO creditFromTransaction(Long accountId, BigDecimal amount);
+    CardAccountDTO debitFromTransaction(Long accountId, BigDecimal amount);
 }
