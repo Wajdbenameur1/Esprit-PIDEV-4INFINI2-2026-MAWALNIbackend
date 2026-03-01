@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.*;
 import tn.esprit.backendmawalni.entities.enums.Role;
+import tn.esprit.backendmawalni.entities.enums.UserStatus;
 
 import java.util.List;
 @Getter
@@ -29,9 +30,9 @@ public class User {
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private Role role;
-
-
     private Double salary;
+    @Enumerated(EnumType.STRING)
+    private UserStatus status;
 
     // Relations existantes
     @OneToMany(mappedBy = "user")

@@ -1,5 +1,6 @@
 package tn.esprit.backendmawalni.controller;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -142,4 +143,16 @@ public class AuthController {
                     .body(Map.of("message", "Token invalide ou expiré"));
         }
     }
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout(HttpServletResponse response) {
+        // Option A : ne rien faire côté serveur (le plus courant)
+        return ResponseEntity.ok(Map.of(
+                "message", "Déconnexion réussie côté client. Supprimez le token."
+        ));
+
+        // Option B : si tu veux quand même renvoyer un header pour forcer le navigateur
+        // response.setHeader("Clear-Site-Data", "\"cookies\", \"storage\"");
+        // return ResponseEntity.noContent().build();
+    }
+
 }
