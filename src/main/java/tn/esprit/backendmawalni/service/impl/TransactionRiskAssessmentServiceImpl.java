@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.services.impl;
+package tn.esprit.backendmawalni.service.impl;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,9 +11,9 @@ import tn.esprit.backendmawalni.entities.TransactionRiskAssessment;
 import tn.esprit.backendmawalni.entities.enums.RiskLevel;
 import tn.esprit.backendmawalni.entities.enums.TransactionType;
 import tn.esprit.backendmawalni.exceptions.ResourceNotFoundException;
-import tn.esprit.backendmawalni.repositories.AccountTransactionRepository;
-import tn.esprit.backendmawalni.repositories.TransactionRiskAssessmentRepository;
-import tn.esprit.backendmawalni.services.ITransactionRiskAssessmentService;
+import tn.esprit.backendmawalni.repository.AccountTransactionRepository;
+import tn.esprit.backendmawalni.repository.TransactionRiskAssessmentRepository;
+import tn.esprit.backendmawalni.service.ITransactionRiskAssessmentService;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;

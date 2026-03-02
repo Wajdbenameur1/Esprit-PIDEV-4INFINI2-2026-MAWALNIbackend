@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.services;
+package tn.esprit.backendmawalni.service;
 
 import tn.esprit.backendmawalni.dto.CardAccountDTO;
 import tn.esprit.backendmawalni.entities.enums.AccountStatus;

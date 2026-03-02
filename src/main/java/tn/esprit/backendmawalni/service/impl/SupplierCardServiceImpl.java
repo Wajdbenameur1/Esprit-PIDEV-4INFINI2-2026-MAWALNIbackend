@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.services.impl;
+package tn.esprit.backendmawalni.service.impl;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,9 +10,9 @@ import tn.esprit.backendmawalni.entities.CardAccount;
 import tn.esprit.backendmawalni.entities.SupplierCard;
 import tn.esprit.backendmawalni.entities.enums.CardStatus;
 import tn.esprit.backendmawalni.exceptions.ResourceNotFoundException;
-import tn.esprit.backendmawalni.repositories.CardAccountRepository;
-import tn.esprit.backendmawalni.repositories.SupplierCardRepository;
-import tn.esprit.backendmawalni.services.ISupplierCardService;
+import tn.esprit.backendmawalni.repository.CardAccountRepository;
+import tn.esprit.backendmawalni.repository.SupplierCardRepository;
+import tn.esprit.backendmawalni.service.ISupplierCardService;
 
 import java.time.LocalDate;
 import java.util.List;

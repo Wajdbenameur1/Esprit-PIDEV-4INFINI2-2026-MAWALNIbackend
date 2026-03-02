@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.services.impl;
+package tn.esprit.backendmawalni.service.impl;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,9 +10,9 @@ import tn.esprit.backendmawalni.entities.AccountTransaction;
 import tn.esprit.backendmawalni.entities.SupplierCard;
 import tn.esprit.backendmawalni.entities.enums.TransactionType;
 import tn.esprit.backendmawalni.exceptions.ResourceNotFoundException;
-import tn.esprit.backendmawalni.repositories.AccountTransactionRepository;
-import tn.esprit.backendmawalni.repositories.SupplierCardRepository;
-import tn.esprit.backendmawalni.services.IAccountTransactionService;
+import tn.esprit.backendmawalni.repository.AccountTransactionRepository;
+import tn.esprit.backendmawalni.repository.SupplierCardRepository;
+import tn.esprit.backendmawalni.service.ComplaintsService;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Transactional
-public class AccountTransactionServiceImpl implements IAccountTransactionService {
+public class AccountTransactionServiceImpl implements ComplaintsService.IAccountTransactionService {
 
     private static final Logger log = LoggerFactory.getLogger(AccountTransactionServiceImpl.class);
 

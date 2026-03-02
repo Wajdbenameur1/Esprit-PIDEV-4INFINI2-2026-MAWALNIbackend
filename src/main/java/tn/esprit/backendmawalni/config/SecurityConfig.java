@@ -46,20 +46,20 @@ public class SecurityConfig {
                 // Règles d'autorisation
                 .authorizeHttpRequests(auth -> auth
                         // Endpoints publics (authentification)
-                        //.anyRequest().permitAll()
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/api/auth/**").permitAll()
+                        .anyRequest().permitAll()
+                        //.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        //.requestMatchers("/api/auth/**").permitAll()
 
                         // Autres endpoints publics
-                        .requestMatchers("/api/public/**").permitAll()
-                        .requestMatchers("/error").permitAll()
-                        .requestMatchers("/actuator/**").permitAll()
+                        //.requestMatchers("/api/public/**").permitAll()
+                        //.requestMatchers("/error").permitAll()
+                        //.requestMatchers("/actuator/**").permitAll()
 
                         // Endpoints admin protégés
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                       // .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
                         // Tout le reste nécessite une authentification
-                        .anyRequest().authenticated()
+                        //.anyRequest().authenticated()
                 )
 
                 // Configuration de la gestion des sessions : STATELESS pour JWT

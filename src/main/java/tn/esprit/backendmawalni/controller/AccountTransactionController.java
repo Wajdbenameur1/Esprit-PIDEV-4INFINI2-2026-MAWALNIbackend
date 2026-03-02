@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.controllers;
+package tn.esprit.backendmawalni.controller;
 
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.AccountTransactionDTO;
 import tn.esprit.backendmawalni.dto.ApiResponse;
 import tn.esprit.backendmawalni.entities.enums.TransactionType;
-import tn.esprit.backendmawalni.services.IAccountTransactionService;
+import tn.esprit.backendmawalni.service.ComplaintsService;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,10 +22,10 @@ import java.util.List;
 public class AccountTransactionController {
 
     private static final Logger log = LoggerFactory.getLogger(AccountTransactionController.class);
-    private final IAccountTransactionService transactionService;
+    private final ComplaintsService.IAccountTransactionService transactionService;
 
     @Autowired
-    public AccountTransactionController(IAccountTransactionService transactionService) {
+    public AccountTransactionController(ComplaintsService.IAccountTransactionService transactionService) {
         this.transactionService = transactionService;
     }
 

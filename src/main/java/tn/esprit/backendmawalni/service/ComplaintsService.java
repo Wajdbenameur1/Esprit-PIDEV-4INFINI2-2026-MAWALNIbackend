@@ -1,11 +1,13 @@
 package tn.esprit.backendmawalni.service;
 
 import org.springframework.stereotype.Service;
+import tn.esprit.backendmawalni.dto.AccountTransactionDTO;
 import tn.esprit.backendmawalni.dto.ComplaintRequestDTO;
 import tn.esprit.backendmawalni.dto.ComplaintResponseDTO;
 import tn.esprit.backendmawalni.entities.Complaints;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.ComplaintStatus;
+import tn.esprit.backendmawalni.entities.enums.TransactionType;
 import tn.esprit.backendmawalni.repository.ComplaintRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
 
@@ -83,5 +85,24 @@ public class ComplaintsService {
                 .stream()
                 .map(this::toDTO)
                 .toList();
+    }
+
+    public static interface IAccountTransactionService {
+
+        // Create
+        AccountTransactionDTO createTransaction(AccountTransactionDTO transactionDTO);
+
+        // Read
+        AccountTransactionDTO getTransactionById(Long id);
+        List<AccountTransactionDTO> getAllTransactions();
+        List<AccountTransactionDTO> getTransactionsBySupplierCard(Long supplierCardId);
+        List<AccountTransactionDTO> getTransactionsByType(TransactionType type);
+        List<AccountTransactionDTO> getTransactionsByDateRange(LocalDateTime startDate, LocalDateTime endDate);
+
+        // Update
+        AccountTransactionDTO updateTransaction(Long id, AccountTransactionDTO transactionDTO);
+
+        // Delete
+        void deleteTransaction(Long id);
     }
 }
