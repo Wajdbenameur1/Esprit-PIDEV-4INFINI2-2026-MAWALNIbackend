@@ -58,10 +58,6 @@ public class Payment {
     @JsonIgnoreProperties({"user", "service", "hibernateLazyInitializer", "handler"})
     private Command command;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "loan_id")
-    @JsonIgnoreProperties({"payments", "user", "hibernateLazyInitializer", "handler"})
-    private Microloan loan;
 
     @PrePersist
     protected void onCreate() {
