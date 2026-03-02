@@ -1,12 +1,12 @@
-package tn.esprit.backendmawalni.services.impl;
+package tn.esprit.backendmawalni.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.Payment;
 import tn.esprit.backendmawalni.entities.enums.PaymentStatus;
-import tn.esprit.backendmawalni.repositories.PaymentRepository;
-import tn.esprit.backendmawalni.services.IPaymentService;
+import tn.esprit.backendmawalni.repository.PaymentRepository;
+import tn.esprit.backendmawalni.service.IPaymentService;
 
 import java.time.LocalDateTime;
 import java.util.List;

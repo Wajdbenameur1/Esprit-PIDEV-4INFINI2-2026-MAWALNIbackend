@@ -1,11 +1,15 @@
-package tn.esprit.backendmawalni.controllers;
+package tn.esprit.backendmawalni.controller;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.LineOrder;
-import tn.esprit.backendmawalni.services.ILineOrderService;
+import tn.esprit.backendmawalni.entities.Payment;
+import tn.esprit.backendmawalni.entities.enums.PaymentStatus;
+import tn.esprit.backendmawalni.service.ILineOrderService;
+import tn.esprit.backendmawalni.service.IPaymentService;
+
 import java.util.List;
 
 @RestController
@@ -56,4 +60,7 @@ public class LineOrderController {
         lineOrderService.deleteLineOrder(id);
         return ResponseEntity.noContent().build();
     }
+
+
+    
 }

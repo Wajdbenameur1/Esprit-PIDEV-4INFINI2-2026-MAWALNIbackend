@@ -1,10 +1,10 @@
-package tn.esprit.backendmawalni.services.impl;
+package tn.esprit.backendmawalni.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.Command;
-import tn.esprit.backendmawalni.repositories.CommandRepository;
-import tn.esprit.backendmawalni.services.ICommandService;
+import tn.esprit.backendmawalni.repository.CommandRepository;
+import tn.esprit.backendmawalni.service.ICommandService;
 
 import java.time.LocalDateTime;
 import java.util.List;

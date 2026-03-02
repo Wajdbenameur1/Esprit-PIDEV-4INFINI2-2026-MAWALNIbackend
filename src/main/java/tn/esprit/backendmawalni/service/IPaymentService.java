@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.services;
+package tn.esprit.backendmawalni.service;
 import tn.esprit.backendmawalni.entities.enums.PaymentStatus;  // ✅ IMPORTANT
 import tn.esprit.backendmawalni.entities.Payment;
 import java.util.List;

@@ -36,7 +36,8 @@ public class SupplierCard {
     @OneToMany
     @JoinColumn(name = "supplier_card_id")  // ← FK côté enfant, pas de mappedBy
     private List<AccountTransaction> accountTransactions = new ArrayList<>();
-
+    @ManyToOne
+    private User user;
     // Constructeurs
     public SupplierCard() {
     }

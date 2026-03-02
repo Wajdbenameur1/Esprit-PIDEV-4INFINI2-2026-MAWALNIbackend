@@ -1,11 +1,11 @@
-package tn.esprit.backendmawalni.services.impl;
+package tn.esprit.backendmawalni.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.LineOrder;
-import tn.esprit.backendmawalni.repositories.LineOrderRepository;
-import tn.esprit.backendmawalni.services.ILineOrderService;
+import tn.esprit.backendmawalni.repository.LineOrderRepository;
+import tn.esprit.backendmawalni.service.ILineOrderService;
 
 import java.math.BigDecimal;
 import java.util.List;

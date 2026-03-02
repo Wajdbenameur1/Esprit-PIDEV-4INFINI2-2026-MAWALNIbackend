@@ -1,8 +1,7 @@
-package tn.esprit.backendmawalni.services;
+package tn.esprit.backendmawalni.service;
 
 import tn.esprit.backendmawalni.entities.PartnerEntreprise;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 public interface IPartenerEntrepriseService {

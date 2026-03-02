@@ -1,15 +1,15 @@
-package tn.esprit.backendmawalni.services.impl;
+package tn.esprit.backendmawalni.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.PartnerEntreprise;
-import tn.esprit.backendmawalni.repositories.CommandRepository;
-import tn.esprit.backendmawalni.repositories.LineOrderRepository;
-import tn.esprit.backendmawalni.repositories.PartnerEntrepriseRepository;
-import tn.esprit.backendmawalni.repositories.PaymentRepository;
-import tn.esprit.backendmawalni.repositories.ServiceRepository;
-import tn.esprit.backendmawalni.services.IPartenerEntrepriseService;
+import tn.esprit.backendmawalni.repository.CommandRepository;
+import tn.esprit.backendmawalni.repository.LineOrderRepository;
+import tn.esprit.backendmawalni.repository.PartnerEntrepriseRepository;
+import tn.esprit.backendmawalni.repository.PaymentRepository;
+import tn.esprit.backendmawalni.repository.ServiceRepository;
+import tn.esprit.backendmawalni.service.IPartenerEntrepriseService;
 
 import java.util.List;
 
