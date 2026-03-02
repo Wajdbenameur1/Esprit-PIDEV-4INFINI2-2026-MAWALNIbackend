@@ -1,10 +1,13 @@
 package tn.esprit.backendmawalni.entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import tn.esprit.backendmawalni.entities.enums.PaymentStatus;
 
 import java.time.LocalDateTime;
 
@@ -19,23 +22,47 @@ public class Payment {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long paymentId;
 
+    @NotBlank(message = "Le montant est obligatoire")
+    @Pattern(
+            regexp = "^\\d+(\\.\\d{1,2})?$",
+            message = "Le montant doit être un nombre valide (ex: 1500.00)"
+    )
     private String amount;
 
-    private String currency = "TND";
-
-    private String paymentMethod; // CARD, CASH, TRANSFER
-
+    @Size(max = 10, message = "L'identifiant de transaction ne peut pas dépasser 10 caractères")
     private String transactionId;
 
-    private String feeProvider;
+    @Size(max = 10, message = "La devise ne peut pas dépasser 10 caractères")
+    private String currency;
 
-    private String tax;
-
-    private String status = "PENDING"; // PENDING, SUCCESS, FAILED
+    @Enumerated(EnumType.STRING)
+    private PaymentStatus status;
 
     private LocalDateTime createdAt;
 
-    @OneToOne
-    @JoinColumn(name = "command_id", unique = true)
+    @Pattern(
+            regexp = "^\\d+(\\.\\d{1,2})?$",
+            message = "La taxe doit être un nombre valide (ex: 15.00)"
+    )
+    private String tax;
+
+    @Pattern(
+            regexp = "^\\d+(\\.\\d{1,2})?$",
+            message = "Les frais fournisseur doivent être un nombre valide (ex: 25.00)"
+    )
+    private String feeProvider;
+
+    @NotNull(message = "La commande est obligatoire")
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "command_id")
+    @JsonIgnoreProperties({"user", "service", "hibernateLazyInitializer", "handler"})
     private Command command;
+
+
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) createdAt = LocalDateTime.now();
+        if (status == null) status = PaymentStatus.PENDING;
+        if (currency == null || currency.isEmpty()) currency = "TND";
+    }
 }
