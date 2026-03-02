@@ -1,37 +1,35 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.*;
-import lombok.Data;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDate;
 
+@Entity
 @Getter
 @Setter
-@Entity
-@Data
+@NoArgsConstructor
+@AllArgsConstructor
 public class Repayment {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long repaymentId;
-    @NotNull(message = "Le montant du remboursement est obligatoire")
-    @Positive(message = "Le montant du remboursement doit être positif")
 
-    private Double amount;
-    @NotNull(message = "La date du remboursement est obligatoire")
-    @PastOrPresent(message = "La date du remboursement ne peut pas être dans le futur")
+    private Float amount;
+
     private LocalDate repaymentDate;
-    @NotBlank(message = "Le statut du remboursement est obligatoire")
 
     private String status;
-    @ManyToOne
-    private Microloan loan;
+
     @ManyToOne
     @JoinColumn(name = "user_id")
     private User user;
 
+    // ✅ IMPORTANT : Cette propriété "loan" doit exister pour le mappedBy
+    @ManyToOne
+    @JoinColumn(name = "loan_loan_id")
+    private Microloan loan;
 }
-
