@@ -44,7 +44,11 @@ public class SecurityConfig {
                                 .requestMatchers("/api/projects/**").permitAll()
                                 .requestMatchers("/api/documents/**").permitAll()
                                 .requestMatchers("/api/expenses/**").permitAll()
-                                .requestMatchers("/api/revenues/**").permitAll()// <-- permis temporairement
+                                .requestMatchers("/api/revenues/**").permitAll()
+                                .requestMatchers("/api/risk/**").permitAll()
+
+                                // <-- permis temporairement
+                                .requestMatchers("/api/risk/calculate/**").permitAll()
                                 .requestMatchers("/error").permitAll()           // utile pour les erreurs
                                 .requestMatchers("/actuator/**").permitAll()     // si tu utilises actuator
 
