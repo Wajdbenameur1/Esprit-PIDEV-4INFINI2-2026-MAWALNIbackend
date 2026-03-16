@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.services;
+package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -6,7 +6,7 @@ import tn.esprit.backendmawalni.entities.Expenses;
 import tn.esprit.backendmawalni.entities.Project;
 import tn.esprit.backendmawalni.entities.Revenue;
 import tn.esprit.backendmawalni.entities.RiskAssessment;
-import tn.esprit.backendmawalni.repositories.RiskAssessmentRepository;
+import tn.esprit.backendmawalni.Repository.RiskAssessmentRepository;
 
 import java.time.LocalDate;
 import java.util.List;

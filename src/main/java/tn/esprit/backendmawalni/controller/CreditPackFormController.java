@@ -5,9 +5,9 @@ import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.PackFormResponseDTO;
 import tn.esprit.backendmawalni.entities.PackFieldDefinition;
 import tn.esprit.backendmawalni.entities.PackRequiredDocument;
-import tn.esprit.backendmawalni.repositories.CreditPackRepository;
-import tn.esprit.backendmawalni.repositories.PackFieldDefinitionRepository;
-import tn.esprit.backendmawalni.repositories.PackRequiredDocumentRepository;
+import tn.esprit.backendmawalni.Repository.CreditPackRepository;
+import tn.esprit.backendmawalni.Repository.PackFieldDefinitionRepository;
+import tn.esprit.backendmawalni.Repository.PackRequiredDocumentRepository;
 
 import java.util.List;
 import java.util.stream.Collectors;

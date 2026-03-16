@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.services;
+package tn.esprit.backendmawalni.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -6,7 +6,7 @@ import tn.esprit.backendmawalni.entities.Document;
 import tn.esprit.backendmawalni.entities.Project;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.DocumentType;
-import tn.esprit.backendmawalni.repositories.DocumentRepository;
+import tn.esprit.backendmawalni.Repository.DocumentRepository;
 
 import java.io.IOException;
 import java.nio.file.Files;

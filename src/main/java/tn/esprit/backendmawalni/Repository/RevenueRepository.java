@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.repositories;
+package tn.esprit.backendmawalni.Repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import tn.esprit.backendmawalni.entities.Revenue;

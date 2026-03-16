@@ -5,7 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.Project;
 import tn.esprit.backendmawalni.entities.RiskAssessment;
-import tn.esprit.backendmawalni.services.RiskAssessmentService;
+import tn.esprit.backendmawalni.service.RiskAssessmentService;
 
 import java.util.List;
 

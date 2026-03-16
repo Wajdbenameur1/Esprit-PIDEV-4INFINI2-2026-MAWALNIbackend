@@ -5,8 +5,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import tn.esprit.backendmawalni.entities.Document;
 import tn.esprit.backendmawalni.entities.enums.DocumentType;
-import tn.esprit.backendmawalni.repositories.DocumentRepository;
-import tn.esprit.backendmawalni.services.DocumentService;
+import tn.esprit.backendmawalni.service.DocumentService;
 
 import java.util.List;
 

@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.Revenue;
-import tn.esprit.backendmawalni.services.RevenueService;
+import tn.esprit.backendmawalni.service.RevenueService;
 
 import java.util.List;
 

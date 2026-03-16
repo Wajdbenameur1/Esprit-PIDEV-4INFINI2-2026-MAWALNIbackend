@@ -12,8 +12,8 @@ import org.springframework.web.multipart.MultipartFile;
 import tn.esprit.backendmawalni.entities.Document;
 import tn.esprit.backendmawalni.entities.Project;
 import tn.esprit.backendmawalni.entities.enums.ProjectStatus;
-import tn.esprit.backendmawalni.repositories.ProjectRepository;
-import tn.esprit.backendmawalni.services.ProjectService;
+import tn.esprit.backendmawalni.Repository.ProjectRepository;
+import tn.esprit.backendmawalni.service.ProjectService;
 
 import java.util.List;
 import java.util.Map;
