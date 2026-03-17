@@ -1,13 +1,12 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import tn.esprit.backendmawalni.entities.enums.Role;
 
 import java.util.List;
-
+@Getter
+@Setter
 @Entity
 @Data
 @NoArgsConstructor
@@ -17,7 +16,6 @@ public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long userId;
-
     private String name;
     private String email;
     private String password;
@@ -28,46 +26,23 @@ public class User {
     private Double salary;
 
     // Relations existantes
-    @OneToMany(mappedBy = "user")
-    private List<Microloan> loans;
+   // @OneToMany(mappedBy = "user")
+ //   private List<Microloan> loans;
 
-    @OneToMany(mappedBy = "user")
-    private List<Complaints> complaints;
+   // @OneToMany(mappedBy = "user")
+   // private List<Complaints> complaints;
 
-    @OneToMany(mappedBy = "user")
-    private List<SupplierCard> supplierCards;
-
-    @OneToMany(mappedBy = "user")
-    private List<Blog> blogs;
-
-    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL)
-    private CreditScore creditScore;
+  //  @OneToMany(mappedBy = "user")
+  //  private List<SupplierCard> supplierCards;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
-    private List<PartnerEntreprise> partnerEntreprises;
+    private List<Blog> blogs;
 
-    // 🔹 Relations avec tes nouvelles entités ameni
-    @OneToMany(mappedBy = "user")
-    private List<Project> projects;
+  // private CreditScore creditScore;
 
-    @OneToMany(mappedBy = "project.user")
-    private List<Document> documents;
+   // @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
+   // private List<PartnerEntreprise> partnerEntreprises;
 
-    @OneToMany(mappedBy = "project.user")
-    private List<Revenue> revenues;
-
-    @OneToMany(mappedBy = "project.user")
-    private List<Expenses> expenses;
-
-    @OneToMany(mappedBy = "project.user")
-    private List<FinancialSnapshot> financialSnapshots;
-
-    @OneToMany(mappedBy = "project.user")
-    private List<RiskAssessment> riskAssessments;
-    @OneToMany(mappedBy = "user")
-    private List<Insurance> insurances;
-    @OneToMany(mappedBy = "user")
-    private List<Repayment> repayments;
 
 
 }

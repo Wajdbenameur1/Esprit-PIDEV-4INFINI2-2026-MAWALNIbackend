@@ -15,12 +15,11 @@ import java.util.List;
 
 public class BlogController {
 
-    private  BlogService blogService;
+    private final BlogService blogService;
 
-    // GET ALL
     @GetMapping
-    public ResponseEntity<List<Blog>> getAllBlogs() {
-        return ResponseEntity.ok(blogService.getAllBlogs());
+    public List<Blog> getAllBlogs() {
+        return blogService.getAllBlogs();
     }
 
     // GET ONE
@@ -37,11 +36,13 @@ public class BlogController {
     }
 
     // UPDATE
-    /*@PutMapping("/{id}")
+    @PutMapping("/{id}")
     public ResponseEntity<Blog> updateBlog(@PathVariable Long id, @RequestBody Blog blog) {
-        //Blog updated = blogService.updateBlog(id, blog);
-        //return ResponseEntity.ok(updated);
-    }*/
+        Blog updated = blogService.updateBlog(id, blog);
+        return ResponseEntity.ok(updated);
+    }
+
+
 
     // DELETE
     @DeleteMapping("/{id}")
@@ -50,10 +51,7 @@ public class BlogController {
         return ResponseEntity.noContent().build();
     }
 
-    // LIKE un blog
-    /*@PostMapping("/{id}/like")
-    public ResponseEntity<Blog> likeBlog(@PathVariable Long id) {
-        //Blog liked = blogService.likeBlog(id);
-        //return ResponseEntity.ok(liked);
-    }*/
+
+
+
 }

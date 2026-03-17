@@ -14,7 +14,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class FinancialInsightController {
 
-    private  FinancialInsightService financialInsightService;
+    private final FinancialInsightService financialInsightService;
 
     // GET ALL
     @GetMapping
@@ -35,12 +35,14 @@ public class FinancialInsightController {
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
-    // UPDATE
-    /*@PutMapping("/{id}")
-    public ResponseEntity<FinancialInsight> updateInsight(@PathVariable Long id, @RequestBody FinancialInsight insight) {
+    @PutMapping("/{id}")
+    public ResponseEntity<FinancialInsight> updateInsight(
+            @PathVariable Long id,
+            @RequestBody FinancialInsight insight) {
+
         FinancialInsight updated = financialInsightService.updateInsight(id, insight);
         return ResponseEntity.ok(updated);
-    }*/
+    }
 
     // DELETE
     @DeleteMapping("/{id}")
