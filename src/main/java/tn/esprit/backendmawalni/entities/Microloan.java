@@ -38,8 +38,6 @@ public class Microloan {
 
     private User user;
 
-    @OneToMany(mappedBy = "loan")
-    private List<Repayment> repayments;
     @ManyToOne
     private Project project;
     @OneToOne

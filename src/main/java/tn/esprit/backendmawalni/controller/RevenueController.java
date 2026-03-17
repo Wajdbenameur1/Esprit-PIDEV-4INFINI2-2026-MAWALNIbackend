@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.Revenue;
-import tn.esprit.backendmawalni.service.ExpensesService;
+import tn.esprit.backendmawalni.service.RevenueService;
 
 import java.util.List;
 
@@ -13,7 +13,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class RevenueController {
 
-    private final ExpensesService.RevenueService service;
+    private final RevenueService service;
 
     // ─── GET ALL ───
     @GetMapping

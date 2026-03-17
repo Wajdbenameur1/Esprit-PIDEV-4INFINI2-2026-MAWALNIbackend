@@ -1,24 +1,26 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
-import lombok.Data;
 import tn.esprit.backendmawalni.entities.enums.CardStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Data
+@Table(name = "supplier_cards")
 public class SupplierCard {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long cardId;
+    private Long supplierCardId;
 
+    @Column(unique = true, nullable = false)
     private String cardNumber;
 
-    private BigDecimal balance;
+    @Column(precision = 19, scale = 2)
+    private BigDecimal balance = BigDecimal.ZERO;
 
     @Enumerated(EnumType.STRING)
     private CardStatus status;
@@ -27,17 +29,81 @@ public class SupplierCard {
 
     private LocalDate expirationDate;
 
-    // Many cards belong to one CardAccount
-    @ManyToOne
-    @JoinColumn(name = "account_id")
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "account_id", nullable = false)
     private CardAccount cardAccount;
 
-    // If needed: card owner
+    @OneToMany
+    @JoinColumn(name = "supplier_card_id")  // ← FK côté enfant, pas de mappedBy
+    private List<AccountTransaction> accountTransactions = new ArrayList<>();
     @ManyToOne
-    @JoinColumn(name = "user_id")
     private User user;
+    // Constructeurs
+    public SupplierCard() {
+    }
 
-    // One card has many transactions
-    @OneToMany(mappedBy = "supplierCard", cascade = CascadeType.ALL)
-    private List<AccountTransaction> transactions;
+    // Getters & Setters
+    public Long getSupplierCardId() {
+        return supplierCardId;
+    }
+
+    public void setSupplierCardId(Long supplierCardId) {
+        this.supplierCardId = supplierCardId;
+    }
+
+    public String getCardNumber() {
+        return cardNumber;
+    }
+
+    public void setCardNumber(String cardNumber) {
+        this.cardNumber = cardNumber;
+    }
+
+    public BigDecimal getBalance() {
+        return balance;
+    }
+
+    public void setBalance(BigDecimal balance) {
+        this.balance = balance;
+    }
+
+    public CardStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(CardStatus status) {
+        this.status = status;
+    }
+
+    public LocalDate getIssueDate() {
+        return issueDate;
+    }
+
+    public void setIssueDate(LocalDate issueDate) {
+        this.issueDate = issueDate;
+    }
+
+    public LocalDate getExpirationDate() {
+        return expirationDate;
+    }
+
+    public void setExpirationDate(LocalDate expirationDate) {
+        this.expirationDate = expirationDate;
+    }
+
+    public CardAccount getCardAccount() {
+        return cardAccount;
+    }
+
+    public void setCardAccount(CardAccount cardAccount) {
+        this.cardAccount = cardAccount;
+    }
+
+    public List<AccountTransaction> getAccountTransactions() {
+        return accountTransactions;
+    }
+
+    public void setAccountTransactions(List<AccountTransaction> accountTransactions) {
+        this.accountTransactions = accountTransactions;
+    }
 }

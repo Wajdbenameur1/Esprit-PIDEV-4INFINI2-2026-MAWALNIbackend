@@ -9,7 +9,7 @@ import java.time.LocalDate;
 @Getter
 @Data
 public class RepaymentRequestDTO {
-    private Double amount;
+    private float amount;
     private LocalDate repaymentDate;
     private String status;
     private Long loanId;
