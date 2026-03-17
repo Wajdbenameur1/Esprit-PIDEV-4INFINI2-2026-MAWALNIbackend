@@ -17,7 +17,7 @@ public class CreditScore {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long creditScoreId;
 
-    private Integer scoreValue;
+    private double scoreValue;
 
     private LocalDateTime lastUpdated;
 

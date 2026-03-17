@@ -1,31 +1,58 @@
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.*;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import tn.esprit.backendmawalni.entities.enums.InsuranceStatus;
 
 import java.time.LocalDate;
-
+@Setter
+@Getter
 @Entity
 @Data
+
 public class Insurance {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long insuranceId;
-
+    @NotBlank(message = "Le type d'assurance est obligatoire")
+    @Column(nullable = false)
     private String type;
+    @NotNull(message = "Le montant de couverture est obligatoire")
+    @Positive(message = "Le montant de couverture doit être positif")
+    @Column(nullable = false)
     private Double coverageAmount;
+    @NotNull(message = "La prime est obligatoire")
+    @Positive(message = "La prime doit être positive")
+    @Column(nullable = false)
     private Double premium;
+    @NotNull(message = "La date de début est obligatoire")
+    @FutureOrPresent(message = "La date de début doit être aujourd'hui ou dans le futur")
+    @Column(nullable = false)
     private LocalDate startDate;
+    @NotNull(message = "La date de fin est obligatoire")
+    @Future(message = "La date de fin doit être dans le futur")
+    @Column(nullable = false)
     private LocalDate endDate;
-
+    @NotNull(message = "Le statut de l'assurance est obligatoire")
+    @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private InsuranceStatus status;
     @OneToOne(mappedBy = "insurance")
     private Microloan microloan;
     @ManyToOne
+    @JoinColumn(name = "user_id")
     private User user;
 
+    @AssertTrue(message = "La date de fin doit être après la date de début")
+    private boolean isEndDateAfterStartDate() {
+        if (startDate == null || endDate == null) {
+            return true; // laisser passer, @NotNull gère déjà
+        }
+        return endDate.isAfter(startDate);
+    }
 }
 

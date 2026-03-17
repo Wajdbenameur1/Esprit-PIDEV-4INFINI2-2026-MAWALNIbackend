@@ -1,0 +1,36 @@
+package tn.esprit.backendmawalni.entities;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
+
+import java.time.LocalDateTime;
+@Entity
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class BlockedAccount {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long blockedAccountId;
+
+    private Double amount;
+
+    private Integer durationMonths;
+
+    private Double interestRate;
+
+    private LocalDateTime startDate;
+
+    private LocalDateTime endDate;
+
+    @Enumerated(EnumType.STRING)
+    private BlockedAccountStatus status;
+
+    // Many BlockedAccounts -> One User
+    @ManyToOne
+    @JoinColumn(name = "user_id")
+    private User user;
+}

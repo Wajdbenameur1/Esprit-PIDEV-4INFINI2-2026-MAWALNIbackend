@@ -1,0 +1,203 @@
+{
+	"info": {
+		"_postman_id": "mawalni-crud-validation",
+		"name": "Mawalni - CRUD & Contrôle de saisie",
+		"description": "Collection pour tester le CRUD CardAccount et le contrôle de saisie (validation)",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:8082"
+		},
+		{
+			"key": "accountId",
+			"value": "1"
+		},
+		{
+			"key": "userId",
+			"value": "1"
+		}
+	],
+	"item": [
+		{
+			"name": "1. Users (pré-requis)",
+			"item": [
+				{
+					"name": "GET Tous les users",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/users",
+						"description": "Récupérer un userId pour créer un compte (ex: userId: 1)"
+					}
+				},
+				{
+					"name": "POST Créer un User",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Test User\",\n  \"email\": \"test@mawalni.com\",\n  \"password\": \"123456\",\n  \"address\": \"Tunis\",\n  \"numTelephone\": \"12345678\",\n  \"role\": \"USER\"\n}"
+						},
+						"url": "{{baseUrl}}/api/users",
+						"description": "Créer un user pour tester CardAccount"
+					}
+				}
+			]
+		},
+		{
+			"name": "2. CRUD CardAccount",
+			"item": [
+				{
+					"name": "CREATE - Compte valide",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": 1,\n  \"balance\": 100.50,\n  \"status\": \"ACTIVE\"\n}"
+						},
+						"url": "{{baseUrl}}/api/card-accounts",
+						"description": "Création réussie (201). Modifier userId si nécessaire."
+					}
+				},
+				{
+					"name": "READ - Liste des comptes",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/card-accounts",
+						"description": "Récupérer tous les comptes"
+					}
+				},
+				{
+					"name": "READ - Compte par ID",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/card-accounts/{{accountId}}",
+						"description": "Remplacer accountId par un ID existant"
+					}
+				},
+				{
+					"name": "UPDATE - Modifier le statut",
+					"request": {
+						"method": "PUT",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"status\": \"SUSPENDED\"\n}"
+						},
+						"url": "{{baseUrl}}/api/card-accounts/{{accountId}}",
+						"description": "Mettre à jour le statut du compte"
+					}
+				},
+				{
+					"name": "DELETE - Supprimer un compte",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": "{{baseUrl}}/api/card-accounts/{{accountId}}",
+						"description": "Supprime le compte (solde doit être 0)"
+					}
+				}
+			]
+		},
+		{
+			"name": "3. Contrôle de saisie (Validation)",
+			"item": [
+				{
+					"name": "❌ CREATE - userId manquant",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"balance\": 100,\n  \"status\": \"ACTIVE\"\n}"
+						},
+						"url": "{{baseUrl}}/api/card-accounts",
+						"description": "Attendu: 400 Bad Request - \"L'identifiant utilisateur est obligatoire\""
+					}
+				},
+				{
+					"name": "❌ CREATE - Solde négatif",
+					"request": {
+						"method": "POST",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": 1,\n  \"balance\": -50,\n  \"status\": \"ACTIVE\"\n}"
+						},
+						"url": "{{baseUrl}}/api/card-accounts",
+						"description": "Attendu: 400 Bad Request - \"Le solde ne peut pas être négatif\""
+					}
+				},
+				{
+					"name": "❌ UPDATE - Solde négatif",
+					"request": {
+						"method": "PUT",
+						"header": [{"key": "Content-Type", "value": "application/json"}],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"balance\": -100,\n  \"status\": \"ACTIVE\"\n}"
+						},
+						"url": "{{baseUrl}}/api/card-accounts/1",
+						"description": "Attendu: 400 Bad Request - validation balance"
+					}
+				},
+				{
+					"name": "❌ Deposit - Montant négatif",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/card-accounts/1/deposit?amount=-10",
+						"description": "Attendu: 400 - \"Deposit amount must be positive\""
+					}
+				},
+				{
+					"name": "❌ READ - ID inexistant",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/card-accounts/99999",
+						"description": "Attendu: 404 Not Found"
+					}
+				}
+			]
+		},
+		{
+			"name": "4. Opérations métier",
+			"item": [
+				{
+					"name": "Deposit",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/card-accounts/{{accountId}}/deposit?amount=50",
+						"description": "Dépôt de 50 sur le compte"
+					}
+				},
+				{
+					"name": "Withdraw",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/card-accounts/{{accountId}}/withdraw?amount=25",
+						"description": "Retrait de 25 du compte"
+					}
+				},
+				{
+					"name": "Transfer",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/card-accounts/transfer?fromAccountId=1&toAccountId=2&amount=10",
+						"description": "Transfert entre deux comptes"
+					}
+				}
+			]
+		}
+	]
+}
