@@ -105,7 +105,7 @@ public class EarlyWithdrawalService {
     public static class RiskAssessmentService {
 
         private final RiskAssessmentRepository riskRepository;
-        private final ExpensesService.RevenueService revenueService;
+        private final RevenueService revenueService;
         private final ExpensesService expensesService;
 
         // ─── CALCUL DU RISQUE ───
