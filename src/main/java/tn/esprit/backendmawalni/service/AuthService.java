@@ -4,7 +4,8 @@ package tn.esprit.backendmawalni.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import tn.esprit.backendmawalni.Repository.UserRepository;
+import tn.esprit.backendmawalni.entities.enums.UserStatus;
+import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.dto.RegisterRequestDTO;
 import tn.esprit.backendmawalni.dto.UserResponseDTO;
 import tn.esprit.backendmawalni.entities.User;
@@ -35,7 +36,9 @@ public class AuthService {
         user.setName(dto.getName().trim());
         user.setEmail(dto.getEmail().trim().toLowerCase());
         user.setPassword(passwordEncoder.encode(dto.getPassword()));  // ← HASHAGE OBLIGATOIRE
-        user.setRole(Role.Clients);           // ← FORCÉ ICI – jamais depuis le front
+        user.setRole(Role.Clients);
+        user.setStatus(UserStatus.ACTIVE);
+        // ← FORCÉ ICI – jamais depuis le front
 
         User savedUser = userRepository.save(user);
 

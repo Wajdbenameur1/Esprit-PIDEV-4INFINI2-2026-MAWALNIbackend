@@ -6,7 +6,7 @@ import tn.esprit.backendmawalni.entities.Expenses;
 import tn.esprit.backendmawalni.entities.Project;
 import tn.esprit.backendmawalni.entities.Revenue;
 import tn.esprit.backendmawalni.entities.RiskAssessment;
-import tn.esprit.backendmawalni.Repository.RiskAssessmentRepository;
+import tn.esprit.backendmawalni.repository.RiskAssessmentRepository;
 
 import java.time.LocalDate;
 import java.util.List;

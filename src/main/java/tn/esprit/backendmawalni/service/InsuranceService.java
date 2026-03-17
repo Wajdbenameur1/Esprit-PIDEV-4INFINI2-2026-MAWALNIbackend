@@ -2,10 +2,12 @@ package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import tn.esprit.backendmawalni.Repository.InsuranceRepository;
+import tn.esprit.backendmawalni.entities.User;
+import tn.esprit.backendmawalni.repository.InsuranceRepository;
 import tn.esprit.backendmawalni.dto.InsuranceRequestDTO;
 import tn.esprit.backendmawalni.dto.InsuranceResponseDTO;
 import tn.esprit.backendmawalni.entities.Insurance;
+import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -15,7 +17,7 @@ import java.util.stream.Collectors;
 public class InsuranceService {
 
     private final InsuranceRepository insuranceRepository;
-
+    private final UserRepository userRepository;
     public List<InsuranceResponseDTO> getAll() {
         return insuranceRepository.findAll().stream()
                 .map(this::toResponseDto)
@@ -29,9 +31,18 @@ public class InsuranceService {
     }
 
     public InsuranceResponseDTO create(InsuranceRequestDTO dto) {
+        if (dto.getUserId() == null) {
+            throw new IllegalArgumentException("userId est obligatoire");
+        }
+
         Insurance insurance = toEntity(dto);
+        User user = userRepository.findById(dto.getUserId())
+                .orElseThrow(() -> new RuntimeException("Utilisateur introuvable : " + dto.getUserId()));
+
+        insurance.setUser(user);
         Insurance saved = insuranceRepository.save(insurance);
         return toResponseDto(saved);
+
     }
 
     public InsuranceResponseDTO update(Long id, InsuranceRequestDTO dto) {

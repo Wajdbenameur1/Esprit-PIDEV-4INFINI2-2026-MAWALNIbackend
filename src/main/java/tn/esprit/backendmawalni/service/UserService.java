@@ -1,20 +1,27 @@
 package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import tn.esprit.backendmawalni.Repository.UserRepository;
 import tn.esprit.backendmawalni.dto.UserRequestDTO;
 import tn.esprit.backendmawalni.dto.UserResponseDTO;
 import tn.esprit.backendmawalni.entities.User;
+import tn.esprit.backendmawalni.entities.enums.UserStatus;
+import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.util.List;
 import java.util.stream.Collectors;
-@RequiredArgsConstructor
+
 @Service
+@RequiredArgsConstructor
 public class UserService {
 
-    final private UserRepository userRepository;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;   // ← INJECTION OBLIGATOIRE
+
+    // ────────────────────────────────────────────────
+    //               CRUD OPERATIONS
+    // ────────────────────────────────────────────────
 
     public UserResponseDTO createUser(UserRequestDTO dto) {
         User user = mapRequestToEntity(dto);
@@ -54,36 +61,66 @@ public class UserService {
     }
 
     // ────────────────────────────────────────────────
-    //               MAPPINGS
+    //               MAPPINGS + HASHAGE PASSWORD
     // ────────────────────────────────────────────────
 
-    protected User mapRequestToEntity(UserRequestDTO dto) {
+    public User mapRequestToEntity(UserRequestDTO dto) {
         User user = new User();
         user.setName(dto.getName());
-        user.setEmail(dto.getEmail());
-        user.setPassword(dto.getPassword());        // → À hasher ici ou via listener
+        user.setEmail(dto.getEmail().trim().toLowerCase());
+
+        // ─── HASHAGE DU MOT DE PASSE ───
+        if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
+            user.setPassword(passwordEncoder.encode(dto.getPassword()));
+        } else {
+            // Option : tu peux throw une exception si tu veux forcer le mot de passe
+            // throw new IllegalArgumentException("Le mot de passe est obligatoire pour la création");
+        }
+
         user.setAddress(dto.getAddress());
         user.setNumTelephone(dto.getNumTelephone());
         user.setPhotoUrl(dto.getPhotoUrl());
         user.setRole(dto.getRole());
         user.setSalary(dto.getSalary());
+        user.setStatus(UserStatus.ACTIVE);
         return user;
     }
 
-    protected void updateEntityFromRequest(User user, UserRequestDTO dto) {
-        if (dto.getName() != null)        user.setName(dto.getName());
-        if (dto.getEmail() != null)       user.setEmail(dto.getEmail());
-        if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
-            user.setPassword(dto.getPassword());    // → À hasher
+    public void updateEntityFromRequest(User user, UserRequestDTO dto) {
+        if (dto.getName() != null) {
+            user.setName(dto.getName());
         }
-        if (dto.getAddress() != null)     user.setAddress(dto.getAddress());
-        if (dto.getNumTelephone() != null) user.setNumTelephone(dto.getNumTelephone());
-        if (dto.getPhotoUrl() != null)    user.setPhotoUrl(dto.getPhotoUrl());
-        if (dto.getRole() != null)        user.setRole(dto.getRole());
-        if (dto.getSalary() != null)      user.setSalary(dto.getSalary());
+        if (dto.getEmail() != null) {
+            user.setEmail(dto.getEmail().trim().toLowerCase());
+        }
+
+        // ─── HASHAGE SEULEMENT SI NOUVEAU MOT DE PASSE FOURNI ───
+        if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
+            user.setPassword(passwordEncoder.encode(dto.getPassword()));
+        }
+
+        if (dto.getAddress() != null) {
+            user.setAddress(dto.getAddress());
+        }
+        if (dto.getNumTelephone() != null) {
+            user.setNumTelephone(dto.getNumTelephone());
+        }
+        if (dto.getPhotoUrl() != null) {
+            user.setPhotoUrl(dto.getPhotoUrl());
+        }
+        if (dto.getRole() != null) {
+            user.setRole(dto.getRole());
+        }
+        if (dto.getSalary() != null) {
+            user.setSalary(dto.getSalary());
+        }
+        if(dto.getStatus() != null) {
+            user.setStatus(dto.getStatus());
+        }
+
     }
 
-    protected UserResponseDTO mapToResponseDto(User user) {
+    public UserResponseDTO mapToResponseDto(User user) {
         if (user == null) return null;
         return UserResponseDTO.builder()
                 .userId(user.getUserId())
@@ -94,6 +131,24 @@ public class UserService {
                 .photoUrl(user.getPhotoUrl())
                 .role(user.getRole())
                 .salary(user.getSalary())
+                .status(user.getStatus())
                 .build();
+    }
+    public UserResponseDTO toggleUserStatus(Long id) {
+        return userRepository.findById(id)
+                .map(user -> {
+                    // Toggle entre ACTIVE et BLOCKED (adapte si tu as plus de statuts)
+                    if (user.getStatus() == UserStatus.ACTIVE) {
+                        user.setStatus(UserStatus.BLOCKED);
+                    } else if (user.getStatus() == UserStatus.BLOCKED) {
+                        user.setStatus(UserStatus.ACTIVE);
+                    } else {
+                        // Option : reset à ACTIVE si autre statut
+                        user.setStatus(UserStatus.ACTIVE);
+                    }
+                    User saved = userRepository.save(user);
+                    return mapToResponseDto(saved);
+                })
+                .orElse(null);
     }
 }

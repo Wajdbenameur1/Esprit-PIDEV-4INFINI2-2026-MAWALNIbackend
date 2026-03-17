@@ -3,7 +3,7 @@ package tn.esprit.backendmawalni.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.CreditPack;
-import tn.esprit.backendmawalni.Repository.CreditPackRepository;
+import tn.esprit.backendmawalni.repository.CreditPackRepository;
 
 import java.util.List;
 

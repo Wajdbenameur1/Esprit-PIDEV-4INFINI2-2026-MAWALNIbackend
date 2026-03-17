@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.Project;
 import tn.esprit.backendmawalni.entities.Revenue;
-import tn.esprit.backendmawalni.Repository.RevenueRepository;
+import tn.esprit.backendmawalni.repository.RevenueRepository;
 
 import java.util.List;
 

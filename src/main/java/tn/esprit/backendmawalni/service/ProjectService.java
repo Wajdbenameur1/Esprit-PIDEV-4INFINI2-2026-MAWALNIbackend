@@ -9,10 +9,10 @@ import tn.esprit.backendmawalni.entities.Project;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.DocumentType;
 import tn.esprit.backendmawalni.entities.enums.ProjectStatus;
-import tn.esprit.backendmawalni.Repository.CreditPackRepository;
-import tn.esprit.backendmawalni.Repository.ProjectRepository;
-import tn.esprit.backendmawalni.Repository.UserRepository; // Ajout pour userRepo
-import tn.esprit.backendmawalni.Repository.DocumentRepository; // Ajout pour documentRepo
+import tn.esprit.backendmawalni.repository.CreditPackRepository;
+import tn.esprit.backendmawalni.repository.ProjectRepository;
+import tn.esprit.backendmawalni.repository.UserRepository; // Ajout pour userRepo
+import tn.esprit.backendmawalni.repository.DocumentRepository; // Ajout pour documentRepo
 
 import java.io.IOException;
 import java.nio.file.Files;

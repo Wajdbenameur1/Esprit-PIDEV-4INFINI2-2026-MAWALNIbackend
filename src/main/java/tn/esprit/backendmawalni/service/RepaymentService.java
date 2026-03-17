@@ -2,10 +2,14 @@ package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import tn.esprit.backendmawalni.Repository.RepaymentRepository;
+import tn.esprit.backendmawalni.entities.Microloan;
+import tn.esprit.backendmawalni.entities.User;
+import tn.esprit.backendmawalni.repository.MicroloanRepository;
+import tn.esprit.backendmawalni.repository.RepaymentRepository;
 import tn.esprit.backendmawalni.dto.RepaymentRequestDTO;
 import tn.esprit.backendmawalni.dto.RepaymentResponseDTO;
 import tn.esprit.backendmawalni.entities.Repayment;
+import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -15,6 +19,8 @@ import java.util.stream.Collectors;
 public class RepaymentService {
 
     private final RepaymentRepository repaymentRepository;
+    private final UserRepository userRepository;
+    private final MicroloanRepository microloanRepository;
 
     public List<RepaymentResponseDTO> getAll() {
         return repaymentRepository.findAll().stream()
@@ -30,6 +36,23 @@ public class RepaymentService {
 
     public RepaymentResponseDTO create(RepaymentRequestDTO dto) {
         Repayment repayment = toEntity(dto);
+        if (dto.getLoanId() == null) {
+            throw new IllegalArgumentException("loanId est obligatoire pour un remboursement");
+        }
+        Microloan loan = microloanRepository.findById(dto.getLoanId())
+                .orElseThrow(() -> new RuntimeException("Microloan non trouvé : " + dto.getLoanId()));
+
+        repayment.setLoan(loan);
+
+        // 2. User obligatoire (ou optionnel selon ton besoin)
+        if (dto.getUserId() != null) {
+            User user = userRepository.findById(dto.getUserId())
+                    .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé"));
+            repayment.setUser(user);
+        } else {
+            // Alternative : prendre l'utilisateur du microloan
+            repayment.setUser(loan.getUser());
+        }
         Repayment saved = repaymentRepository.save(repayment);
         return toResponseDto(saved);
     }

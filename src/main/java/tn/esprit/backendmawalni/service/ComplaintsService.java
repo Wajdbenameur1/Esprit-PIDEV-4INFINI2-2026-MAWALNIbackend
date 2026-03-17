@@ -1,62 +1,87 @@
 package tn.esprit.backendmawalni.service;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import tn.esprit.backendmawalni.Repository.ComplaintRepository;
-import tn.esprit.backendmawalni.Repository.UserRepository;
+import tn.esprit.backendmawalni.dto.ComplaintRequestDTO;
+import tn.esprit.backendmawalni.dto.ComplaintResponseDTO;
 import tn.esprit.backendmawalni.entities.Complaints;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.ComplaintStatus;
-
+import tn.esprit.backendmawalni.repository.ComplaintRepository;
+import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+
 @Service
 public class ComplaintsService {
-    @Autowired
-    private ComplaintRepository complaintRepository;
 
-    @Autowired
-    private UserRepository userRepository;
+    private final ComplaintRepository complaintRepository;
+    private final UserRepository userRepository;
 
-    // CREATE
-    public Complaints addComplaint(Long userId, Complaints complaint) {
-        User user = userRepository.findById(userId).orElseThrow(() -> new RuntimeException("User not found"));
+    public ComplaintsService(ComplaintRepository complaintRepository,
+                             UserRepository userRepository) {
+        this.complaintRepository = complaintRepository;
+        this.userRepository = userRepository;
+    }
 
+    private ComplaintResponseDTO toDTO(Complaints c) {
+        return ComplaintResponseDTO.builder()
+                .complaintId(c.getComplaintId())
+                .content(c.getContent())
+                .complaintDate(c.getComplaintDate())
+                .status(c.getStatus())
+                .userId(c.getUser() != null ? c.getUser().getUserId() : null)
+                .build();
+    }
+
+    // ✅ CREATE (DTO in -> DTO out)
+    public ComplaintResponseDTO addComplaint(Long userId, ComplaintRequestDTO dto) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        Complaints complaint = new Complaints();
         complaint.setUser(user);
+        complaint.setContent(dto.getContent());
         complaint.setComplaintDate(LocalDateTime.now());
         complaint.setStatus(ComplaintStatus.PENDING);
 
-        return complaintRepository.save(complaint);
+        return toDTO(complaintRepository.save(complaint));
     }
 
-    // READ ALL
-    public List<Complaints> getAllComplaints() {
-        return complaintRepository.findAll();
+    // ✅ READ ALL
+    public List<ComplaintResponseDTO> getAllComplaints() {
+        return complaintRepository.findAll()
+                .stream()
+                .map(this::toDTO)
+                .toList();
     }
 
-    // READ ONE
-    public Complaints getComplaintById(Long id) {
-        return complaintRepository.findById(id).orElse(null);
+    // ✅ READ ONE
+    public ComplaintResponseDTO getComplaintById(Long id) {
+        return complaintRepository.findById(id)
+                .map(this::toDTO)
+                .orElse(null);
     }
 
-    // UPDATE STATUS
-    public Complaints updateComplaintStatus(Long id, ComplaintStatus status) {
+    // ✅ UPDATE STATUS
+    public ComplaintResponseDTO updateComplaintStatus(Long id, ComplaintStatus status) {
         Complaints complaint = complaintRepository.findById(id).orElse(null);
-        if (complaint != null) {
-            complaint.setStatus(status);
-            return complaintRepository.save(complaint);
-        }
-        return null;
+        if (complaint == null) return null;
+
+        complaint.setStatus(status);
+        return toDTO(complaintRepository.save(complaint));
     }
 
-    // DELETE
+    // ✅ DELETE
     public void deleteComplaint(Long id) {
         complaintRepository.deleteById(id);
     }
 
-    // READ BY USER
-    public List<Complaints> getComplaintsByUser(Long userId) {
-        return complaintRepository.findByUser_UserId(userId);
+    // ✅ READ BY USER
+    public List<ComplaintResponseDTO> getComplaintsByUser(Long userId) {
+        return complaintRepository.findByUser_UserId(userId)
+                .stream()
+                .map(this::toDTO)
+                .toList();
     }
 }

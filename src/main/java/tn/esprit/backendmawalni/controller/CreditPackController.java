@@ -8,9 +8,9 @@ import tn.esprit.backendmawalni.entities.CreditPack;
 import tn.esprit.backendmawalni.entities.PackFieldDefinition;
 import tn.esprit.backendmawalni.entities.PackRequiredDocument;
 import tn.esprit.backendmawalni.entities.enums.DocumentType;
-import tn.esprit.backendmawalni.Repository.CreditPackRepository;
-import tn.esprit.backendmawalni.Repository.PackFieldDefinitionRepository;
-import tn.esprit.backendmawalni.Repository.PackRequiredDocumentRepository;
+import tn.esprit.backendmawalni.repository.CreditPackRepository;
+import tn.esprit.backendmawalni.repository.PackFieldDefinitionRepository;
+import tn.esprit.backendmawalni.repository.PackRequiredDocumentRepository;
 
 import java.util.List;
 import java.util.stream.Collectors;
