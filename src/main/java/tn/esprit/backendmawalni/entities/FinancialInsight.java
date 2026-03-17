@@ -7,6 +7,10 @@ import tn.esprit.backendmawalni.entities.enums.IndicatorType;
 import java.time.LocalDateTime;
 
 @Entity
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
 @Data
 public class FinancialInsight {
 
