@@ -24,15 +24,19 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 
 
 
 @Configuration
 @EnableWebSecurity
-public class SecurityConfig {
+public class SecurityConfig implements WebMvcConfigurer {
 
     @Autowired
     private JwtAuthenticationFilter jwtAuthFilter;
@@ -63,6 +67,13 @@ public class SecurityConfig {
 
                         // Endpoints admin protégés
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers(
+                                "/api/auth/**",
+                                "/api/auth/google",
+                                "/api/auth/google-register",
+                                "/uploads/**"              // ← AJOUTER : permet d'accéder aux fichiers uploadés
+                        ).permitAll()
+
 
                         // Tout le reste nécessite une authentification
                         .anyRequest().authenticated()
@@ -152,4 +163,15 @@ public class SecurityConfig {
             }
         };
     }
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        // Servir les fichiers uploadés depuis le dossier uploads/ à la racine du projet
+        // URL : http://localhost:8082/uploads/avatars/avatar_xxx.jpg
+        registry
+                .addResourceHandler("/uploads/**")
+                .addResourceLocations("file:uploads/")
+                .setCachePeriod(3600);
+    }
+
+
 }

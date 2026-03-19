@@ -32,6 +32,10 @@ public class User {
     private String numTelephone;
     private String photoUrl;
 
+    // ── Documents KYC ──────────────────────────────────────────────────────────
+    private String idCardPhotoUrl;      // Photo carte d'identité
+    private String payslipPhotoUrl;     // Photo fiche de paie
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private Role role;
@@ -40,7 +44,6 @@ public class User {
     @Enumerated(EnumType.STRING)
     private UserStatus status;
 
-    // ── Activation par email ──────────────────────────────────────────────────
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean emailVerified = false;
 
@@ -50,7 +53,6 @@ public class User {
     @Column
     private LocalDateTime verificationTokenExpiry;
 
-    // ── Réinitialisation du mot de passe ──────────────────────────────────────
     @Column(unique = true)
     private String resetPasswordToken;
 
@@ -58,58 +60,35 @@ public class User {
     private LocalDateTime resetPasswordTokenExpiry;
 
     // ── Relations ─────────────────────────────────────────────────────────────
-    @OneToMany(mappedBy = "user")
-    private List<Microloan> loans;
-
-    @OneToMany(mappedBy = "user")
-    @JsonIgnore
-    private List<Complaints> complaints;
-
-    @OneToMany(mappedBy = "user")
-    @JsonIgnore
-    private List<BlockedAccount> blockedAccountList;
-
-    @OneToMany(mappedBy = "user")
-    private List<SupplierCard> supplierCards;
-
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
-    private List<Blog> blogs;
-
-    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL)
-    private CreditScore creditScore;
-
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
-    private List<PartnerEntreprise> partnerEntreprises;
+    @OneToMany(mappedBy = "user") private List<Microloan> loans;
+    @OneToMany(mappedBy = "user") @JsonIgnore private List<Complaints> complaints;
+    @OneToMany(mappedBy = "user") @JsonIgnore private List<BlockedAccount> blockedAccountList;
+    @OneToMany(mappedBy = "user") private List<SupplierCard> supplierCards;
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL) private List<Blog> blogs;
+    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL) private CreditScore creditScore;
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL) private List<PartnerEntreprise> partnerEntreprises;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonManagedReference("user-projects")
-    private List<Project> projects;
+    @JsonManagedReference("user-projects") private List<Project> projects;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore
-    private List<Document> documents;
+    @JsonIgnore private List<Document> documents;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore
-    private List<Revenue> revenues;
+    @JsonIgnore private List<Revenue> revenues;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore
-    private List<Expenses> expenses;
+    @JsonIgnore private List<Expenses> expenses;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore
-    private List<FinancialSnapshot> financialSnapshots;
+    @JsonIgnore private List<FinancialSnapshot> financialSnapshots;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore
-    private List<RiskAssessment> riskAssessments;
+    @JsonIgnore private List<RiskAssessment> riskAssessments;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore
-    private List<Insurance> insurances;
+    @JsonIgnore private List<Insurance> insurances;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore
-    private List<Repayment> repayments;
+    @JsonIgnore private List<Repayment> repayments;
 }

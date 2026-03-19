@@ -130,6 +130,8 @@ public class UserService {
                 .address(user.getAddress())
                 .numTelephone(user.getNumTelephone())
                 .photoUrl(user.getPhotoUrl())
+                .idCardPhotoUrl(user.getIdCardPhotoUrl())
+                .payslipPhotoUrl(user.getPayslipPhotoUrl())
                 .role(user.getRole())
                 .salary(user.getSalary())
                 .status(user.getStatus())
