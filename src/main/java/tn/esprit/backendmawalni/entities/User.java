@@ -2,13 +2,14 @@ package tn.esprit.backendmawalni.entities;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.*;
 import tn.esprit.backendmawalni.entities.enums.Role;
 import tn.esprit.backendmawalni.entities.enums.UserStatus;
 
+import java.time.LocalDateTime;
 import java.util.List;
+
 @Getter
 @Setter
 @Entity
@@ -21,21 +22,42 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long userId;
     private String name;
+
     @Column(name = "email", unique = true, nullable = false)
     private String email;
+
     @Column(nullable = false)
     private String password;
     private String address;
     private String numTelephone;
     private String photoUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private Role role;
     private Double salary;
+
     @Enumerated(EnumType.STRING)
     private UserStatus status;
 
-    // Relations existantes
+    // ── Activation par email ──────────────────────────────────────────────────
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean emailVerified = false;
+
+    @Column(unique = true)
+    private String verificationToken;
+
+    @Column
+    private LocalDateTime verificationTokenExpiry;
+
+    // ── Réinitialisation du mot de passe ──────────────────────────────────────
+    @Column(unique = true)
+    private String resetPasswordToken;
+
+    @Column
+    private LocalDateTime resetPasswordTokenExpiry;
+
+    // ── Relations ─────────────────────────────────────────────────────────────
     @OneToMany(mappedBy = "user")
     private List<Microloan> loans;
 
@@ -59,8 +81,7 @@ public class User {
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<PartnerEntreprise> partnerEntreprises;
 
-    // 🔹 Relations avec tes nouvelles entités ameni
-   @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonManagedReference("user-projects")
     private List<Project> projects;
 

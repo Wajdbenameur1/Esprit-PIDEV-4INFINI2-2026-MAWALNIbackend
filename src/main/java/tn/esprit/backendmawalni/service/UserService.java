@@ -1,3 +1,4 @@
+// src/main/java/tn/esprit/backendmawalni/service/UserService.java
 package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
@@ -17,107 +18,107 @@ import java.util.stream.Collectors;
 public class UserService {
 
     private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;   // ← INJECTION OBLIGATOIRE
+    private final PasswordEncoder passwordEncoder;
+    private final EmailService emailService;
 
-    // ────────────────────────────────────────────────
-    //               CRUD OPERATIONS
-    // ────────────────────────────────────────────────
-
+    // ── Create ────────────────────────────────────────────────────────────────
     public UserResponseDTO createUser(UserRequestDTO dto) {
+        String plainPassword = dto.getPassword();
         User user = mapRequestToEntity(dto);
         User saved = userRepository.save(user);
+
+        // Email de bienvenue avec identifiants
+        emailService.sendWelcomeCredentialsEmail(
+                saved.getEmail(), saved.getName(),
+                plainPassword,
+                saved.getRole() != null ? saved.getRole().name() : ""
+        );
         return mapToResponseDto(saved);
     }
 
+    // ── Read all ──────────────────────────────────────────────────────────────
     public List<UserResponseDTO> getAllUsers() {
-        return userRepository.findAll()
-                .stream()
+        return userRepository.findAll().stream()
                 .map(this::mapToResponseDto)
                 .collect(Collectors.toList());
     }
 
+    // ── Read one ──────────────────────────────────────────────────────────────
     public UserResponseDTO getUserById(Long id) {
-        return userRepository.findById(id)
-                .map(this::mapToResponseDto)
-                .orElse(null);
+        return userRepository.findById(id).map(this::mapToResponseDto).orElse(null);
     }
 
+    // ── Update ────────────────────────────────────────────────────────────────
     public UserResponseDTO updateUser(Long id, UserRequestDTO dto) {
-        return userRepository.findById(id)
-                .map(user -> {
-                    updateEntityFromRequest(user, dto);
-                    User saved = userRepository.save(user);
-                    return mapToResponseDto(saved);
-                })
-                .orElse(null);
+        return userRepository.findById(id).map(user -> {
+            // Capturer l'ancien email avant modification
+            String emailToNotify = user.getEmail();
+            String userName      = user.getName();
+
+            // Si un nouveau mot de passe est fourni, le garder en clair pour l'email
+            String plainNewPassword = dto.getPassword();
+            boolean passwordChanged = plainNewPassword != null && !plainNewPassword.isBlank();
+
+            updateEntityFromRequest(user, dto);
+            User saved = userRepository.save(user);
+
+            // Envoyer email de notification si le mot de passe a changé
+            if (passwordChanged) {
+                emailService.sendPasswordChangedByAdminEmail(
+                        saved.getEmail(),
+                        saved.getName() != null ? saved.getName() : userName,
+                        plainNewPassword
+                );
+            }
+
+            return mapToResponseDto(saved);
+        }).orElse(null);
     }
 
+    // ── Delete ────────────────────────────────────────────────────────────────
     public boolean deleteUser(Long id) {
-        if (!userRepository.existsById(id)) {
-            return false;
-        }
+        if (!userRepository.existsById(id)) return false;
         userRepository.deleteById(id);
         return true;
     }
 
-    // ────────────────────────────────────────────────
-    //               MAPPINGS + HASHAGE PASSWORD
-    // ────────────────────────────────────────────────
+    // ── Toggle status ─────────────────────────────────────────────────────────
+    public UserResponseDTO toggleUserStatus(Long id) {
+        return userRepository.findById(id).map(user -> {
+            user.setStatus(user.getStatus() == UserStatus.ACTIVE
+                    ? UserStatus.BLOCKED : UserStatus.ACTIVE);
+            return mapToResponseDto(userRepository.save(user));
+        }).orElse(null);
+    }
 
+    // ── Mappings ──────────────────────────────────────────────────────────────
     public User mapRequestToEntity(UserRequestDTO dto) {
         User user = new User();
         user.setName(dto.getName());
         user.setEmail(dto.getEmail().trim().toLowerCase());
-
-        // ─── HASHAGE DU MOT DE PASSE ───
-        if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
+        if (dto.getPassword() != null && !dto.getPassword().isBlank())
             user.setPassword(passwordEncoder.encode(dto.getPassword()));
-        } else {
-            // Option : tu peux throw une exception si tu veux forcer le mot de passe
-            // throw new IllegalArgumentException("Le mot de passe est obligatoire pour la création");
-        }
-
         user.setAddress(dto.getAddress());
         user.setNumTelephone(dto.getNumTelephone());
         user.setPhotoUrl(dto.getPhotoUrl());
         user.setRole(dto.getRole());
         user.setSalary(dto.getSalary());
         user.setStatus(UserStatus.ACTIVE);
+        user.setEmailVerified(true);
         return user;
     }
 
     public void updateEntityFromRequest(User user, UserRequestDTO dto) {
-        if (dto.getName() != null) {
-            user.setName(dto.getName());
-        }
-        if (dto.getEmail() != null) {
-            user.setEmail(dto.getEmail().trim().toLowerCase());
-        }
-
-        // ─── HASHAGE SEULEMENT SI NOUVEAU MOT DE PASSE FOURNI ───
-        if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
+        if (dto.getName()         != null) user.setName(dto.getName());
+        if (dto.getEmail()        != null) user.setEmail(dto.getEmail().trim().toLowerCase());
+        if (dto.getPassword()     != null && !dto.getPassword().isBlank())
             user.setPassword(passwordEncoder.encode(dto.getPassword()));
-        }
-
-        if (dto.getAddress() != null) {
-            user.setAddress(dto.getAddress());
-        }
-        if (dto.getNumTelephone() != null) {
-            user.setNumTelephone(dto.getNumTelephone());
-        }
-        if (dto.getPhotoUrl() != null) {
-            user.setPhotoUrl(dto.getPhotoUrl());
-        }
-        if (dto.getRole() != null) {
-            user.setRole(dto.getRole());
-        }
-        if (dto.getSalary() != null) {
-            user.setSalary(dto.getSalary());
-        }
-        if(dto.getStatus() != null) {
-            user.setStatus(dto.getStatus());
-        }
-
+        if (dto.getAddress()      != null) user.setAddress(dto.getAddress());
+        if (dto.getNumTelephone() != null) user.setNumTelephone(dto.getNumTelephone());
+        if (dto.getPhotoUrl()     != null) user.setPhotoUrl(dto.getPhotoUrl());
+        if (dto.getRole()         != null) user.setRole(dto.getRole());
+        if (dto.getSalary()       != null) user.setSalary(dto.getSalary());
+        if (dto.getStatus()       != null) user.setStatus(dto.getStatus());
     }
 
     public UserResponseDTO mapToResponseDto(User user) {
@@ -133,22 +134,5 @@ public class UserService {
                 .salary(user.getSalary())
                 .status(user.getStatus())
                 .build();
-    }
-    public UserResponseDTO toggleUserStatus(Long id) {
-        return userRepository.findById(id)
-                .map(user -> {
-                    // Toggle entre ACTIVE et BLOCKED (adapte si tu as plus de statuts)
-                    if (user.getStatus() == UserStatus.ACTIVE) {
-                        user.setStatus(UserStatus.BLOCKED);
-                    } else if (user.getStatus() == UserStatus.BLOCKED) {
-                        user.setStatus(UserStatus.ACTIVE);
-                    } else {
-                        // Option : reset à ACTIVE si autre statut
-                        user.setStatus(UserStatus.ACTIVE);
-                    }
-                    User saved = userRepository.save(user);
-                    return mapToResponseDto(saved);
-                })
-                .orElse(null);
     }
 }
