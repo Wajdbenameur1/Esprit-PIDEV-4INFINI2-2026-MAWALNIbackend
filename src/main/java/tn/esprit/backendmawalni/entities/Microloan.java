@@ -1,58 +1,55 @@
+// ── Add these fields to your existing Microloan.java entity ─────────────────
 package tn.esprit.backendmawalni.entities;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
-import lombok.Data;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 import tn.esprit.backendmawalni.entities.enums.LoanStatus;
-import java.util.List;
-
+import tn.esprit.backendmawalni.entities.enums.RepaymentMethod;
 
 import java.time.LocalDate;
-import java.util.List;
-@Setter
-@Getter
-@Entity
-@Data
+
+@Setter @Getter @Entity @Data
 public class Microloan {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long loanId;
-    @NotNull(message = "Le montant du microcrédit est obligatoire")
-    @Positive(message = "Le montant du microcrédit doit être positif")
+
+    @NotNull @Positive
     private Double amount;
-    @NotNull(message = "Le taux d'intérêt est obligatoire")
-    @DecimalMin(value = "0.0", inclusive = false, message = "Le taux d'intérêt doit être positif")
+
+    @DecimalMin(value = "0.0", inclusive = false)
     private Double interestRate;
-    @NotNull(message = "La date de demande est obligatoire")
-    @PastOrPresent(message = "La date de demande ne peut pas être dans le futur")
+
+    @NotNull @PastOrPresent
     private LocalDate requestDate;
-    @NotNull(message = "Le statut du microcrédit est obligatoire")
-    @Enumerated(EnumType.STRING)
+
+    @NotNull @Enumerated(EnumType.STRING)
     private LoanStatus status;
 
-    @ManyToOne
-    @JoinColumn(name = "user_id")
+    // ← NEW FIELDS
+    private Integer durationMonths;    // number of months for repayment
+    private RepaymentMethod repaymentMethod;   // CONSTANT_ANNUITY / CONSTANT_PRINCIPAL / IN_FINE / DEFERRED / EARLY_REPAYMENT
 
+    @ManyToOne @JoinColumn(name = "user_id")
     private User user;
 
     @ManyToOne
     private Project project;
-    @OneToOne
-    @JoinColumn(name = "insurance_id")
+
+    @OneToOne @JoinColumn(name = "insurance_id")
     private Insurance insurance;
-    @AssertTrue(message = "Le montant doit être supérieur à zéro et le taux doit être positif")
+
+    @AssertTrue(message = "Amount must be > 0 and interest rate must be positive")
     private boolean isAmountAndInterestValid() {
-        if (amount == null || interestRate == null) return true; // @NotNull gère déjà
+        if (amount == null || interestRate == null) return true;
         return amount > 0 && interestRate > 0;
     }
-    @AssertTrue(message = "L'assurance doit être active pour être liée à un microcrédit")
+
+    @AssertTrue(message = "Insurance must be ACTIVE to be linked to a microloan")
     private boolean isInsuranceActive() {
-        if (insurance == null) return true; // pas obligatoire
+        if (insurance == null) return true;
         return insurance.getStatus() != null && insurance.getStatus().name().equals("ACTIVE");
     }
-
 }
-

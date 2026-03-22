@@ -17,54 +17,53 @@ import java.util.stream.Collectors;
 public class InsuranceService {
 
     private final InsuranceRepository insuranceRepository;
-    private final UserRepository userRepository;
+    private final UserRepository      userRepository;
+
     public List<InsuranceResponseDTO> getAll() {
         return insuranceRepository.findAll().stream()
-                .map(this::toResponseDto)
-                .collect(Collectors.toList());
+                .map(this::toResponseDto).collect(Collectors.toList());
     }
 
     public InsuranceResponseDTO getById(Long id) {
         return insuranceRepository.findById(id)
                 .map(this::toResponseDto)
-                .orElseThrow(() -> new RuntimeException("Insurance not found with id: " + id));
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + id));
     }
 
-    public InsuranceResponseDTO create(InsuranceRequestDTO dto) {
-        if (dto.getUserId() == null) {
-            throw new IllegalArgumentException("userId est obligatoire");
-        }
-
+    // ── Create : user resolved from security context (no userId in body needed) ─
+    public InsuranceResponseDTO createForCurrentUser(InsuranceRequestDTO dto, String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found: " + userEmail));
         Insurance insurance = toEntity(dto);
-        User user = userRepository.findById(dto.getUserId())
-                .orElseThrow(() -> new RuntimeException("Utilisateur introuvable : " + dto.getUserId()));
-
         insurance.setUser(user);
-        Insurance saved = insuranceRepository.save(insurance);
-        return toResponseDto(saved);
+        return toResponseDto(insuranceRepository.save(insurance));
+    }
 
+    // ── Create : admin provides userId explicitly ─────────────────────────────
+    public InsuranceResponseDTO create(InsuranceRequestDTO dto) {
+        if (dto.getUserId() == null)
+            throw new IllegalArgumentException("userId is required.");
+        User user = userRepository.findById(dto.getUserId())
+                .orElseThrow(() -> new RuntimeException("User not found: " + dto.getUserId()));
+        Insurance insurance = toEntity(dto);
+        insurance.setUser(user);
+        return toResponseDto(insuranceRepository.save(insurance));
     }
 
     public InsuranceResponseDTO update(Long id, InsuranceRequestDTO dto) {
         Insurance insurance = insuranceRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Insurance not found with id: " + id));
-
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + id));
         updateEntity(insurance, dto);
-        Insurance saved = insuranceRepository.save(insurance);
-        return toResponseDto(saved);
+        return toResponseDto(insuranceRepository.save(insurance));
     }
 
     public void delete(Long id) {
-        if (!insuranceRepository.existsById(id)) {
-            throw new RuntimeException("Insurance not found with id: " + id);
-        }
+        if (!insuranceRepository.existsById(id))
+            throw new RuntimeException("Insurance not found: " + id);
         insuranceRepository.deleteById(id);
     }
 
-    // ────────────────────────────────────────────────
-    // Mapping manuel simple
-    // ────────────────────────────────────────────────
-
+    // ── Mappings ──────────────────────────────────────────────────────────────
     private Insurance toEntity(InsuranceRequestDTO dto) {
         Insurance i = new Insurance();
         i.setType(dto.getType());
@@ -73,11 +72,10 @@ public class InsuranceService {
         i.setStartDate(dto.getStartDate());
         i.setEndDate(dto.getEndDate());
         i.setStatus(dto.getStatus());
-        // microloan et user → à charger via repository (exemple plus bas)
         return i;
     }
 
-    private InsuranceResponseDTO toResponseDto(Insurance i) {
+    public InsuranceResponseDTO toResponseDto(Insurance i) {
         InsuranceResponseDTO dto = new InsuranceResponseDTO();
         dto.setInsuranceId(i.getInsuranceId());
         dto.setType(i.getType());
@@ -87,17 +85,16 @@ public class InsuranceService {
         dto.setEndDate(i.getEndDate());
         dto.setStatus(i.getStatus());
         dto.setMicroloanId(i.getMicroloan() != null ? i.getMicroloan().getLoanId() : null);
-        dto.setUserId(i.getUser() != null ? i.getUser().getUserId(): null);
+        dto.setUserId(i.getUser()     != null ? i.getUser().getUserId()            : null);
         return dto;
     }
 
     private void updateEntity(Insurance i, InsuranceRequestDTO dto) {
-        i.setType(dto.getType());
-        i.setCoverageAmount(dto.getCoverageAmount());
-        i.setPremium(dto.getPremium());
-        i.setStartDate(dto.getStartDate());
-        i.setEndDate(dto.getEndDate());
-        i.setStatus(dto.getStatus());
-        // Les relations (microloan, user) ne sont généralement PAS modifiées via update
+        if (dto.getType()           != null) i.setType(dto.getType());
+        if (dto.getCoverageAmount() != null) i.setCoverageAmount(dto.getCoverageAmount());
+        if (dto.getPremium()        != null) i.setPremium(dto.getPremium());
+        if (dto.getStartDate()      != null) i.setStartDate(dto.getStartDate());
+        if (dto.getEndDate()        != null) i.setEndDate(dto.getEndDate());
+        if (dto.getStatus()         != null) i.setStatus(dto.getStatus());
     }
 }
