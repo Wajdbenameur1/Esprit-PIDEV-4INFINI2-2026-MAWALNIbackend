@@ -18,4 +18,6 @@ public class MicroloanResponseDTO {
     private Long insuranceId;
     private Integer    durationMonths;
     private RepaymentMethod repaymentMethod;
+    private String userName;    // ← full name of the applicant
+    private String userEmail;   // ← email of the applicant
 }

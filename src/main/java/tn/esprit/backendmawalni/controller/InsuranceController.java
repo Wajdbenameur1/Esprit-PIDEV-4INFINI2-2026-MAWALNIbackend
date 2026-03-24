@@ -73,4 +73,33 @@ public class InsuranceController {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null ? auth.getName() : null;
     }
+    // ── Ajouter dans InsuranceController.java ────────────────────────────────────
+
+    // GET /api/insurances/my — liste des assurances de l'utilisateur connecté
+    @GetMapping("/my")
+    public ResponseEntity<List<InsuranceResponseDTO>> getMyInsurances() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated())
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+
+        String email = auth.getName();
+        return ResponseEntity.ok(insuranceService.getByUserEmail(email));
+    }
+    // ── Ajouter dans InsuranceController.java ────────────────────────────────────
+
+    // PATCH /api/insurances/{id}/cancel — Client annule sa police
+    @PatchMapping("/{id}/cancel")
+    public ResponseEntity<?> cancelInsurance(@PathVariable Long id) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String email = auth != null ? auth.getName() : null;
+        try {
+            InsuranceResponseDTO updated = insuranceService.cancelByClient(id, email);
+            return ResponseEntity.ok(updated);
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (Exception ex) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", ex.getMessage()));
+        }
+    }
 }

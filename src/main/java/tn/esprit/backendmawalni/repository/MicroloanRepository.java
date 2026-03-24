@@ -11,4 +11,6 @@ public interface MicroloanRepository extends JpaRepository<Microloan, Long> {
     List<Microloan> findByUser(User user);
     List<Microloan> findByStatus(LoanStatus status);
     List<Microloan> findByUserAndStatus(User user, LoanStatus status);
+    List<Microloan> findByUserOrderByRequestDateDesc(User user);
+
 }

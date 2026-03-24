@@ -20,16 +20,21 @@ public class MicroloanController {
 
     private final MicroloanService microloanService;
 
-    // ── GET ALL (admin) ───────────────────────────────────────────────────────
+    // ── ADMIN : tous les prêts ────────────────────────────────────────────────
     @GetMapping
     public ResponseEntity<List<MicroloanResponseDTO>> getAllMicroloans() {
         return ResponseEntity.ok(microloanService.getAll());
     }
 
-    // ── GET MY LOANS (current client) ─────────────────────────────────────────
+    // ── CLIENT : uniquement les prêts de l'utilisateur connecté (depuis JWT) ──
     @GetMapping("/my")
-    public ResponseEntity<List<MicroloanResponseDTO>> getMyLoans() {
-        return ResponseEntity.ok(microloanService.getByUserEmail(currentEmail()));
+    public ResponseEntity<?> getMyLoans() {
+        String email = currentEmail();
+        if (email == null)
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Authentication required."));
+
+        return ResponseEntity.ok(microloanService.getByUserEmail(email));
     }
 
     // ── GET ONE ───────────────────────────────────────────────────────────────
@@ -38,27 +43,23 @@ public class MicroloanController {
         return ResponseEntity.ok(microloanService.getById(id));
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
-    // PHASE 1 — Client submits amount + duration
-    // POST /api/microloans/request
-    // Body: { "amount": 5000, "durationMonths": 24 }
-    // Returns: loanId + status PENDING
-    // ══════════════════════════════════════════════════════════════════════════
+    // ── PHASE 1 : client soumet montant + durée ───────────────────────────────
     @PostMapping("/request")
     public ResponseEntity<?> submitRequest(@RequestBody MicroloanRequestDTO dto) {
         try {
-            MicroloanResponseDTO created = microloanService.submitRequest(dto, currentEmail());
+            String email = currentEmail();
+            if (email == null)
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("message", "Authentication required."));
+
+            MicroloanResponseDTO created = microloanService.submitRequest(dto, email);
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
-    // PHASE 2a — Admin APPROVES + sets interest rate
-    // PATCH /api/microloans/{id}/approve
-    // Body: { "interestRate": 9.5 }
-    // ══════════════════════════════════════════════════════════════════════════
+    // ── PHASE 2a : admin approuve + fixe le taux ─────────────────────────────
     @PatchMapping("/{id}/approve")
     public ResponseEntity<?> approveLoan(
             @PathVariable Long id,
@@ -71,10 +72,7 @@ public class MicroloanController {
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
-    // PHASE 2b — Admin REJECTS
-    // PATCH /api/microloans/{id}/reject
-    // ══════════════════════════════════════════════════════════════════════════
+    // ── PHASE 2b : admin rejette ──────────────────────────────────────────────
     @PatchMapping("/{id}/reject")
     public ResponseEntity<?> rejectLoan(@PathVariable Long id) {
         try {
@@ -84,11 +82,7 @@ public class MicroloanController {
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
-    // PHASE 3 — Client confirms repayment plan + insurance (only if APPROVED)
-    // PUT /api/microloans/{id}/confirm-plan
-    // Body: { "repaymentMethod": "CONSTANT_ANNUITY", "insuranceId": 5 }
-    // ══════════════════════════════════════════════════════════════════════════
+    // ── PHASE 3 : client confirme plan + assurance ────────────────────────────
     @PutMapping("/{id}/confirm-plan")
     public ResponseEntity<?> confirmPlan(
             @PathVariable Long id,
@@ -100,20 +94,20 @@ public class MicroloanController {
         }
     }
 
-    // ── ADMIN: full create ────────────────────────────────────────────────────
+    // ── ADMIN : create complet ────────────────────────────────────────────────
     @PostMapping
     public ResponseEntity<MicroloanResponseDTO> addMicroloan(@RequestBody MicroloanRequestDTO dto) {
         return new ResponseEntity<>(microloanService.create(dto), HttpStatus.CREATED);
     }
 
-    // ── ADMIN: update ─────────────────────────────────────────────────────────
+    // ── ADMIN : update ────────────────────────────────────────────────────────
     @PutMapping("/{id}")
     public ResponseEntity<MicroloanResponseDTO> updateMicroloan(
             @PathVariable Long id, @RequestBody MicroloanRequestDTO dto) {
         return ResponseEntity.ok(microloanService.update(id, dto));
     }
 
-    // ── ADMIN: delete ─────────────────────────────────────────────────────────
+    // ── ADMIN : delete ────────────────────────────────────────────────────────
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteMicroloan(@PathVariable Long id) {
         microloanService.delete(id);
@@ -123,6 +117,9 @@ public class MicroloanController {
     // ── Helper ────────────────────────────────────────────────────────────────
     private String currentEmail() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        return auth != null ? auth.getName() : null;
+        if (auth == null || !auth.isAuthenticated()
+                || "anonymousUser".equals(auth.getPrincipal()))
+            return null;
+        return auth.getName();
     }
 }

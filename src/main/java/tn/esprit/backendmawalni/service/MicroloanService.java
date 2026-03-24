@@ -199,21 +199,29 @@ public class MicroloanService {
         return m;
     }
 
+// ── Remplacer la méthode toResponseDto dans MicroloanService.java ────────────
+
     public MicroloanResponseDTO toResponseDto(Microloan m) {
         MicroloanResponseDTO dto = new MicroloanResponseDTO();
         dto.setLoanId(m.getLoanId());
         dto.setAmount(m.getAmount());
-        dto.setInterestRate(m.getInterestRate());        // null until approved
-        dto.setDurationMonths(m.getDurationMonths());
-        dto.setRepaymentMethod(m.getRepaymentMethod());  // null until confirmed
+        dto.setInterestRate(m.getInterestRate());
+        dto.setDurationMonths(m.getDurationMonths());       // ← new
+        dto.setRepaymentMethod(m.getRepaymentMethod());     // ← new
         dto.setRequestDate(m.getRequestDate());
         dto.setStatus(m.getStatus());
-        dto.setUserId(m.getUser()       != null ? m.getUser().getUserId()             : null);
-        dto.setProjectId(m.getProject() != null ? m.getProject().getProjectId()       : null);
-        dto.setInsuranceId(m.getInsurance() != null ? m.getInsurance().getInsuranceId() : null);
+
+        // ── User info for admin display ──────────────────────────────────
+        if (m.getUser() != null) {
+            dto.setUserId(m.getUser().getUserId());
+            dto.setUserName(m.getUser().getName());         // ← new
+            dto.setUserEmail(m.getUser().getEmail());       // ← new
+        }
+
+        dto.setProjectId(m.getProject()     != null ? m.getProject().getProjectId()       : null);
+        dto.setInsuranceId(m.getInsurance() != null ? m.getInsurance().getInsuranceId()   : null);
         return dto;
     }
-
     private void updateEntity(Microloan m, MicroloanRequestDTO dto) {
         if (dto.getAmount()          != null) m.setAmount(dto.getAmount());
         if (dto.getInterestRate()    != null) m.setInterestRate(dto.getInterestRate());

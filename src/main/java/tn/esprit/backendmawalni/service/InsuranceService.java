@@ -3,6 +3,7 @@ package tn.esprit.backendmawalni.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.User;
+import tn.esprit.backendmawalni.entities.enums.InsuranceStatus;
 import tn.esprit.backendmawalni.repository.InsuranceRepository;
 import tn.esprit.backendmawalni.dto.InsuranceRequestDTO;
 import tn.esprit.backendmawalni.dto.InsuranceResponseDTO;
@@ -96,5 +97,38 @@ public class InsuranceService {
         if (dto.getStartDate()      != null) i.setStartDate(dto.getStartDate());
         if (dto.getEndDate()        != null) i.setEndDate(dto.getEndDate());
         if (dto.getStatus()         != null) i.setStatus(dto.getStatus());
+    }
+    // ── Ajouter dans InsuranceService.java ───────────────────────────────────────
+
+    // Liste des assurances d'un utilisateur via son email (depuis JWT)
+    public List<InsuranceResponseDTO> getByUserEmail(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found: " + email));
+        return insuranceRepository.findByUser(user).stream()
+                .map(this::toResponseDto)
+                .collect(Collectors.toList());
+    }
+    // ── Ajouter dans InsuranceService.java ───────────────────────────────────────
+
+    // Annulation par le client : vérifie que la police appartient bien à l'utilisateur
+    public InsuranceResponseDTO cancelByClient(Long insuranceId, String userEmail) {
+
+        Insurance insurance = insuranceRepository.findById(insuranceId)
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
+
+        // Vérifier que la police appartient à l'utilisateur connecté
+        if (insurance.getUser() == null ||
+                !insurance.getUser().getEmail().equalsIgnoreCase(userEmail)) {
+            throw new IllegalStateException("You are not authorized to cancel this policy.");
+        }
+
+        // Vérifier que la police est encore active
+        if (!"ACTIVE".equals(insurance.getStatus().name())) {
+            throw new IllegalStateException(
+                    "This policy cannot be cancelled — current status: " + insurance.getStatus());
+        }
+
+        insurance.setStatus(InsuranceStatus.CANCELLED);
+        return toResponseDto(insuranceRepository.save(insurance));
     }
 }

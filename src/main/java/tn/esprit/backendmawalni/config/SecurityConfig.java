@@ -73,6 +73,9 @@ public class SecurityConfig implements WebMvcConfigurer {
                                 "/api/auth/google-register",
                                 "/uploads/**"              // ← AJOUTER : permet d'accéder aux fichiers uploadés
                         ).permitAll()
+                        .requestMatchers("/client/payment/callback/**").permitAll()
+                        .requestMatchers("/api/payment/paymee/webhook").permitAll()
+
 
 
                         // Tout le reste nécessite une authentification
@@ -101,8 +104,8 @@ public class SecurityConfig implements WebMvcConfigurer {
         configuration.setAllowedOrigins(List.of(
                 "http://localhost:4200",
                 "http://127.0.0.1:4200",
-                "http://localhost:8082"
-                // Ajoute ton domaine de production ici
+                "http://localhost:8082",
+                "https://unobjectivized-nonnaval-adam.ngrok-free.dev/client/payment/callback  "              // Ajoute ton domaine de production ici
         ));
 
         // Méthodes autorisées
@@ -172,6 +175,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                 .addResourceLocations("file:uploads/")
                 .setCachePeriod(3600);
     }
+
 
 
 }
