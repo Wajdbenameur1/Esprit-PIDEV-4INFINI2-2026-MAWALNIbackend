@@ -8,4 +8,5 @@ import java.util.List;
 
 public interface RiskAssessmentRepository extends JpaRepository<RiskAssessment, Long> {
     List<RiskAssessment> findByProject(Project project);
+    void deleteByProject_ProjectId(Long projectId);
 }

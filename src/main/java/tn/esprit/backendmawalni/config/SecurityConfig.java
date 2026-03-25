@@ -49,6 +49,14 @@ public class SecurityConfig {
                         //.anyRequest().permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/credit-packs/**").permitAll()
+                        .requestMatchers("/api/pack-fields/**").permitAll()  // <-- permis temporairement
+                        .requestMatchers("/api/pack-documents/**").permitAll()
+                        .requestMatchers("/api/projects/**").permitAll()
+                        .requestMatchers("/api/documents/**").permitAll()
+                        .requestMatchers("/api/expenses/**").permitAll()
+                        .requestMatchers("/api/revenues/**").permitAll()
+                        .requestMatchers("/api/risk/**").permitAll()
 
                         // Autres endpoints publics
                         .requestMatchers("/api/public/**").permitAll()
@@ -119,12 +127,15 @@ public class SecurityConfig {
         return config.getAuthenticationManager();
     }
 
-  
+
     @Bean
     public AuthenticationProvider authenticationProvider(PasswordEncoder passwordEncoder) {
-        // Spring Security 6.x : UserDetailsService dans le constructeur
-        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
-        authProvider.setPasswordEncoder(passwordEncoder);
+
+        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
+
+        authProvider.setUserDetailsService(userDetailsService); // ✅ ici
+        authProvider.setPasswordEncoder(passwordEncoder);       // ✅ ici
+
         return authProvider;
     }
 }

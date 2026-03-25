@@ -1,4 +1,3 @@
-// src/main/java/tn/esprit/backendmawalni/dto/CreditPackCreationDTO.java
 package tn.esprit.backendmawalni.dto;
 
 import lombok.Getter;

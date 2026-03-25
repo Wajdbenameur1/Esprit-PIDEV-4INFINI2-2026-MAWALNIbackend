@@ -3,6 +3,7 @@ package tn.esprit.backendmawalni.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import tn.esprit.backendmawalni.dto.ProjectResponseDTO;
 import tn.esprit.backendmawalni.entities.CreditPack;
 import tn.esprit.backendmawalni.entities.Document;
 import tn.esprit.backendmawalni.entities.Project;
@@ -10,9 +11,9 @@ import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.DocumentType;
 import tn.esprit.backendmawalni.entities.enums.ProjectStatus;
 import tn.esprit.backendmawalni.repository.CreditPackRepository;
+import tn.esprit.backendmawalni.repository.DocumentRepository;
 import tn.esprit.backendmawalni.repository.ProjectRepository;
-import tn.esprit.backendmawalni.repository.UserRepository; // Ajout pour userRepo
-import tn.esprit.backendmawalni.repository.DocumentRepository; // Ajout pour documentRepo
+import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,6 +22,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -28,17 +30,21 @@ public class ProjectService {
 
     private final ProjectRepository projectRepository;
     private final CreditPackRepository creditPackRepository;
-    private final UserRepository userRepository; // ← AJOUTÉ
-    private final DocumentRepository documentRepository; // ← AJOUTÉ
+    private final UserRepository userRepository;
+    private final DocumentRepository documentRepository;
 
-    public Project createProject(Long packId, Map<String, Object> dynamicFields, List<MultipartFile> documents, Long userId) {
-        CreditPack pack = creditPackRepository.findById(packId).orElseThrow(() -> new RuntimeException("Pack not found"));
+    // ==================== CREATION ====================
+    public Project createProject(Long packId, Map<String, Object> dynamicFields,
+                                 List<MultipartFile> documents, Long userId) {
+        CreditPack pack = creditPackRepository.findById(packId)
+                .orElseThrow(() -> new RuntimeException("Pack not found"));
 
-        User user = userRepository.findById(userId).orElseThrow(() -> new RuntimeException("User not found"));
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         Project project = new Project();
         project.setProjectName(pack.getName() + " Request");
-        project.setStatus(ProjectStatus.DRAFT.toString());
+        project.setStatus(ProjectStatus.DRAFT.name());
         project.setCreatedAt(LocalDateTime.now());
         project.setUpdatedAt(LocalDateTime.now());
         project.setDynamicFields(dynamicFields.toString());
@@ -47,25 +53,16 @@ public class ProjectService {
 
         project = projectRepository.save(project);
 
-        // Handle documents
-        if (documents != null && !documents.isEmpty()) {
-            List<String> requiredDocs = pack.getDocuments().stream().map(d -> d.getDocumentType().name()).toList();
-            if (documents.size() != requiredDocs.size()) {
-                throw new RuntimeException("Nombre de documents incorrect");
-            }
-
-            for (int i = 0; i < documents.size(); i++) {
-                MultipartFile file = documents.get(i);
-                DocumentType type = DocumentType.valueOf(requiredDocs.get(i));
-                saveDocument(file, project, type);
-            }
-        }
+        saveDocuments(documents, pack, project);
 
         return project;
     }
 
-    public Project updateProject(Long id, Map<String, Object> dynamicFields, List<MultipartFile> documents, Long userId) {
-        Project project = projectRepository.findById(id).orElseThrow(() -> new RuntimeException("Project not found"));
+    // ==================== MISE À JOUR ====================
+    public Project updateProject(Long id, Map<String, Object> dynamicFields,
+                                 List<MultipartFile> documents, Long userId) {
+        Project project = projectRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Project not found"));
 
         if (!project.getUser().getUserId().equals(userId)) {
             throw new RuntimeException("Access denied");
@@ -79,21 +76,34 @@ public class ProjectService {
         project.setDynamicFields(dynamicFields.toString());
         project.setUpdatedAt(LocalDateTime.now());
 
-        // Handle new documents (replace or add)
         if (documents != null && !documents.isEmpty()) {
-            // Supprimer anciens documents si besoin
+            // supprimer anciens documents
             List<Document> oldDocs = documentRepository.findByProject_ProjectId(project.getProjectId());
             documentRepository.deleteAll(oldDocs);
 
-            List<String> requiredDocs = project.getCreditPack().getDocuments().stream().map(d -> d.getDocumentType().name()).toList();
-            for (int i = 0; i < documents.size(); i++) {
-                MultipartFile file = documents.get(i);
-                DocumentType type = DocumentType.valueOf(requiredDocs.get(i));
-                saveDocument(file, project, type);
-            }
+            saveDocuments(documents, project.getCreditPack(), project);
         }
 
         return projectRepository.save(project);
+    }
+
+    // ==================== DOCUMENTS ====================
+    private void saveDocuments(List<MultipartFile> documents, CreditPack pack, Project project) {
+        if (documents == null || documents.isEmpty()) return;
+
+        List<String> requiredDocs = pack.getDocuments().stream()
+                .map(d -> d.getDocumentType().name())
+                .toList();
+
+        if (documents.size() != requiredDocs.size()) {
+            throw new RuntimeException("Nombre de documents incorrect");
+        }
+
+        for (int i = 0; i < documents.size(); i++) {
+            MultipartFile file = documents.get(i);
+            DocumentType type = DocumentType.valueOf(requiredDocs.get(i));
+            saveDocument(file, project, type);
+        }
     }
 
     private void saveDocument(MultipartFile file, Project project, DocumentType type) {
@@ -101,7 +111,7 @@ public class ProjectService {
             String uploadDir = "uploads/";
             Files.createDirectories(Path.of(uploadDir));
 
-            String fileName = file.getOriginalFilename();
+            String fileName = System.currentTimeMillis() + "_" + file.getOriginalFilename();
             Path filePath = Path.of(uploadDir + fileName);
             Files.write(filePath, file.getBytes());
 
@@ -119,19 +129,67 @@ public class ProjectService {
         }
     }
 
-    public List<Project> getProjectsByUser(Long userId) {
-        return projectRepository.findByUser_UserId(userId);
+    // ==================== DTO ====================
+    private ProjectResponseDTO toDTO(Project project) {
+        ProjectResponseDTO dto = new ProjectResponseDTO();
+        dto.setProjectId(project.getProjectId());
+        dto.setProjectName(project.getProjectName());
+        dto.setStatus(project.getStatus());
+        dto.setCalculatedMaxAmount(project.getCalculatedMaxAmount());
+        dto.setRequestDate(project.getRequestDate());
+        dto.setDecisionDate(project.getDecisionDate());
+        dto.setClientConfirmation(project.getClientConfirmation());
+        dto.setAdminComment(project.getAdminComment());
+        dto.setCreatedAt(project.getCreatedAt());
+        dto.setUpdatedAt(project.getUpdatedAt());
+        dto.setDynamicFields(project.getDynamicFields());
+        if (project.getCreditPack() != null) {
+            dto.setCreditPackId(project.getCreditPack().getPackId());// <-- correction ici
+        }
+        return dto;
     }
 
+    public List<ProjectResponseDTO> getProjectsByUserDTO(Long userId) {
+        Optional<User> userOpt = userRepository.findById(userId);
+        if (userOpt.isEmpty()) return List.of(); // utilisateur non trouvé
+
+        List<Project> projects = projectRepository.findByUser_UserId(userId);
+        return projects.stream().map(this::toDTO).toList();
+    }
+
+    public ProjectResponseDTO getProjectByIdDTO(Long id, Long userId) {
+        Project project = getProjectById(id, userId);
+        if (project == null) return null;
+        return toDTO(project);
+    }
+
+    // ==================== RECUP / SUPPRESSION ====================
     public Project getProjectById(Long id, Long userId) {
-        Project project = projectRepository.findById(id).orElse(null);
-        if (project != null && project.getUser().getUserId().equals(userId)) {
-            return project;
-        }
-        return null;
+        Optional<Project> projectOpt = projectRepository.findById(id);
+        if (projectOpt.isEmpty()) return null;
+
+        Project project = projectOpt.get();
+        if (!project.getUser().getUserId().equals(userId)) return null;
+
+        return project;
     }
 
     public List<Document> getDocumentsByProject(Long projectId) {
         return documentRepository.findByProject_ProjectId(projectId);
+    }
+
+    public void deleteProject(Long id, Long userId) {
+        Project project = getProjectById(id, userId);
+        if (project == null) throw new RuntimeException("Project not found");
+
+        ProjectStatus status = ProjectStatus.valueOf(project.getStatus());
+        if (status == ProjectStatus.ACCEPTED || status == ProjectStatus.REJECTED) {
+            throw new RuntimeException("Impossible de supprimer une demande acceptée ou rejetée");
+        }
+
+        List<Document> docs = documentRepository.findByProject_ProjectId(id);
+        documentRepository.deleteAll(docs);
+
+        projectRepository.deleteById(id);
     }
 }

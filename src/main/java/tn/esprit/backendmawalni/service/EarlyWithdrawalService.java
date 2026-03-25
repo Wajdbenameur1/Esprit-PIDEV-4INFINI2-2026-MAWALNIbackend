@@ -8,6 +8,7 @@ import tn.esprit.backendmawalni.entities.*;
 import tn.esprit.backendmawalni.repository.BlockedAccountRepository;
 import tn.esprit.backendmawalni.repository.EarlyWithdrawalRepository;
 import tn.esprit.backendmawalni.repository.RiskAssessmentRepository;
+import tn.esprit.backendmawalni.service.RevenueService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -105,7 +106,7 @@ public class EarlyWithdrawalService {
     public static class RiskAssessmentService {
 
         private final RiskAssessmentRepository riskRepository;
-        private final ExpensesService.RevenueService revenueService;
+        private final RevenueService revenueService;
         private final ExpensesService expensesService;
 
         // ─── CALCUL DU RISQUE ───
