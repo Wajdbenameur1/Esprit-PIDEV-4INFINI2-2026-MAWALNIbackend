@@ -55,11 +55,9 @@ public class BlockedAccountService {
         ba.setDurationMonths(dto.getDurationMonths());
         ba.setInterestRate(dto.getInterestRate());
 
-        // defaults
         ba.setStartDate(dto.getStartDate() != null ? dto.getStartDate() : LocalDateTime.now());
         ba.setStatus(dto.getStatus() != null ? dto.getStatus() : BlockedAccountStatus.ACTIVE);
 
-        // endDate
         if (dto.getEndDate() != null) {
             ba.setEndDate(dto.getEndDate());
         } else if (ba.getDurationMonths() != null) {
@@ -96,11 +94,9 @@ public class BlockedAccountService {
         ba.setEndDate(dto.getEndDate());
         ba.setStatus(dto.getStatus());
 
-        // fix defaults
         if (ba.getStartDate() == null) ba.setStartDate(LocalDateTime.now());
         if (ba.getStatus() == null) ba.setStatus(BlockedAccountStatus.ACTIVE);
 
-        // if endDate missing but duration exists
         if (ba.getEndDate() == null && ba.getDurationMonths() != null) {
             ba.setEndDate(ba.getStartDate().plusMonths(ba.getDurationMonths()));
         }
@@ -217,6 +213,8 @@ public class BlockedAccountService {
             }
         }
 
+        // ✅ FIX : variable renommée "p" partout (avant : mélange de "project" et "p")
+        // ✅ FIX : setCreditPackId() remplacé par setCreditPack(CreditPackDTO)
         private ProjectResponseDTO toResponseDto(Project p) {
             ProjectResponseDTO dto = new ProjectResponseDTO();
             dto.setProjectId(p.getProjectId());
@@ -230,7 +228,15 @@ public class BlockedAccountService {
             dto.setCreatedAt(p.getCreatedAt());
             dto.setUpdatedAt(p.getUpdatedAt());
             dto.setDynamicFields(p.getDynamicFields());
-            dto.setCreditPackId(p.getCreditPack() != null ? p.getCreditPack().getPackId() : null);
+
+            // ✅ FIX : objet CreditPackDTO complet au lieu de setCreditPackId()
+            if (p.getCreditPack() != null) {
+                ProjectResponseDTO.CreditPackDTO packDTO = new ProjectResponseDTO.CreditPackDTO();
+                packDTO.setPackId(p.getCreditPack().getPackId());
+                packDTO.setName(p.getCreditPack().getName());
+                dto.setCreditPack(packDTO);
+            }
+
             return dto;
         }
     }

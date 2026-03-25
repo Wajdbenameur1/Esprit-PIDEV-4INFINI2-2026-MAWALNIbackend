@@ -143,9 +143,15 @@ public class ProjectService {
         dto.setCreatedAt(project.getCreatedAt());
         dto.setUpdatedAt(project.getUpdatedAt());
         dto.setDynamicFields(project.getDynamicFields());
+
+        // ✅ FIX : on envoie un objet CreditPackDTO complet, pas juste l'ID
         if (project.getCreditPack() != null) {
-            dto.setCreditPackId(project.getCreditPack().getPackId());// <-- correction ici
+            ProjectResponseDTO.CreditPackDTO packDTO = new ProjectResponseDTO.CreditPackDTO();
+            packDTO.setPackId(project.getCreditPack().getPackId());
+            packDTO.setName(project.getCreditPack().getName());
+            dto.setCreditPack(packDTO);
         }
+
         return dto;
     }
 
