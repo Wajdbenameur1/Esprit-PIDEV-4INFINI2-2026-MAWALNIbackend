@@ -1,3 +1,4 @@
+// src/main/java/tn/esprit/backendmawalni/controller/AuthController.java
 package tn.esprit.backendmawalni.controller;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -7,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -15,6 +17,8 @@ import tn.esprit.backendmawalni.dto.LoginRequestDTO;
 import tn.esprit.backendmawalni.dto.RegisterRequestDTO;
 import tn.esprit.backendmawalni.dto.UserResponseDTO;
 import tn.esprit.backendmawalni.entities.User;
+import tn.esprit.backendmawalni.entities.enums.Role;
+import tn.esprit.backendmawalni.entities.enums.UserStatus;
 import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.service.AuthService;
 import tn.esprit.backendmawalni.service.JwtService;
@@ -33,43 +37,98 @@ public class AuthController {
     private final JwtService jwtService;
 
     // ════════════════════════════════════════════════════════════
-    // INSCRIPTION
+    // INSCRIPTION → email d'activation envoyé automatiquement
     // ════════════════════════════════════════════════════════════
     @PostMapping("/register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequestDTO dto) {
         try {
             UserResponseDTO created = authService.register(dto);
-            return ResponseEntity.status(HttpStatus.CREATED).body(created);
+            return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
+                    "message", "Compte créé ! Veuillez vérifier votre email pour activer votre compte.",
+                    "email", created.getEmail()   // pour afficher dans le frontend
+            ));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }
     }
 
     // ════════════════════════════════════════════════════════════
-    // CONNEXION (login) - AVEC JWT
+    // ACTIVATION via le token reçu par email
+    // ════════════════════════════════════════════════════════════
+    @GetMapping("/activate")
+    public ResponseEntity<?> activateAccount(@RequestParam String token) {
+        try {
+            authService.activateAccount(token);
+            return ResponseEntity.ok(Map.of(
+                    "success", true,
+                    "message", "Compte activé avec succès ! Vous pouvez maintenant vous connecter."
+            ));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", ex.getMessage()
+            ));
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // RENVOI du lien d'activation
+    // ════════════════════════════════════════════════════════════
+    @PostMapping("/resend-activation")
+    public ResponseEntity<?> resendActivation(@RequestBody Map<String, String> body) {
+        try {
+            String email = body.get("email");
+            if (email == null || email.isBlank())
+                return ResponseEntity.badRequest().body(Map.of("message", "Email requis"));
+
+            authService.resendActivationEmail(email);
+            return ResponseEntity.ok(Map.of(
+                    "message", "Un nouveau lien d'activation a été envoyé à " + email
+            ));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // CONNEXION — bloquée si email non vérifié
     // ════════════════════════════════════════════════════════════
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequestDTO dto) {
         try {
-            // 1. Tentative d'authentification via Spring Security
-            Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(
-                            dto.getEmail(),
-                            dto.getPassword()
-                    )
+            // Vérifier l'activation avant l'authentification Spring Security
+            User user = userRepository.findByEmail(dto.getEmail())
+                    .orElseThrow(() -> new BadCredentialsException("Email ou mot de passe incorrect"));
+
+            // ── Compte bloqué → refus immédiat (tous les rôles) ──────────────
+            if (user.getStatus() == UserStatus.BLOCKED) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                        "success", false,
+                        "message", "Your account has been suspended. Please contact the administrator.",
+                        "accountBlocked", true
+                ));
+            }
+
+            // ── Activation email (Clients uniquement) ────────────────────────
+            // Admin, Expert, Partner sont activés directement sans validation email
+            if (user.getRole() == Role.Clients && !user.isEmailVerified()) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                        "success", false,
+                        "message", "Votre compte n'est pas encore activé. Vérifiez votre email.",
+                        "emailNotVerified", true,
+                        "email", user.getEmail()
+                ));
+            }
+
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(dto.getEmail(), dto.getPassword())
             );
 
-            // 2. Récupération de l'utilisateur
-            User user = userRepository.findByEmail(dto.getEmail())
-                    .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé"));
-
-            // 3. Génération du token JWT
             String jwtToken = jwtService.generateToken(user);
 
-            // 4. Construction de la réponse pour le frontend
             Map<String, Object> response = new HashMap<>();
             response.put("success", true);
-            response.put("token", jwtToken);                    // ← TOKEN JWT
+            response.put("token", jwtToken);
             response.put("userId", user.getUserId());
             response.put("email", user.getEmail());
             response.put("name", user.getName());
@@ -87,72 +146,53 @@ public class AuthController {
     }
 
     // ════════════════════════════════════════════════════════════
-    // Endpoint pour récupérer l'utilisateur connecté (via JWT)
+    // ME
     // ════════════════════════════════════════════════════════════
     @GetMapping("/me")
     public ResponseEntity<?> getCurrentUser() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        
-        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal()))
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
 
-        String email = auth.getName();
-        User user = userRepository.findByEmail(email).orElse(null);
+        User user = userRepository.findByEmail(auth.getName()).orElse(null);
+        if (user == null) return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
 
-        if (user == null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
-        }
-
-        Map<String, Object> response = new HashMap<>();
-        response.put("userId", user.getUserId());
-        response.put("email", user.getEmail());
-        response.put("name", user.getName());
-        response.put("role", user.getRole().name());
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(Map.of(
+                "userId", user.getUserId(),
+                "email", user.getEmail(),
+                "name", user.getName(),
+                "role", user.getRole().name()
+        ));
     }
 
     // ════════════════════════════════════════════════════════════
-    // Optionnel : Endpoint pour rafraîchir le token
+    // REFRESH TOKEN
     // ════════════════════════════════════════════════════════════
     @PostMapping("/refresh-token")
     public ResponseEntity<?> refreshToken(@RequestHeader("Authorization") String authHeader) {
         try {
-            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(Map.of("message", "Token manquant"));
-            }
+            if (authHeader == null || !authHeader.startsWith("Bearer "))
+                return ResponseEntity.badRequest().body(Map.of("message", "Token manquant"));
 
             String token = authHeader.substring(7);
             String email = jwtService.extractUsername(token);
-            
             User user = userRepository.findByEmail(email)
                     .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé"));
 
-            // Génération d'un nouveau token
-            String newToken = jwtService.generateToken(user);
-
-            return ResponseEntity.ok(Map.of(
-                    "success", true,
-                    "token", newToken
-            ));
-
+            return ResponseEntity.ok(Map.of("success", true, "token", jwtService.generateToken(user)));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("message", "Token invalide ou expiré"));
         }
     }
+
+    // ════════════════════════════════════════════════════════════
+    // LOGOUT
+    // ════════════════════════════════════════════════════════════
     @PostMapping("/logout")
     public ResponseEntity<?> logout(HttpServletResponse response) {
-        // Option A : ne rien faire côté serveur (le plus courant)
         return ResponseEntity.ok(Map.of(
                 "message", "Déconnexion réussie côté client. Supprimez le token."
         ));
-
-        // Option B : si tu veux quand même renvoyer un header pour forcer le navigateur
-        // response.setHeader("Clear-Site-Data", "\"cookies\", \"storage\"");
-        // return ResponseEntity.noContent().build();
     }
-
 }

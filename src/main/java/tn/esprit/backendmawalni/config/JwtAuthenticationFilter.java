@@ -34,6 +34,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
+
         // 1. Récupération du header Authorization
         final String authHeader = request.getHeader("Authorization");
 
