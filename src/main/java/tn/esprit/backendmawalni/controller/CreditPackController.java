@@ -2,16 +2,20 @@ package tn.esprit.backendmawalni.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.CreditPackCreationDTO;
 import tn.esprit.backendmawalni.entities.CreditPack;
 import tn.esprit.backendmawalni.entities.PackFieldDefinition;
 import tn.esprit.backendmawalni.entities.PackRequiredDocument;
+import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.DocumentType;
 import tn.esprit.backendmawalni.repository.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/credit-packs")
@@ -24,6 +28,7 @@ public class CreditPackController {
     private final ProjectRepository              projectRepo;
     private final RevenueRepository              revenueRepo;
     private final DocumentRepository             documentRepo;
+    private final UserRepository                 userRepo;
 
     // ─── GET ALL ───
     @GetMapping
@@ -37,6 +42,50 @@ public class CreditPackController {
         return packRepo.findById(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    // ─── PREVIEW MONTANT MAX ───
+    // Calcule en temps réel : salaire_user × maxRatioOnSalary × 5
+    // Appelé dès que le client sélectionne un pack, AVANT soumission
+    @GetMapping("/{id}/preview-amount")
+    public ResponseEntity<?> previewAmount(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails) {
+
+        CreditPack pack = packRepo.findById(id).orElse(null);
+        if (pack == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        User user = userRepo.findByEmail(userDetails.getUsername()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(401).body(Map.of("error", "Utilisateur introuvable"));
+        }
+
+        // Salaire non renseigné dans le profil
+        if (user.getSalary() == null || user.getSalary() <= 0) {
+            return ResponseEntity.ok(Map.of(
+                    "calculatedMaxAmount", 0.0,
+                    "warning", "Votre salaire n'est pas renseigné dans votre profil."
+            ));
+        }
+
+        if (pack.getMaxRatioOnSalary() == null) {
+            return ResponseEntity.ok(Map.of(
+                    "calculatedMaxAmount", 0.0,
+                    "warning", "Le ratio de ce pack n'est pas configuré."
+            ));
+        }
+
+        // Formule : salaire × maxRatioOnSalary × 5
+        double amount = user.getSalary() * pack.getMaxRatioOnSalary() * 5;
+
+        return ResponseEntity.ok(Map.of(
+                "calculatedMaxAmount", amount,
+                "salary",              user.getSalary(),
+                "ratio",               pack.getMaxRatioOnSalary(),
+                "warning",             ""
+        ));
     }
 
     // ─── CREATE ───
@@ -124,25 +173,16 @@ public class CreditPackController {
             return ResponseEntity.notFound().build();
         }
 
-        // 1. Récupérer les IDs des projets liés
         List<Long> projectIds = projectRepo.findProjectIdsByPackId(id);
 
-        // 2. Pour chaque projet, supprimer ses dépendances
         for (Long projectId : projectIds) {
             revenueRepo.deleteByProjectId(projectId);
             documentRepo.deleteByProjectId(projectId);
-            // Ajoute ici expenses, microloan, risk_assessment, financial_snapshot
-            // si tu as leurs repositories avec deleteByProjectId()
         }
 
-        // 3. Supprimer les projets
         projectRepo.deleteByPackId(id);
-
-        // 4. Supprimer champs et documents du pack
         fieldRepo.deleteByPackId(id);
         docRepo.deleteByPackId(id);
-
-        // 5. Supprimer le pack
         packRepo.deleteById(id);
 
         return ResponseEntity.noContent().build();

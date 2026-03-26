@@ -18,12 +18,13 @@ public class ProjectResponseDTO {
     private LocalDateTime updatedAt;
     private String dynamicFields;
 
-    // ✅ Objet complet au lieu d'un simple ID
     private CreditPackDTO creditPack;
 
     @Data
     public static class CreditPackDTO {
         private Long packId;
         private String name;
+        private String sector;          // ✅ AJOUT — champ manquant
+        private Double maxRatioOnSalary;
     }
 }

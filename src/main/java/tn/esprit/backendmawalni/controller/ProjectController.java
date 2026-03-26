@@ -6,11 +6,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import tn.esprit.backendmawalni.dto.ProjectResponseDTO;
 import tn.esprit.backendmawalni.entities.Document;
 import tn.esprit.backendmawalni.entities.Project;
+import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.service.ProjectService;
 
@@ -22,9 +25,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ProjectController {
 
-    private final ProjectService projectService;
-    private final UserRepository userRepository;
-    private final ObjectMapper objectMapper;
+    private final ProjectService   projectService;
+    private final UserRepository   userRepository;
+    private final ObjectMapper     objectMapper;
 
     // ==================== CREATION ====================
     @PostMapping(value = "/{packId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -32,11 +35,21 @@ public class ProjectController {
             @PathVariable Long packId,
             @RequestPart("project") String projectJson,
             @RequestPart(value = "documents", required = false) List<MultipartFile> documents,
-            @RequestParam Long userId) {
+            @AuthenticationPrincipal UserDetails userDetails) {
+
         try {
+            User user = userRepository.findByEmail(userDetails.getUsername())
+                    .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+
             Map<String, Object> dynamicFields = objectMapper.readValue(projectJson, new TypeReference<>() {});
-            Project project = projectService.createProject(packId, dynamicFields, documents, userId);
-            return ResponseEntity.status(HttpStatus.CREATED).body(projectService.getProjectByIdDTO(project.getProjectId(), userId));
+
+            // ─── Calcul automatique du montant maximum ───
+            // Formule : salaire_utilisateur × maxRatioOnSalary du pack × 5
+            dynamicFields.put("__userId", user.getUserId());
+
+            Project project = projectService.createProject(packId, dynamicFields, documents, user.getUserId());
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(projectService.getProjectByIdDTO(project.getProjectId(), user.getUserId()));
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -50,11 +63,15 @@ public class ProjectController {
             @PathVariable Long id,
             @RequestPart("project") String projectJson,
             @RequestPart(value = "documents", required = false) List<MultipartFile> documents,
-            @RequestParam Long userId) {
+            @AuthenticationPrincipal UserDetails userDetails) {
+
         try {
+            User user = userRepository.findByEmail(userDetails.getUsername())
+                    .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+
             Map<String, Object> dynamicFields = objectMapper.readValue(projectJson, new TypeReference<>() {});
-            Project project = projectService.updateProject(id, dynamicFields, documents, userId);
-            return ResponseEntity.ok(projectService.getProjectByIdDTO(id, userId));
+            Project project = projectService.updateProject(id, dynamicFields, documents, user.getUserId());
+            return ResponseEntity.ok(projectService.getProjectByIdDTO(id, user.getUserId()));
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -64,26 +81,28 @@ public class ProjectController {
 
     // ==================== GET MY PROJECTS ====================
     @GetMapping("/my")
-    public ResponseEntity<?> getMyProjects(@RequestParam Long userId) {
+    public ResponseEntity<?> getMyProjects(@AuthenticationPrincipal UserDetails userDetails) {
         try {
-            if (userId == null) {
-                return ResponseEntity.badRequest()
-                        .body(Map.of("success", false, "message", "userId manquant"));
-            }
+            User user = userRepository.findByEmail(userDetails.getUsername())
+                    .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
 
-            List<ProjectResponseDTO> projects = projectService.getProjectsByUserDTO(userId);
+            List<ProjectResponseDTO> projects = projectService.getProjectsByUserDTO(user.getUserId());
             return ResponseEntity.ok(Map.of("success", true, "projects", projects));
-        } catch(Exception e) {
+        } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("success", false, "message", "Une erreur interne s'est produite"));
         }
     }
 
-    // ==================== GET / DELETE / DOCUMENTS ====================
+    // ==================== GET BY ID ====================
     @GetMapping("/{id}")
-    public ResponseEntity<?> getProjectById(@PathVariable Long id, @RequestParam Long userId) {
-        ProjectResponseDTO dto = projectService.getProjectByIdDTO(id, userId);
+    public ResponseEntity<?> getProjectById(@PathVariable Long id,
+                                            @AuthenticationPrincipal UserDetails userDetails) {
+        User user = userRepository.findByEmail(userDetails.getUsername())
+                .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+
+        ProjectResponseDTO dto = projectService.getProjectByIdDTO(id, user.getUserId());
         if (dto == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("success", false, "message", "Projet introuvable"));
@@ -91,10 +110,15 @@ public class ProjectController {
         return ResponseEntity.ok(dto);
     }
 
+    // ==================== DELETE ====================
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> deleteProject(@PathVariable Long id, @RequestParam Long userId) {
+    public ResponseEntity<?> deleteProject(@PathVariable Long id,
+                                           @AuthenticationPrincipal UserDetails userDetails) {
         try {
-            projectService.deleteProject(id, userId);
+            User user = userRepository.findByEmail(userDetails.getUsername())
+                    .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+
+            projectService.deleteProject(id, user.getUserId());
             return ResponseEntity.ok(Map.of("success", true, "message", "Projet supprimé avec succès"));
         } catch (Exception e) {
             e.printStackTrace();
@@ -103,8 +127,39 @@ public class ProjectController {
         }
     }
 
+    // ==================== DOCUMENTS ====================
     @GetMapping("/{id}/documents")
     public ResponseEntity<List<Document>> getDocumentsByProject(@PathVariable Long id) {
         return ResponseEntity.ok(projectService.getDocumentsByProject(id));
+    }
+
+    // ==================== ALL (ADMIN) ====================
+    @GetMapping("/all")
+    public ResponseEntity<?> getAllProjects() {
+        try {
+            List<ProjectResponseDTO> projects = projectService.getAllProjectsDTO();
+            return ResponseEntity.ok(Map.of("success", true, "projects", projects));
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("success", false, "message", "Erreur interne"));
+        }
+    }
+
+    // ==================== DÉCISION ADMIN ====================
+    @PutMapping("/{id}/decision")
+    public ResponseEntity<?> decideProject(
+            @PathVariable Long id,
+            @RequestParam String status,
+            @RequestParam(required = false) String adminComment,
+            @RequestParam Long adminId) {
+        try {
+            projectService.applyDecision(id, status, adminComment, adminId);
+            return ResponseEntity.ok(Map.of("success", true, "message", "Décision enregistrée"));
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("success", false, "message", e.getMessage()));
+        }
     }
 }
