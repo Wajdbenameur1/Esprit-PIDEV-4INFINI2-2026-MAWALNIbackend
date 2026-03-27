@@ -14,8 +14,6 @@ import java.time.LocalDateTime;
 public class BlockedAccountRequestDTO {
     private Double amount;
     private Integer durationMonths;
-    private Double interestRate;
-    private LocalDateTime startDate;
-    private LocalDateTime endDate;
-    private BlockedAccountStatus status;
+
+
 }

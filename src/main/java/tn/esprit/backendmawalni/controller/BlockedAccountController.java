@@ -9,7 +9,7 @@ import tn.esprit.backendmawalni.service.BlockedAccountService;
 import java.util.List;
 
 @RestController
-@RequestMapping("/blocked-accounts")
+@RequestMapping("/api/blocked-accounts")
 @CrossOrigin("*")
 public class BlockedAccountController {
 
@@ -29,7 +29,16 @@ public class BlockedAccountController {
     // READ ALL
     @GetMapping("/all")
     public List<BlockedAccountResponseDTO> all() {
-        return service.getAll();
+        try {
+            System.out.println("CONTROLLER /api/blocked-accounts/all START");
+            List<BlockedAccountResponseDTO> result = service.getAll();
+            System.out.println("CONTROLLER /api/blocked-accounts/all SUCCESS");
+            return result;
+        } catch (Exception e) {
+            System.out.println("CONTROLLER ERROR IN /api/blocked-accounts/all");
+            e.printStackTrace();
+            throw e;
+        }
     }
 
     // READ ONE

@@ -32,16 +32,65 @@ public class BlockedAccountService {
     }
 
     private BlockedAccountResponseDTO toDTO(BlockedAccount ba) {
-        return BlockedAccountResponseDTO.builder()
-                .blockedAccountId(ba.getBlockedAccountId())
-                .amount(ba.getAmount())
-                .durationMonths(ba.getDurationMonths())
-                .interestRate(ba.getInterestRate())
-                .startDate(ba.getStartDate())
-                .endDate(ba.getEndDate())
-                .status(ba.getStatus())
-                .userId(ba.getUser() != null ? ba.getUser().getUserId() : null)
-                .build();
+        try {
+            return BlockedAccountResponseDTO.builder()
+                    .blockedAccountId(ba.getBlockedAccountId())
+                    .amount(ba.getAmount())
+                    .durationMonths(ba.getDurationMonths())
+                    .interestRate(ba.getInterestRate())
+                    .startDate(ba.getStartDate())
+                    .endDate(ba.getEndDate())
+                    .status(ba.getStatus())
+                    .userId(ba.getUser() != null ? ba.getUser().getUserId() : null)
+                    .build();
+        } catch (Exception e) {
+            System.out.println("ERROR IN toDTO() FOR ACCOUNT ID = "
+                    + (ba != null ? ba.getBlockedAccountId() : null));
+            e.printStackTrace();
+            throw e;
+        }
+    }
+
+    private Double calculateInterestRate(Double amount, Integer durationMonths) {
+        double rate;
+
+        if (durationMonths == null) {
+            rate = 0.0;
+        } else if (durationMonths <= 3) {
+            rate = 5.0;
+        } else if (durationMonths <= 6) {
+            rate = 5.75;
+        } else {
+            rate = 6.5;
+        }
+
+        if (amount != null && amount >= 5000) {
+            rate += 0.25;
+        }
+
+        return rate;
+    }
+
+    private void closeExpiredBlockedAccounts() {
+        try {
+            List<BlockedAccount> expiredAccounts =
+                    blockedAccountRepository.findByStatusAndEndDateBefore(
+                            BlockedAccountStatus.ACTIVE,
+                            LocalDateTime.now()
+                    );
+
+            for (BlockedAccount account : expiredAccounts) {
+                account.setStatus(BlockedAccountStatus.CLOSED);
+            }
+
+            if (!expiredAccounts.isEmpty()) {
+                blockedAccountRepository.saveAll(expiredAccounts);
+            }
+        } catch (Exception e) {
+            System.out.println("ERROR IN closeExpiredBlockedAccounts()");
+            e.printStackTrace();
+            throw e;
+        }
     }
 
     // CREATE
@@ -53,35 +102,59 @@ public class BlockedAccountService {
         ba.setUser(user);
         ba.setAmount(dto.getAmount());
         ba.setDurationMonths(dto.getDurationMonths());
-        ba.setInterestRate(dto.getInterestRate());
 
-        // defaults
-        ba.setStartDate(dto.getStartDate() != null ? dto.getStartDate() : LocalDateTime.now());
-        ba.setStatus(dto.getStatus() != null ? dto.getStatus() : BlockedAccountStatus.ACTIVE);
+        LocalDateTime startDate = LocalDateTime.now();
+        ba.setStartDate(startDate);
 
-        // endDate
-        if (dto.getEndDate() != null) {
-            ba.setEndDate(dto.getEndDate());
-        } else if (ba.getDurationMonths() != null) {
-            ba.setEndDate(ba.getStartDate().plusMonths(ba.getDurationMonths()));
+        Double interestRate = calculateInterestRate(dto.getAmount(), dto.getDurationMonths());
+        ba.setInterestRate(interestRate);
+
+        if (dto.getDurationMonths() != null) {
+            ba.setEndDate(startDate.plusMonths(dto.getDurationMonths()));
         }
+
+        ba.setStatus(BlockedAccountStatus.ACTIVE);
 
         return toDTO(blockedAccountRepository.save(ba));
     }
 
     // READ ALL
     public List<BlockedAccountResponseDTO> getAll() {
-        return blockedAccountRepository.findAll()
-                .stream()
-                .map(this::toDTO)
-                .toList();
+        try {
+            System.out.println("GET ALL BLOCKED ACCOUNTS START");
+
+            // test temporaire: on désactive la fermeture automatique
+            List<BlockedAccount> accounts = blockedAccountRepository.findAll();
+            System.out.println("Blocked accounts found: " + accounts.size());
+
+            List<BlockedAccountResponseDTO> result = accounts.stream()
+                    .map(this::toDTO)
+                    .toList();
+
+            System.out.println("GET ALL BLOCKED ACCOUNTS SUCCESS");
+            return result;
+
+        } catch (Exception e) {
+            System.out.println("ERROR IN getAll()");
+            e.printStackTrace();
+            throw e;
+        }
     }
 
     // READ ONE
     public BlockedAccountResponseDTO getById(Long id) {
-        return blockedAccountRepository.findById(id)
-                .map(this::toDTO)
-                .orElse(null);
+        try {
+            closeExpiredBlockedAccounts();
+
+            return blockedAccountRepository.findById(id)
+                    .map(this::toDTO)
+                    .orElse(null);
+
+        } catch (Exception e) {
+            System.out.println("ERROR IN getById() FOR ID = " + id);
+            e.printStackTrace();
+            throw e;
+        }
     }
 
     // UPDATE (full)
@@ -91,18 +164,20 @@ public class BlockedAccountService {
 
         ba.setAmount(dto.getAmount());
         ba.setDurationMonths(dto.getDurationMonths());
-        ba.setInterestRate(dto.getInterestRate());
-        ba.setStartDate(dto.getStartDate());
-        ba.setEndDate(dto.getEndDate());
-        ba.setStatus(dto.getStatus());
 
-        // fix defaults
-        if (ba.getStartDate() == null) ba.setStartDate(LocalDateTime.now());
-        if (ba.getStatus() == null) ba.setStatus(BlockedAccountStatus.ACTIVE);
+        LocalDateTime startDate = ba.getStartDate();
 
-        // if endDate missing but duration exists
-        if (ba.getEndDate() == null && ba.getDurationMonths() != null) {
-            ba.setEndDate(ba.getStartDate().plusMonths(ba.getDurationMonths()));
+        Double interestRate = calculateInterestRate(dto.getAmount(), dto.getDurationMonths());
+        ba.setInterestRate(interestRate);
+
+        if (dto.getDurationMonths() != null) {
+            ba.setEndDate(startDate.plusMonths(dto.getDurationMonths()));
+        } else {
+            ba.setEndDate(null);
+        }
+
+        if (ba.getStatus() == null) {
+            ba.setStatus(BlockedAccountStatus.ACTIVE);
         }
 
         return toDTO(blockedAccountRepository.save(ba));
@@ -124,10 +199,19 @@ public class BlockedAccountService {
 
     // READ BY USER
     public List<BlockedAccountResponseDTO> getByUser(Long userId) {
-        return blockedAccountRepository.findByUser_UserId(userId)
-                .stream()
-                .map(this::toDTO)
-                .toList();
+        try {
+            closeExpiredBlockedAccounts();
+
+            return blockedAccountRepository.findByUser_UserId(userId)
+                    .stream()
+                    .map(this::toDTO)
+                    .toList();
+
+        } catch (Exception e) {
+            System.out.println("ERROR IN getByUser() FOR USER ID = " + userId);
+            e.printStackTrace();
+            throw e;
+        }
     }
 
     @Service
@@ -137,7 +221,6 @@ public class BlockedAccountService {
         private final ProjectRepository projectRepository;
         private final CreditPackRepository creditPackRepository;
 
-        // ─── GET ALL ───
         public List<ProjectResponseDTO> getAll() {
             return projectRepository.findAll()
                     .stream()
@@ -145,14 +228,12 @@ public class BlockedAccountService {
                     .collect(Collectors.toList());
         }
 
-        // ─── GET BY ID ───
         public ProjectResponseDTO getById(Long id) {
             Project project = projectRepository.findById(id)
                     .orElseThrow(() -> new RuntimeException("Project not found with id: " + id));
             return toResponseDto(project);
         }
 
-        // ─── CREATE ───
         public ProjectResponseDTO create(ProjectRequestDTO dto) {
             Project project = toEntity(dto);
             project.setCreatedAt(LocalDateTime.now());
@@ -160,7 +241,6 @@ public class BlockedAccountService {
             return toResponseDto(projectRepository.save(project));
         }
 
-        // ─── UPDATE ───
         public ProjectResponseDTO update(Long id, ProjectRequestDTO dto) {
             Project project = projectRepository.findById(id)
                     .orElseThrow(() -> new RuntimeException("Project not found with id: " + id));
@@ -171,14 +251,12 @@ public class BlockedAccountService {
             return toResponseDto(projectRepository.save(project));
         }
 
-        // ─── DELETE ───
         public boolean delete(Long id) {
             if (!projectRepository.existsById(id)) return false;
             projectRepository.deleteById(id);
             return true;
         }
 
-        // ─── MAPPINGS ───
         private Project toEntity(ProjectRequestDTO dto) {
             Project p = new Project();
             p.setProjectName(dto.getProjectName());
