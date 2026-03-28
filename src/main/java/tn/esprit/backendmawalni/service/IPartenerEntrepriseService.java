@@ -1,22 +1,20 @@
 package tn.esprit.backendmawalni.service;
 
 import tn.esprit.backendmawalni.entities.PartnerEntreprise;
-
 import java.util.List;
 
 public interface IPartenerEntrepriseService {
-    // CREATE
-    PartnerEntreprise createPartnerEntreprise(PartnerEntreprise partnerEntreprise);
 
-    // READ
+    PartnerEntreprise createPartnerEntreprise(PartnerEntreprise partnerEntreprise, String userEmail);
+
     PartnerEntreprise getPartnerEntrepriseById(Long id);
     List<PartnerEntreprise> getAllPartnerEntreprises();
     List<PartnerEntreprise> getPartnerEntreprisesByUserId(Long userId);
     List<PartnerEntreprise> getPartnerEntreprisesBySector(String sector);
 
-    // UPDATE
-    PartnerEntreprise updatePartnerEntreprise(Long id, PartnerEntreprise partnerEntreprise);
+    // ✅ Partenaires du user connecté → pour le dropdown du formulaire service
+    List<PartnerEntreprise> getMyPartnerEntreprises(String userEmail);
 
-    // DELETE
+    PartnerEntreprise updatePartnerEntreprise(Long id, PartnerEntreprise partnerEntreprise);
     void deletePartnerEntreprise(Long id);
 }
