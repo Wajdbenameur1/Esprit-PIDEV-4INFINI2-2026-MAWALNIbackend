@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.EarlyWithdrawalRequestDTO;
 import tn.esprit.backendmawalni.dto.EarlyWithdrawalResponseDTO;
+import tn.esprit.backendmawalni.dto.EarlyWithdrawalAdminResponseDTO;
 import tn.esprit.backendmawalni.service.EarlyWithdrawalService;
 
 import java.util.List;
@@ -43,6 +44,11 @@ public class EarlyWithdrawalController {
     @GetMapping("/blocked-account/{blockedAccountId}")
     public EarlyWithdrawalResponseDTO byBlockedAccount(@PathVariable Long blockedAccountId) {
         return service.getByBlockedAccount(blockedAccountId);
+    }
+
+    @GetMapping("/admin/all")
+    public List<EarlyWithdrawalAdminResponseDTO> allForAdmin() {
+        return service.getAllForAdmin();
     }
 
     // UPDATE

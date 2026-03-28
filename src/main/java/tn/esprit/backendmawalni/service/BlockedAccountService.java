@@ -33,22 +33,40 @@ public class BlockedAccountService {
 
     private BlockedAccountResponseDTO toDTO(BlockedAccount ba) {
         try {
+            Double finalAmount = calculateFinalAmount(
+                    ba.getAmount(),
+                    ba.getInterestRate(),
+                    ba.getDurationMonths()
+            );
+
             return BlockedAccountResponseDTO.builder()
                     .blockedAccountId(ba.getBlockedAccountId())
                     .amount(ba.getAmount())
+                    .finalAmount(finalAmount)
                     .durationMonths(ba.getDurationMonths())
                     .interestRate(ba.getInterestRate())
                     .startDate(ba.getStartDate())
                     .endDate(ba.getEndDate())
                     .status(ba.getStatus())
                     .userId(ba.getUser() != null ? ba.getUser().getUserId() : null)
+                    .clientName(ba.getUser() != null ? ba.getUser().getName() : "-")
+                    .clientEmail(ba.getUser() != null ? ba.getUser().getEmail() : "-")
                     .build();
+
         } catch (Exception e) {
             System.out.println("ERROR IN toDTO() FOR ACCOUNT ID = "
                     + (ba != null ? ba.getBlockedAccountId() : null));
             e.printStackTrace();
             throw e;
         }
+    }
+
+    private Double calculateFinalAmount(Double amount, Double interestRate, Integer durationMonths) {
+        if (amount == null || interestRate == null || durationMonths == null) {
+            return 0.0;
+        }
+
+        return amount + (amount * (interestRate / 100.0) * durationMonths / 12.0);
     }
 
     private Double calculateInterestRate(Double amount, Integer durationMonths) {
@@ -93,7 +111,32 @@ public class BlockedAccountService {
         }
     }
 
-    // CREATE
+    // CREATE by current logged-in user
+    public BlockedAccountResponseDTO addBlockedAccountForCurrentUser(String userEmail, BlockedAccountRequestDTO dto) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new IllegalArgumentException("User not found with email: " + userEmail));
+
+        BlockedAccount ba = new BlockedAccount();
+        ba.setUser(user);
+        ba.setAmount(dto.getAmount());
+        ba.setDurationMonths(dto.getDurationMonths());
+
+        LocalDateTime startDate = LocalDateTime.now();
+        ba.setStartDate(startDate);
+
+        Double interestRate = calculateInterestRate(dto.getAmount(), dto.getDurationMonths());
+        ba.setInterestRate(interestRate);
+
+        if (dto.getDurationMonths() != null) {
+            ba.setEndDate(startDate.plusMonths(dto.getDurationMonths()));
+        }
+
+        ba.setStatus(BlockedAccountStatus.PENDING);
+
+        return toDTO(blockedAccountRepository.save(ba));
+    }
+
+    // OLD CREATE kept for admin or old usage if needed
     public BlockedAccountResponseDTO addBlockedAccount(Long userId, BlockedAccountRequestDTO dto) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
@@ -113,7 +156,7 @@ public class BlockedAccountService {
             ba.setEndDate(startDate.plusMonths(dto.getDurationMonths()));
         }
 
-        ba.setStatus(BlockedAccountStatus.ACTIVE);
+        ba.setStatus(BlockedAccountStatus.PENDING);
 
         return toDTO(blockedAccountRepository.save(ba));
     }
@@ -123,7 +166,6 @@ public class BlockedAccountService {
         try {
             System.out.println("GET ALL BLOCKED ACCOUNTS START");
 
-            // test temporaire: on désactive la fermeture automatique
             List<BlockedAccount> accounts = blockedAccountRepository.findAll();
             System.out.println("Blocked accounts found: " + accounts.size());
 
@@ -177,7 +219,7 @@ public class BlockedAccountService {
         }
 
         if (ba.getStatus() == null) {
-            ba.setStatus(BlockedAccountStatus.ACTIVE);
+            ba.setStatus(BlockedAccountStatus.PENDING);
         }
 
         return toDTO(blockedAccountRepository.save(ba));
@@ -209,6 +251,26 @@ public class BlockedAccountService {
 
         } catch (Exception e) {
             System.out.println("ERROR IN getByUser() FOR USER ID = " + userId);
+            e.printStackTrace();
+            throw e;
+        }
+    }
+
+    // READ BY CURRENT LOGGED-IN USER
+    public List<BlockedAccountResponseDTO> getByCurrentUser(String userEmail) {
+        try {
+            closeExpiredBlockedAccounts();
+
+            User user = userRepository.findByEmail(userEmail)
+                    .orElseThrow(() -> new IllegalArgumentException("User not found with email: " + userEmail));
+
+            return blockedAccountRepository.findByUser_UserId(user.getUserId())
+                    .stream()
+                    .map(this::toDTO)
+                    .toList();
+
+        } catch (Exception e) {
+            System.out.println("ERROR IN getByCurrentUser() FOR EMAIL = " + userEmail);
             e.printStackTrace();
             throw e;
         }

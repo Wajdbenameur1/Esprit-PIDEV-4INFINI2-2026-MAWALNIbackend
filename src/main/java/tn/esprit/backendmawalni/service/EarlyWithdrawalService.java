@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.dto.EarlyWithdrawalRequestDTO;
 import tn.esprit.backendmawalni.dto.EarlyWithdrawalResponseDTO;
+import tn.esprit.backendmawalni.dto.EarlyWithdrawalAdminResponseDTO;
 import tn.esprit.backendmawalni.entities.*;
 import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
 import tn.esprit.backendmawalni.repository.BlockedAccountRepository;
@@ -36,6 +37,26 @@ public class EarlyWithdrawalService {
                         ew.getBlockedAccount() != null ? ew.getBlockedAccount().getBlockedAccountId() : null
                 )
                 .build();
+    }
+
+    private EarlyWithdrawalAdminResponseDTO toAdminDTO(EarlyWithdrawal ew) {
+        BlockedAccount ba = ew.getBlockedAccount();
+        User user = ba != null ? ba.getUser() : null;
+
+        return EarlyWithdrawalAdminResponseDTO.builder()
+                .withdrawalId(ew.getWithdrawalId())
+                .blockedAccountId(ba != null ? ba.getBlockedAccountId() : null)
+                .userId(user != null ? user.getUserId() : null)
+                .clientName(user != null ? user.getName() : "-")
+                .clientEmail(user != null ? user.getEmail() : "-")
+                .refundedAmount(ew.getRefundedAmount())
+                .appliedInterestRate(ew.getAppliedInterestRate())
+                .withdrawalDate(ew.getWithdrawalDate())
+                .build();
+    }
+
+    public List<EarlyWithdrawalAdminResponseDTO> getAllForAdmin() {
+        return repo.findAll().stream().map(this::toAdminDTO).toList();
     }
 
     // CREATE (OneToOne: blockedAccount can have only one earlyWithdrawal)

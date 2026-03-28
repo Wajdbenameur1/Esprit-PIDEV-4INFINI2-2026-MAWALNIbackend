@@ -38,7 +38,6 @@ public class User {
     // Relations existantes
     @OneToMany(mappedBy = "user")
     private List<Microloan> loans;
-
     @OneToMany(mappedBy = "user")
     @JsonIgnore
     private List<Complaints> complaints;

@@ -1,5 +1,6 @@
 package tn.esprit.backendmawalni.controller;
 
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.BlockedAccountRequestDTO;
 import tn.esprit.backendmawalni.dto.BlockedAccountResponseDTO;
@@ -19,11 +20,12 @@ public class BlockedAccountController {
         this.service = service;
     }
 
-    // CREATE
-    @PostMapping("/add/{userId}")
-    public BlockedAccountResponseDTO add(@PathVariable Long userId,
-                                         @RequestBody BlockedAccountRequestDTO dto) {
-        return service.addBlockedAccount(userId, dto);
+    // CREATE for current logged-in user
+    @PostMapping("/add")
+    public BlockedAccountResponseDTO add(@RequestBody BlockedAccountRequestDTO dto,
+                                         Authentication authentication) {
+        String userEmail = authentication.getName();
+        return service.addBlockedAccountForCurrentUser(userEmail, dto);
     }
 
     // READ ALL
@@ -67,7 +69,14 @@ public class BlockedAccountController {
         service.delete(id);
     }
 
-    // READ BY USER
+    // READ current logged-in user accounts
+    @GetMapping("/my-accounts")
+    public List<BlockedAccountResponseDTO> myAccounts(Authentication authentication) {
+        String userEmail = authentication.getName();
+        return service.getByCurrentUser(userEmail);
+    }
+
+    // READ BY USER (admin)
     @GetMapping("/user/{userId}")
     public List<BlockedAccountResponseDTO> byUser(@PathVariable Long userId) {
         return service.getByUser(userId);

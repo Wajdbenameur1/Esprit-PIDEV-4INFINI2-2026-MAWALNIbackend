@@ -15,10 +15,13 @@ import java.time.LocalDateTime;
 public class BlockedAccountResponseDTO {
     private Long blockedAccountId;
     private Double amount;
+    private Double finalAmount;
     private Integer durationMonths;
     private Double interestRate;
     private LocalDateTime startDate;
     private LocalDateTime endDate;
     private BlockedAccountStatus status;
     private Long userId;
+    private String clientName;
+    private String clientEmail;
 }
