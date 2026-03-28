@@ -158,6 +158,13 @@ public class ProjectService {
         return project == null ? null : toDTO(project);
     }
 
+    // ==================== GET BY ID (ADMIN — sans vérification ownership) ====================
+    public ProjectResponseDTO getProjectByIdAdmin(Long id) {
+        return projectRepository.findById(id)
+                .map(this::toDTO)
+                .orElse(null);
+    }
+
     // ==================== RECUP / SUPPRESSION ====================
     public Project getProjectById(Long id, Long userId) {
         Optional<Project> opt = projectRepository.findById(id);

@@ -146,6 +146,23 @@ public class ProjectController {
         }
     }
 
+    // ==================== GET BY ID (ADMIN — sans restriction ownership) ====================
+    @GetMapping("/admin/{id}")
+    public ResponseEntity<?> getProjectByIdAdmin(@PathVariable Long id) {
+        try {
+            ProjectResponseDTO dto = projectService.getProjectByIdAdmin(id);
+            if (dto == null) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(Map.of("success", false, "message", "Projet introuvable"));
+            }
+            return ResponseEntity.ok(dto);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("success", false, "message", e.getMessage()));
+        }
+    }
+
     // ==================== DÉCISION ADMIN ====================
     @PutMapping("/{id}/decision")
     public ResponseEntity<?> decideProject(

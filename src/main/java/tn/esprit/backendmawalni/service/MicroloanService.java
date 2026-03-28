@@ -1,16 +1,17 @@
+// tn.esprit.backendmawalni.service/MicroloanService.java
 package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import tn.esprit.backendmawalni.dto.MicroloanRequestDTO;
+import tn.esprit.backendmawalni.dto.MicroloanResponseDTO;
 import tn.esprit.backendmawalni.entities.Insurance;
+import tn.esprit.backendmawalni.entities.Microloan;
 import tn.esprit.backendmawalni.entities.Project;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.LoanStatus;
 import tn.esprit.backendmawalni.repository.InsuranceRepository;
 import tn.esprit.backendmawalni.repository.MicroloanRepository;
-import tn.esprit.backendmawalni.dto.MicroloanRequestDTO;
-import tn.esprit.backendmawalni.dto.MicroloanResponseDTO;
-import tn.esprit.backendmawalni.entities.Microloan;
 import tn.esprit.backendmawalni.repository.ProjectRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
 
@@ -23,9 +24,9 @@ import java.util.stream.Collectors;
 public class MicroloanService {
 
     private final MicroloanRepository microloanRepository;
-    private final UserRepository      userRepository;
+    private final UserRepository userRepository;
     private final InsuranceRepository insuranceRepository;
-    private final ProjectRepository   projectRepository;
+    private final ProjectRepository projectRepository;
 
     // ── GET ALL ───────────────────────────────────────────────────────────────
     public List<MicroloanResponseDTO> getAll() {
@@ -49,42 +50,117 @@ public class MicroloanService {
     }
 
     // ══════════════════════════════════════════════════════════════════════════
-    // PHASE 1 — Client submits: amount + duration only → status PENDING
-    // interestRate is NOT set here — admin sets it on approval
+    // PHASE 1 — Client submits request
     // ══════════════════════════════════════════════════════════════════════════
     public MicroloanResponseDTO submitRequest(MicroloanRequestDTO dto, String userEmail) {
 
         if (dto.getAmount() == null || dto.getAmount() <= 0)
             throw new IllegalArgumentException("Amount must be greater than zero.");
+
         if (dto.getDurationMonths() == null || dto.getDurationMonths() <= 0)
             throw new IllegalArgumentException("Duration must be greater than zero.");
 
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new RuntimeException("User not found: " + userEmail));
 
-        // Capacity check: C = salary × 40% × durationMonths
         if (user.getSalary() != null && user.getSalary() > 0) {
             double maxAmount = user.getSalary() * 0.4 * dto.getDurationMonths();
-            if (dto.getAmount() > maxAmount)
+            if (dto.getAmount() > maxAmount) {
                 throw new IllegalArgumentException(
                         String.format("Amount %.2f exceeds your borrowing capacity of %.2f TND.",
                                 dto.getAmount(), maxAmount));
+            }
         }
 
         Microloan loan = new Microloan();
         loan.setAmount(dto.getAmount());
         loan.setDurationMonths(dto.getDurationMonths());
-        loan.setRequestDate(LocalDate.now());  // always today
-        loan.setStatus(LoanStatus.PENDING);    // always PENDING
-        loan.setInterestRate(null);            // set by admin after approval
-        loan.setRepaymentMethod(null);         // set by client after approval
+        loan.setRequestDate(LocalDate.now());
+        loan.setStatus(LoanStatus.PENDING);
+        loan.setInterestRate(null);
+        loan.setRepaymentMethod(null);
         loan.setUser(user);
+
+        if (dto.getProjectId() != null && dto.getProjectId() > 0) {
+            Project project = projectRepository.findById(dto.getProjectId())
+                    .orElseThrow(() -> new RuntimeException("Project not found with id: " + dto.getProjectId()));
+
+            if (project.getUser() == null || !project.getUser().getUserId().equals(user.getUserId())) {
+                throw new IllegalArgumentException("This project does not belong to you.");
+            }
+
+            loan.setProject(project);
+            System.out.println("✅ Project ID " + dto.getProjectId() + " successfully linked to microloan for user " + userEmail);
+        }
+
+        Microloan saved = microloanRepository.save(loan);
+        return toResponseDto(saved);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // CLIENT — Modifier son propre microloan (seulement si PENDING)
+    // ══════════════════════════════════════════════════════════════════════════
+    public MicroloanResponseDTO updateMyLoan(Long id, MicroloanRequestDTO dto, String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found: " + userEmail));
+
+        Microloan loan = microloanRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Microloan not found: " + id));
+
+        // Vérifier que le prêt appartient bien à cet utilisateur
+        if (!loan.getUser().getUserId().equals(user.getUserId()))
+            throw new IllegalArgumentException("This loan does not belong to you.");
+
+        // ✅ Modification uniquement autorisée si PENDING
+        if (loan.getStatus() != LoanStatus.PENDING)
+            throw new IllegalStateException(
+                    "This loan cannot be modified. Only PENDING loans can be edited. Current status: " + loan.getStatus());
+
+        if (dto.getAmount() != null && dto.getAmount() <= 0)
+            throw new IllegalArgumentException("Amount must be greater than zero.");
+
+        // Vérification de capacité d'emprunt
+        if (user.getSalary() != null && user.getSalary() > 0 && dto.getAmount() != null) {
+            int duration = dto.getDurationMonths() != null ? dto.getDurationMonths() : loan.getDurationMonths();
+            double maxAmount = user.getSalary() * 0.4 * duration;
+            if (dto.getAmount() > maxAmount) {
+                throw new IllegalArgumentException(
+                        String.format("Amount %.2f exceeds your borrowing capacity of %.2f TND.",
+                                dto.getAmount(), maxAmount));
+            }
+        }
+
+        // Seuls montant et durée sont modifiables par le client
+        if (dto.getAmount() != null)         loan.setAmount(dto.getAmount());
+        if (dto.getDurationMonths() != null)  loan.setDurationMonths(dto.getDurationMonths());
 
         return toResponseDto(microloanRepository.save(loan));
     }
 
     // ══════════════════════════════════════════════════════════════════════════
-    // PHASE 2a — Admin APPROVES + sets interest rate
+    // CLIENT — Supprimer son propre microloan (seulement si PENDING)
+    // ══════════════════════════════════════════════════════════════════════════
+    public void deleteMyLoan(Long id, String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found: " + userEmail));
+
+        Microloan loan = microloanRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Microloan not found: " + id));
+
+        // Vérifier que le prêt appartient bien à cet utilisateur
+        if (!loan.getUser().getUserId().equals(user.getUserId()))
+            throw new IllegalArgumentException("This loan does not belong to you.");
+
+        // ✅ Suppression uniquement autorisée si PENDING
+        if (loan.getStatus() != LoanStatus.PENDING)
+            throw new IllegalStateException(
+                    "This loan cannot be deleted. Only PENDING loans can be cancelled. Current status: " + loan.getStatus());
+
+        microloanRepository.deleteById(id);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // PHASE 2a — Admin APPROVES loan + sets interest rate
     // ══════════════════════════════════════════════════════════════════════════
     public MicroloanResponseDTO approveLoan(Long id, Double interestRate) {
         if (interestRate == null || interestRate <= 0)
@@ -94,8 +170,7 @@ public class MicroloanService {
                 .orElseThrow(() -> new RuntimeException("Microloan not found: " + id));
 
         if (loan.getStatus() != LoanStatus.PENDING)
-            throw new IllegalStateException(
-                    "Only PENDING loans can be approved. Current: " + loan.getStatus());
+            throw new IllegalStateException("Only PENDING loans can be approved. Current: " + loan.getStatus());
 
         loan.setStatus(LoanStatus.APPROVED);
         loan.setInterestRate(interestRate);
@@ -111,23 +186,21 @@ public class MicroloanService {
                 .orElseThrow(() -> new RuntimeException("Microloan not found: " + id));
 
         if (loan.getStatus() != LoanStatus.PENDING)
-            throw new IllegalStateException(
-                    "Only PENDING loans can be rejected. Current: " + loan.getStatus());
+            throw new IllegalStateException("Only PENDING loans can be rejected.");
 
         loan.setStatus(LoanStatus.REJECTED);
         return toResponseDto(microloanRepository.save(loan));
     }
 
     // ══════════════════════════════════════════════════════════════════════════
-    // PHASE 3 — Client CONFIRMS plan + insurance (only if APPROVED)
+    // PHASE 3 — Client confirms repayment plan + insurance
     // ══════════════════════════════════════════════════════════════════════════
     public MicroloanResponseDTO confirmPlan(Long id, MicroloanRequestDTO dto) {
         Microloan loan = microloanRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Microloan not found: " + id));
 
         if (loan.getStatus() != LoanStatus.APPROVED)
-            throw new IllegalStateException(
-                    "Loan must be APPROVED to confirm a plan. Current: " + loan.getStatus());
+            throw new IllegalStateException("Loan must be APPROVED to confirm plan.");
 
         if (dto.getRepaymentMethod() != null)
             loan.setRepaymentMethod(dto.getRepaymentMethod());
@@ -135,11 +208,6 @@ public class MicroloanService {
         if (dto.getInsuranceId() != null) {
             Insurance insurance = insuranceRepository.findById(dto.getInsuranceId())
                     .orElseThrow(() -> new RuntimeException("Insurance not found: " + dto.getInsuranceId()));
-
-            if (insurance.getMicroloan() != null
-                    && !insurance.getMicroloan().getLoanId().equals(id))
-                throw new IllegalStateException("This insurance is already linked to another loan.");
-
             loan.setInsurance(insurance);
             insurance.setMicroloan(loan);
         }
@@ -151,20 +219,20 @@ public class MicroloanService {
     // ── ADMIN: full create ────────────────────────────────────────────────────
     public MicroloanResponseDTO create(MicroloanRequestDTO dto) {
         User user = userRepository.findById(dto.getUserId())
-                .orElseThrow(() -> new RuntimeException("User not found: " + dto.getUserId()));
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         Microloan loan = toEntity(dto);
         loan.setUser(user);
 
-        if (dto.getProjectId() != null)
-            loan.setProject(projectRepository.findById(dto.getProjectId())
-                    .orElseThrow(() -> new RuntimeException("Project not found")));
+        if (dto.getProjectId() != null) {
+            Project project = projectRepository.findById(dto.getProjectId())
+                    .orElseThrow(() -> new RuntimeException("Project not found"));
+            loan.setProject(project);
+        }
 
         if (dto.getInsuranceId() != null) {
             Insurance ins = insuranceRepository.findById(dto.getInsuranceId())
                     .orElseThrow(() -> new RuntimeException("Insurance not found"));
-            if (ins.getMicroloan() != null)
-                throw new IllegalStateException("Insurance already linked to loan: " + ins.getMicroloan().getLoanId());
             loan.setInsurance(ins);
             ins.setMicroloan(loan);
         }
@@ -175,15 +243,13 @@ public class MicroloanService {
     // ── ADMIN: update ─────────────────────────────────────────────────────────
     public MicroloanResponseDTO update(Long id, MicroloanRequestDTO dto) {
         Microloan loan = microloanRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Microloan not found: " + id));
+                .orElseThrow(() -> new RuntimeException("Microloan not found"));
         updateEntity(loan, dto);
         return toResponseDto(microloanRepository.save(loan));
     }
 
-    // ── Delete ────────────────────────────────────────────────────────────────
+    // ── Delete (ADMIN) ────────────────────────────────────────────────────────
     public void delete(Long id) {
-        if (!microloanRepository.existsById(id))
-            throw new RuntimeException("Microloan not found: " + id);
         microloanRepository.deleteById(id);
     }
 
@@ -199,35 +265,42 @@ public class MicroloanService {
         return m;
     }
 
-// ── Remplacer la méthode toResponseDto dans MicroloanService.java ────────────
-
     public MicroloanResponseDTO toResponseDto(Microloan m) {
         MicroloanResponseDTO dto = new MicroloanResponseDTO();
         dto.setLoanId(m.getLoanId());
         dto.setAmount(m.getAmount());
         dto.setInterestRate(m.getInterestRate());
-        dto.setDurationMonths(m.getDurationMonths());       // ← new
-        dto.setRepaymentMethod(m.getRepaymentMethod());     // ← new
+        dto.setDurationMonths(m.getDurationMonths());
+        dto.setRepaymentMethod(m.getRepaymentMethod());
         dto.setRequestDate(m.getRequestDate());
         dto.setStatus(m.getStatus());
 
-        // ── User info for admin display ──────────────────────────────────
         if (m.getUser() != null) {
             dto.setUserId(m.getUser().getUserId());
-            dto.setUserName(m.getUser().getName());         // ← new
-            dto.setUserEmail(m.getUser().getEmail());       // ← new
+            dto.setUserName(m.getUser().getName());
+            dto.setUserEmail(m.getUser().getEmail());
         }
 
-        dto.setProjectId(m.getProject()     != null ? m.getProject().getProjectId()       : null);
-        dto.setInsuranceId(m.getInsurance() != null ? m.getInsurance().getInsuranceId()   : null);
+        // ✅ Project id + projectName
+        if (m.getProject() != null) {
+            dto.setProjectId(m.getProject().getProjectId());
+            dto.setProjectName(m.getProject().getProjectName());
+        } else {
+            dto.setProjectId(null);
+            dto.setProjectName(null);
+        }
+
+        dto.setInsuranceId(m.getInsurance() != null ? m.getInsurance().getInsuranceId() : null);
+
         return dto;
     }
+
     private void updateEntity(Microloan m, MicroloanRequestDTO dto) {
-        if (dto.getAmount()          != null) m.setAmount(dto.getAmount());
-        if (dto.getInterestRate()    != null) m.setInterestRate(dto.getInterestRate());
-        if (dto.getDurationMonths()  != null) m.setDurationMonths(dto.getDurationMonths());
+        if (dto.getAmount() != null)         m.setAmount(dto.getAmount());
+        if (dto.getInterestRate() != null)   m.setInterestRate(dto.getInterestRate());
+        if (dto.getDurationMonths() != null)  m.setDurationMonths(dto.getDurationMonths());
         if (dto.getRepaymentMethod() != null) m.setRepaymentMethod(dto.getRepaymentMethod());
-        if (dto.getRequestDate()     != null) m.setRequestDate(dto.getRequestDate());
-        if (dto.getStatus()          != null) m.setStatus(dto.getStatus());
+        if (dto.getRequestDate() != null)    m.setRequestDate(dto.getRequestDate());
+        if (dto.getStatus() != null)         m.setStatus(dto.getStatus());
     }
 }
