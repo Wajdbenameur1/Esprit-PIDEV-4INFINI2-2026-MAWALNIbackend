@@ -3,7 +3,8 @@ package tn.esprit.backendmawalni.controller;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import tn.esprit.backendmawalni.entities.Expenses;
+import tn.esprit.backendmawalni.dto.ExpensesRequestDTO;
+import tn.esprit.backendmawalni.dto.ExpensesResponseDTO;
 import tn.esprit.backendmawalni.service.ExpensesService;
 
 import java.util.List;
@@ -11,54 +12,42 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/expenses")
 @RequiredArgsConstructor
+@CrossOrigin(origins = "http://localhost:4200")
 public class ExpensesController {
 
     private final ExpensesService service;
 
     // ─── GET ALL ───
     @GetMapping
-    public ResponseEntity<List<Expenses>> getAll() {
-        List<Expenses> expenses = service.getAll();
-        return ResponseEntity.ok(expenses);
+    public ResponseEntity<List<ExpensesResponseDTO>> getAll() {
+        return ResponseEntity.ok(service.getAllDTO());
     }
 
     // ─── GET BY ID ───
     @GetMapping("/{id}")
-    public ResponseEntity<Expenses> getById(@PathVariable Long id) {
-        Expenses expense = service.getById(id);
-        if (expense != null) {
-            return ResponseEntity.ok(expense);
-        } else {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<ExpensesResponseDTO> getById(@PathVariable Long id) {
+        ExpensesResponseDTO dto = service.getByIdDTO(id);
+        return dto != null ? ResponseEntity.ok(dto) : ResponseEntity.notFound().build();
     }
 
     // ─── CREATE ───
     @PostMapping
-    public ResponseEntity<Expenses> create(@RequestBody Expenses expense) {
-        Expenses created = service.create(expense);
-        return ResponseEntity.status(201).body(created);
+    public ResponseEntity<ExpensesResponseDTO> create(@RequestBody ExpensesRequestDTO dto) {
+        return ResponseEntity.status(201).body(service.createFromDTO(dto));
     }
 
     // ─── UPDATE ───
     @PutMapping("/{id}")
-    public ResponseEntity<Expenses> update(@PathVariable Long id, @RequestBody Expenses expense) {
-        Expenses updated = service.update(id, expense);
-        if (updated != null) {
-            return ResponseEntity.ok(updated);
-        } else {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<ExpensesResponseDTO> update(@PathVariable Long id,
+                                                      @RequestBody ExpensesRequestDTO dto) {
+        ExpensesResponseDTO updated = service.updateFromDTO(id, dto);
+        return updated != null ? ResponseEntity.ok(updated) : ResponseEntity.notFound().build();
     }
 
     // ─── DELETE ───
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        boolean deleted = service.delete(id);
-        if (deleted) {
-            return ResponseEntity.noContent().build();
-        } else {
-            return ResponseEntity.notFound().build();
-        }
+        return service.delete(id) ? ResponseEntity.noContent().build()
+                : ResponseEntity.notFound().build();
     }
 }
