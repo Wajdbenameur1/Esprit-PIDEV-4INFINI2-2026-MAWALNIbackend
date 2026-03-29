@@ -56,18 +56,18 @@ public class SecurityConfig implements WebMvcConfigurer {
                 // Règles d'autorisation
                 .authorizeHttpRequests(auth -> auth
                         // Endpoints publics (authentification)
-                        .anyRequest().permitAll()
-                        //.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        //.requestMatchers("/api/auth/**").permitAll()
+                        //.anyRequest().permitAll()
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/api/auth/**").permitAll()
 
                         .requestMatchers("/api/expenses/**").permitAll()
                         .requestMatchers("/api/revenues/**").permitAll()
                         .requestMatchers("/api/risk/**").permitAll()
 
                         // Autres endpoints publics
-                        //.requestMatchers("/api/public/**").permitAll()
-                        //.requestMatchers("/error").permitAll()
-                        //.requestMatchers("/actuator/**").permitAll()
+                        .requestMatchers("/api/public/**").permitAll()
+                        .requestMatchers("/error").permitAll()
+                        .requestMatchers("/actuator/**").permitAll()
 
                         // Endpoints admin protégés
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
@@ -83,7 +83,7 @@ public class SecurityConfig implements WebMvcConfigurer {
 
 
                         // Tout le reste nécessite une authentification
-                        //.anyRequest().authenticated()
+                        .anyRequest().authenticated()
                 )
 
                 // Configuration de la gestion des sessions : STATELESS pour JWT
