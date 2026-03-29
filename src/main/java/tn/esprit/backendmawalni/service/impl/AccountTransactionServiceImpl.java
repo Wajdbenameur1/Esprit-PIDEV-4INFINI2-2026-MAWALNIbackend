@@ -12,7 +12,7 @@ import tn.esprit.backendmawalni.entities.enums.TransactionType;
 import tn.esprit.backendmawalni.exceptions.ResourceNotFoundException;
 import tn.esprit.backendmawalni.repository.AccountTransactionRepository;
 import tn.esprit.backendmawalni.repository.SupplierCardRepository;
-import tn.esprit.backendmawalni.service.ComplaintsService;
+import tn.esprit.backendmawalni.service.IAccountTransactionService;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Transactional
-public class AccountTransactionServiceImpl implements ComplaintsService.IAccountTransactionService {
+public class AccountTransactionServiceImpl implements IAccountTransactionService {
 
     private static final Logger log = LoggerFactory.getLogger(AccountTransactionServiceImpl.class);
 
@@ -138,7 +138,7 @@ public class AccountTransactionServiceImpl implements ComplaintsService.IAccount
                 .orElseThrow(() -> new ResourceNotFoundException("AccountTransaction", "transactionId", id));
 
         //if (transaction.getTransactionRiskAssessment() != null) {
-          //  throw new IllegalStateException("Cannot delete transaction with existing risk assessment");
+        //  throw new IllegalStateException("Cannot delete transaction with existing risk assessment");
         //}
 
         transactionRepository.delete(transaction);

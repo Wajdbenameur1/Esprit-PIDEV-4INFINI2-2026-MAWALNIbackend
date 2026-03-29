@@ -10,8 +10,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.AccountTransactionDTO;
 import tn.esprit.backendmawalni.dto.ApiResponse;
+import tn.esprit.backendmawalni.entities.Command;
 import tn.esprit.backendmawalni.entities.enums.TransactionType;
-import tn.esprit.backendmawalni.service.ComplaintsService;
+import tn.esprit.backendmawalni.service.IAccountTransactionService;
+import tn.esprit.backendmawalni.service.ICommandService;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,10 +24,10 @@ import java.util.List;
 public class AccountTransactionController {
 
     private static final Logger log = LoggerFactory.getLogger(AccountTransactionController.class);
-    private final ComplaintsService.IAccountTransactionService transactionService;
+    private final IAccountTransactionService transactionService;
 
     @Autowired
-    public AccountTransactionController(ComplaintsService.IAccountTransactionService transactionService) {
+    public AccountTransactionController(IAccountTransactionService transactionService) {
         this.transactionService = transactionService;
     }
 
@@ -94,4 +96,6 @@ public class AccountTransactionController {
         transactionService.deleteTransaction(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Transaction supprimée avec succès"));
     }
+
+
 }
