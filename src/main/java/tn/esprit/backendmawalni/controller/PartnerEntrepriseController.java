@@ -3,6 +3,7 @@ package tn.esprit.backendmawalni.controller;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.PartnerEntreprise;
 import tn.esprit.backendmawalni.service.IPartenerEntrepriseService;
@@ -21,10 +22,23 @@ public class PartnerEntrepriseController {
 
     @PostMapping
     public ResponseEntity<PartnerEntreprise> createPartner(
-            @Valid @RequestBody PartnerEntreprise partnerEntreprise) {
+            @Valid @RequestBody PartnerEntreprise partnerEntreprise,
+            Authentication authentication) {
         return new ResponseEntity<>(
-                partnerEntrepriseService.createPartnerEntreprise(partnerEntreprise),
+                partnerEntrepriseService.createPartnerEntreprise(
+                        partnerEntreprise, authentication.getName()),
                 HttpStatus.CREATED);
+    }
+
+    /**
+     * ✅ GET /api/partner-entreprises/my
+     * Retourne les partenaires du user connecté (JWT).
+     * Utilisé pour le dropdown dans le formulaire de création de service.
+     */
+    @GetMapping("/my")
+    public ResponseEntity<List<PartnerEntreprise>> getMyPartners(Authentication authentication) {
+        return ResponseEntity.ok(
+                partnerEntrepriseService.getMyPartnerEntreprises(authentication.getName()));
     }
 
     @GetMapping("/{id}")

@@ -1,8 +1,10 @@
 package tn.esprit.backendmawalni.controller;
 
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.EarlyWithdrawalRequestDTO;
 import tn.esprit.backendmawalni.dto.EarlyWithdrawalResponseDTO;
+import tn.esprit.backendmawalni.dto.EarlyWithdrawalAdminResponseDTO;
 import tn.esprit.backendmawalni.service.EarlyWithdrawalService;
 
 import java.util.List;
@@ -21,9 +23,10 @@ public class EarlyWithdrawalController {
     // CREATE (linked to blockedAccount)
     @PostMapping("/add/{blockedAccountId}")
     public EarlyWithdrawalResponseDTO add(@PathVariable Long blockedAccountId,
-                                          @RequestBody EarlyWithdrawalRequestDTO dto) {
+                                          @Valid @RequestBody EarlyWithdrawalRequestDTO dto) {
         return service.add(blockedAccountId, dto);
     }
+
 
     // READ ALL
     @GetMapping("/all")
@@ -43,10 +46,15 @@ public class EarlyWithdrawalController {
         return service.getByBlockedAccount(blockedAccountId);
     }
 
+    @GetMapping("/admin/all")
+    public List<EarlyWithdrawalAdminResponseDTO> allForAdmin() {
+        return service.getAllForAdmin();
+    }
+
     // UPDATE
     @PutMapping("/{id}")
     public EarlyWithdrawalResponseDTO update(@PathVariable Long id,
-                                             @RequestBody EarlyWithdrawalRequestDTO dto) {
+                                             @Valid @RequestBody EarlyWithdrawalRequestDTO dto) {
         return service.update(id, dto);
     }
 

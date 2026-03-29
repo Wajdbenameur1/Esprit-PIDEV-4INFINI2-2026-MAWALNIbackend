@@ -3,15 +3,15 @@ package tn.esprit.backendmawalni.dto;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.List;
+
 @Getter
 @Setter
-public class CreditPackDTO {
-
-    private Long packId;
+public class CreditPackCreationDTO {
     private String name;
     private String sector;
     private String description;
     private Double maxRatioOnSalary;
-    private Long userId; // L’admin qui crée le pack, optionnel
-
+    private List<String> fields;
+    private List<String> requiredDocuments;
 }

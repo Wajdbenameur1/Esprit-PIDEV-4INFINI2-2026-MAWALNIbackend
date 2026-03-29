@@ -1,5 +1,9 @@
 package tn.esprit.backendmawalni.config;
 
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,14 +23,20 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 
 
 
 @Configuration
 @EnableWebSecurity
-public class SecurityConfig {
+public class SecurityConfig implements WebMvcConfigurer {
 
     @Autowired
     private JwtAuthenticationFilter jwtAuthFilter;
@@ -50,13 +60,27 @@ public class SecurityConfig {
                         //.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         //.requestMatchers("/api/auth/**").permitAll()
 
+                        .requestMatchers("/api/expenses/**").permitAll()
+                        .requestMatchers("/api/revenues/**").permitAll()
+                        .requestMatchers("/api/risk/**").permitAll()
+
                         // Autres endpoints publics
                         //.requestMatchers("/api/public/**").permitAll()
                         //.requestMatchers("/error").permitAll()
                         //.requestMatchers("/actuator/**").permitAll()
 
                         // Endpoints admin protégés
-                       // .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers(
+                                "/api/auth/**",
+                                "/api/auth/google",
+                                "/api/auth/google-register",
+                                "/uploads/**"              // ← AJOUTER : permet d'accéder aux fichiers uploadés
+                        ).permitAll()
+                        .requestMatchers("/client/payment/callback/**").permitAll()
+                        .requestMatchers("/api/payment/paymee/webhook").permitAll()
+
+
 
                         // Tout le reste nécessite une authentification
                         //.anyRequest().authenticated()
@@ -84,8 +108,8 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(List.of(
                 "http://localhost:4200",
                 "http://127.0.0.1:4200",
-                "http://localhost:8082"
-                // Ajoute ton domaine de production ici
+                "http://localhost:8082",
+                "https://unobjectivized-nonnaval-adam.ngrok-free.dev/client/payment/callback  "              // Ajoute ton domaine de production ici
         ));
 
         // Méthodes autorisées
@@ -119,12 +143,46 @@ public class SecurityConfig {
         return config.getAuthenticationManager();
     }
 
-  
+
     @Bean
     public AuthenticationProvider authenticationProvider(PasswordEncoder passwordEncoder) {
-        // Spring Security 6.x : UserDetailsService dans le constructeur
-        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
-        authProvider.setPasswordEncoder(passwordEncoder);
+
+        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
+
+        authProvider.setUserDetailsService(userDetailsService); // ✅ ici
+        authProvider.setPasswordEncoder(passwordEncoder);       // ✅ ici
+
         return authProvider;
     }
+    @Bean
+    public OncePerRequestFilter coopHeaderFilter() {
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest request,
+                                            HttpServletResponse response,
+                                            FilterChain filterChain)
+                    throws ServletException, IOException {
+
+                // Autoriser le postMessage entre fenêtres (requis par le popup Google)
+                response.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+
+                // Autoriser les ressources cross-origin (SDK Google)
+                response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+
+                filterChain.doFilter(request, response);
+            }
+        };
+    }
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        // Servir les fichiers uploadés depuis le dossier uploads/ à la racine du projet
+        // URL : http://localhost:8082/uploads/avatars/avatar_xxx.jpg
+        registry
+                .addResourceHandler("/uploads/**")
+                .addResourceLocations("file:uploads/")
+                .setCachePeriod(3600);
+    }
+
+
+
 }

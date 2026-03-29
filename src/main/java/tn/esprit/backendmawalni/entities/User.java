@@ -1,13 +1,15 @@
 package tn.esprit.backendmawalni.entities;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.*;
 import tn.esprit.backendmawalni.entities.enums.Role;
 import tn.esprit.backendmawalni.entities.enums.UserStatus;
 
+import java.time.LocalDateTime;
 import java.util.List;
+
 @Getter
 @Setter
 @Entity
@@ -19,25 +21,51 @@ public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long userId;
+
     private String name;
+
     @Column(name = "email", unique = true, nullable = false)
     private String email;
+
     @Column(nullable = false)
     private String password;
+
     private String address;
     private String numTelephone;
     private String photoUrl;
+
+    // ── Documents KYC ──────────────────────────────────────────────────────────
+    private String idCardPhotoUrl;
+    private String payslipPhotoUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private Role role;
+
     private Double salary;
+
     @Enumerated(EnumType.STRING)
     private UserStatus status;
 
-    // Relations existantes
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean emailVerified = false;
+
+    @Column(unique = true)
+    private String verificationToken;
+
+    @Column
+    private LocalDateTime verificationTokenExpiry;
+
+    @Column(unique = true)
+    private String resetPasswordToken;
+
+    @Column
+    private LocalDateTime resetPasswordTokenExpiry;
+
+    // ── Relations (fusion complète) ────────────────────────────────────────────
+
     @OneToMany(mappedBy = "user")
     private List<Microloan> loans;
-
     @OneToMany(mappedBy = "user")
     @JsonIgnore
     private List<Complaints> complaints;
@@ -58,28 +86,36 @@ public class User {
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<PartnerEntreprise> partnerEntreprises;
 
-    // 🔹 Relations avec tes nouvelles entités ameni
-    @OneToMany(mappedBy = "user")
+    // 🔹 ton ajout (ameni)
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonManagedReference("user-projects")
     private List<Project> projects;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
     private List<Document> documents;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
     private List<Revenue> revenues;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
     private List<Expenses> expenses;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
     private List<FinancialSnapshot> financialSnapshots;
 
-    @OneToMany(mappedBy = "user")
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
     private List<RiskAssessment> riskAssessments;
-    @OneToMany(mappedBy = "user")
+
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
     private List<Insurance> insurances;
-    @OneToMany(mappedBy = "user")
+
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
     private List<Repayment> repayments;
-
-
 }

@@ -2,37 +2,102 @@ package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import tn.esprit.backendmawalni.dto.ExpensesRequestDTO;
+import tn.esprit.backendmawalni.dto.ExpensesResponseDTO;
 import tn.esprit.backendmawalni.entities.Expenses;
 import tn.esprit.backendmawalni.entities.Project;
-import tn.esprit.backendmawalni.entities.Revenue;
+import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.repository.ExpensesRepository;
-import tn.esprit.backendmawalni.repository.RevenueRepository;
+import tn.esprit.backendmawalni.repository.UserRepository;
+import tn.esprit.backendmawalni.repository.ProjectRepository;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class ExpensesService {
 
     private final ExpensesRepository expensesRepository;
+    private final UserRepository     userRepository;
+    private final ProjectRepository  projectRepository;
 
-    // ─── GET ALL ───
+    // ─── GET ALL (retourne DTOs) ───
+    public List<ExpensesResponseDTO> getAllDTO() {
+        return expensesRepository.findAll()
+                .stream()
+                .map(this::toDTO)
+                .collect(Collectors.toList());
+    }
+
+    // ─── GET ALL (entités brutes — gardé pour compatibilité interne) ───
     public List<Expenses> getAll() {
         return expensesRepository.findAll();
     }
 
-    // ─── GET BY ID ───
+    // ─── GET BY ID DTO ───
+    public ExpensesResponseDTO getByIdDTO(Long id) {
+        return expensesRepository.findById(id)
+                .map(this::toDTO)
+                .orElse(null);
+    }
+
+    // ─── GET BY ID (entité) ───
     public Expenses getById(Long id) {
         return expensesRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Expense not found with id: " + id));
     }
 
-    // ─── CREATE ───
+    // ─── CREATE FROM DTO ───
+    public ExpensesResponseDTO createFromDTO(ExpensesRequestDTO dto) {
+        Expenses expense = new Expenses();
+        expense.setCategory(dto.getCategory());
+        expense.setAmount(dto.getAmount());
+        expense.setDate(dto.getDate());
+        expense.setRecurring(dto.getRecurring());
+
+        if (dto.getUserId() != null) {
+            userRepository.findById(dto.getUserId())
+                    .ifPresent(expense::setUser);
+        }
+        if (dto.getProjectId() != null) {
+            projectRepository.findById(dto.getProjectId())
+                    .ifPresent(expense::setProject);
+        }
+        return toDTO(expensesRepository.save(expense));
+    }
+
+    // ─── UPDATE FROM DTO ───
+    public ExpensesResponseDTO updateFromDTO(Long id, ExpensesRequestDTO dto) {
+        Optional<Expenses> opt = expensesRepository.findById(id);
+        if (opt.isEmpty()) return null;
+
+        Expenses expense = opt.get();
+        expense.setCategory(dto.getCategory());
+        expense.setAmount(dto.getAmount());
+        expense.setDate(dto.getDate());
+        expense.setRecurring(dto.getRecurring());
+
+        if (dto.getUserId() != null) {
+            userRepository.findById(dto.getUserId())
+                    .ifPresent(expense::setUser);
+        }
+        if (dto.getProjectId() != null) {
+            projectRepository.findById(dto.getProjectId())
+                    .ifPresent(expense::setProject);
+        } else {
+            expense.setProject(null);
+        }
+        return toDTO(expensesRepository.save(expense));
+    }
+
+    // ─── CREATE (entité brute — gardé pour compatibilité) ───
     public Expenses create(Expenses expense) {
         return expensesRepository.save(expense);
     }
 
-    // ─── UPDATE ───
+    // ─── UPDATE (entité brute) ───
     public Expenses update(Long id, Expenses expenseDetails) {
         Expenses expense = getById(id);
         expense.setCategory(expenseDetails.getCategory());
@@ -46,9 +111,7 @@ public class ExpensesService {
 
     // ─── DELETE ───
     public boolean delete(Long id) {
-        if (!expensesRepository.existsById(id)) {
-            return false;
-        }
+        if (!expensesRepository.existsById(id)) return false;
         expensesRepository.deleteById(id);
         return true;
     }
@@ -58,50 +121,16 @@ public class ExpensesService {
         return expensesRepository.findByProject(project);
     }
 
-    @Service
-    @RequiredArgsConstructor
-    public static class RevenueService {
-
-        private final RevenueRepository revenueRepository;
-
-        // ─── GET ALL ───
-        public List<Revenue> getAll() {
-            return revenueRepository.findAll();
-        }
-
-        // ─── GET BY ID ───
-        public Revenue getById(Long id) {
-            return revenueRepository.findById(id)
-                    .orElseThrow(() -> new RuntimeException("Revenue not found with id: " + id));
-        }
-
-        // ─── CREATE ───
-        public Revenue create(Revenue revenue) {
-            return revenueRepository.save(revenue);
-        }
-
-        // ─── UPDATE ───
-        public Revenue update(Long id, Revenue revenueDetails) {
-            Revenue revenue = getById(id);
-            revenue.setSource(revenueDetails.getSource());
-            revenue.setAmount(revenueDetails.getAmount());
-            revenue.setDate(revenueDetails.getDate());
-            revenue.setRecurring(revenueDetails.getRecurring());
-            revenue.setProject(revenueDetails.getProject());
-            revenue.setUser(revenueDetails.getUser());
-            return revenueRepository.save(revenue);
-        }
-
-        // ─── DELETE ───
-        public boolean delete(Long id) {
-            if (!revenueRepository.existsById(id)) return false;
-            revenueRepository.deleteById(id);
-            return true;
-        }
-
-        // ─── GET BY PROJECT ───
-        public List<Revenue> getByProject(Project project) {
-            return revenueRepository.findByProject(project);
-        }
+    // ─── MAPPER ───
+    private ExpensesResponseDTO toDTO(Expenses e) {
+        ExpensesResponseDTO dto = new ExpensesResponseDTO();
+        dto.setExpenseId(e.getExpenseId());
+        dto.setCategory(e.getCategory());
+        dto.setAmount(e.getAmount());
+        dto.setDate(e.getDate());
+        dto.setRecurring(e.getRecurring());
+        dto.setProjectId(e.getProject() != null ? e.getProject().getProjectId() : null);
+        dto.setUserId(e.getUser() != null ? e.getUser().getUserId() : null);
+        return dto;
     }
 }

@@ -1,14 +1,18 @@
+// tn.esprit.backendmawalni.controller/MicroloanController.java
 package tn.esprit.backendmawalni.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.MicroloanRequestDTO;
 import tn.esprit.backendmawalni.dto.MicroloanResponseDTO;
 import tn.esprit.backendmawalni.service.MicroloanService;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/microloans")
@@ -17,39 +21,146 @@ public class MicroloanController {
 
     private final MicroloanService microloanService;
 
-    // GET ALL
     @GetMapping
     public ResponseEntity<List<MicroloanResponseDTO>> getAllMicroloans() {
         return ResponseEntity.ok(microloanService.getAll());
     }
 
-    // GET ONE
+    @GetMapping("/my")
+    public ResponseEntity<?> getMyLoans() {
+        String email = currentEmail();
+        if (email == null)
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Authentication required."));
+
+        return ResponseEntity.ok(microloanService.getByUserEmail(email));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<MicroloanResponseDTO> getMicroloan(@PathVariable Long id) {
         return ResponseEntity.ok(microloanService.getById(id));
     }
 
-    // CREATE / ADD
+    // Méthode principale utilisée par Angular pour soumettre une demande
+    @PostMapping("/request")
+    public ResponseEntity<?> submitRequest(@RequestBody MicroloanRequestDTO dto) {
+        try {
+            String email = currentEmail();
+            if (email == null)
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("message", "Authentication required."));
+
+            System.out.println("📥 New microloan request received - ProjectId: "
+                    + dto.getProjectId() + " | Amount: " + dto.getAmount());
+
+            MicroloanResponseDTO created = microloanService.submitRequest(dto, email);
+            return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            return ResponseEntity.internalServerError().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // CLIENT — Modifier son propre microloan (seulement si PENDING)
+    // ══════════════════════════════════════════════════════════════════════════
+    @PutMapping("/{id}/my")
+    public ResponseEntity<?> updateMyLoan(@PathVariable Long id,
+                                          @RequestBody MicroloanRequestDTO dto) {
+        try {
+            String email = currentEmail();
+            if (email == null)
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("message", "Authentication required."));
+
+            MicroloanResponseDTO updated = microloanService.updateMyLoan(id, dto, email);
+            return ResponseEntity.ok(updated);
+        } catch (IllegalStateException ex) {
+            // Loan n'est pas PENDING
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", ex.getMessage()));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            return ResponseEntity.internalServerError().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // CLIENT — Supprimer son propre microloan (seulement si PENDING)
+    // ══════════════════════════════════════════════════════════════════════════
+    @DeleteMapping("/{id}/my")
+    public ResponseEntity<?> deleteMyLoan(@PathVariable Long id) {
+        try {
+            String email = currentEmail();
+            if (email == null)
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("message", "Authentication required."));
+
+            microloanService.deleteMyLoan(id, email);
+            return ResponseEntity.noContent().build();
+        } catch (IllegalStateException ex) {
+            // Loan n'est pas PENDING
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", ex.getMessage()));
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            return ResponseEntity.internalServerError().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    @PatchMapping("/{id}/approve")
+    public ResponseEntity<?> approveLoan(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        try {
+            Double rate = Double.parseDouble(body.get("interestRate").toString());
+            return ResponseEntity.ok(microloanService.approveLoan(id, rate));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    @PatchMapping("/{id}/reject")
+    public ResponseEntity<?> rejectLoan(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(microloanService.rejectLoan(id));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    @PutMapping("/{id}/confirm-plan")
+    public ResponseEntity<?> confirmPlan(@PathVariable Long id, @RequestBody MicroloanRequestDTO dto) {
+        try {
+            return ResponseEntity.ok(microloanService.confirmPlan(id, dto));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // Méthodes ADMIN
     @PostMapping
-    public ResponseEntity<MicroloanResponseDTO> addMicroloan(
-            @RequestBody MicroloanRequestDTO dto) {
-        MicroloanResponseDTO created = microloanService.create(dto);
-        return new ResponseEntity<>(created, HttpStatus.CREATED);
+    public ResponseEntity<MicroloanResponseDTO> addMicroloan(@RequestBody MicroloanRequestDTO dto) {
+        return new ResponseEntity<>(microloanService.create(dto), HttpStatus.CREATED);
     }
 
-    // UPDATE
     @PutMapping("/{id}")
-    public ResponseEntity<MicroloanResponseDTO> updateMicroloan(
-            @PathVariable Long id,
-            @RequestBody MicroloanRequestDTO dto) {
-        MicroloanResponseDTO updated = microloanService.update(id, dto);
-        return ResponseEntity.ok(updated);
+    public ResponseEntity<MicroloanResponseDTO> updateMicroloan(@PathVariable Long id, @RequestBody MicroloanRequestDTO dto) {
+        return ResponseEntity.ok(microloanService.update(id, dto));
     }
 
-    // DELETE
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteMicroloan(@PathVariable Long id) {
         microloanService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    private String currentEmail() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal()))
+            return null;
+        return auth.getName();
     }
 }

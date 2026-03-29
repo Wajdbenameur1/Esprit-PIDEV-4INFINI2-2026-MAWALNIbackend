@@ -26,6 +26,9 @@ public class BlockedAccount {
 
     private LocalDateTime endDate;
 
+    @Column(unique = true, nullable = false, length = 20)
+    private String rib;
+
     @Enumerated(EnumType.STRING)
     private BlockedAccountStatus status;
 

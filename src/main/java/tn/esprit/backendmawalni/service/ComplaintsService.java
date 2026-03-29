@@ -33,10 +33,26 @@ public class ComplaintsService {
                 .complaintDate(c.getComplaintDate())
                 .status(c.getStatus())
                 .userId(c.getUser() != null ? c.getUser().getUserId() : null)
+                .userName(c.getUser() != null ? c.getUser().getName() : null)
+                .userEmail(c.getUser() != null ? c.getUser().getEmail() : null)
                 .build();
     }
 
-    // ✅ CREATE (DTO in -> DTO out)
+    // CREATE by current logged-in user
+    public ComplaintResponseDTO addComplaintForCurrentUser(String userEmail, ComplaintRequestDTO dto) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new IllegalArgumentException("User not found with email: " + userEmail));
+
+        Complaints complaint = new Complaints();
+        complaint.setUser(user);
+        complaint.setContent(dto.getContent());
+        complaint.setComplaintDate(LocalDateTime.now());
+        complaint.setStatus(ComplaintStatus.PENDING);
+
+        return toDTO(complaintRepository.save(complaint));
+    }
+
+    // OLD CREATE (optional, keep it if needed elsewhere)
     public ComplaintResponseDTO addComplaint(Long userId, ComplaintRequestDTO dto) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
@@ -50,7 +66,7 @@ public class ComplaintsService {
         return toDTO(complaintRepository.save(complaint));
     }
 
-    // ✅ READ ALL
+    // READ ALL
     public List<ComplaintResponseDTO> getAllComplaints() {
         return complaintRepository.findAll()
                 .stream()
@@ -58,14 +74,14 @@ public class ComplaintsService {
                 .toList();
     }
 
-    // ✅ READ ONE
+    // READ ONE
     public ComplaintResponseDTO getComplaintById(Long id) {
         return complaintRepository.findById(id)
                 .map(this::toDTO)
                 .orElse(null);
     }
 
-    // ✅ UPDATE STATUS
+    // UPDATE STATUS
     public ComplaintResponseDTO updateComplaintStatus(Long id, ComplaintStatus status) {
         Complaints complaint = complaintRepository.findById(id).orElse(null);
         if (complaint == null) return null;
@@ -74,12 +90,12 @@ public class ComplaintsService {
         return toDTO(complaintRepository.save(complaint));
     }
 
-    // ✅ DELETE
+    // DELETE
     public void deleteComplaint(Long id) {
         complaintRepository.deleteById(id);
     }
 
-    // ✅ READ BY USER
+    // READ BY USER
     public List<ComplaintResponseDTO> getComplaintsByUser(Long userId) {
         return complaintRepository.findByUser_UserId(userId)
                 .stream()
@@ -87,22 +103,29 @@ public class ComplaintsService {
                 .toList();
     }
 
-    public static interface IAccountTransactionService {
+    // READ current logged-in user complaints
+    public List<ComplaintResponseDTO> getComplaintsByCurrentUser(String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new IllegalArgumentException("User not found with email: " + userEmail));
 
-        // Create
-        AccountTransactionDTO createTransaction(AccountTransactionDTO transactionDTO);
+        return complaintRepository.findByUser_UserId(user.getUserId())
+                .stream()
+                .map(this::toDTO)
+                .toList();
+    }
 
-        // Read
-        AccountTransactionDTO getTransactionById(Long id);
-        List<AccountTransactionDTO> getAllTransactions();
-        List<AccountTransactionDTO> getTransactionsBySupplierCard(Long supplierCardId);
-        List<AccountTransactionDTO> getTransactionsByType(TransactionType type);
-        List<AccountTransactionDTO> getTransactionsByDateRange(LocalDateTime startDate, LocalDateTime endDate);
+    public ComplaintResponseDTO updateComplaintForCurrentUser(Long id, String userEmail, ComplaintRequestDTO dto) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new IllegalArgumentException("User not found with email: " + userEmail));
 
-        // Update
-        AccountTransactionDTO updateTransaction(Long id, AccountTransactionDTO transactionDTO);
+        Complaints complaint = complaintRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Complaint not found"));
 
-        // Delete
-        void deleteTransaction(Long id);
+        if (complaint.getUser() == null || !complaint.getUser().getUserId().equals(user.getUserId())) {
+            throw new IllegalArgumentException("You are not allowed to update this complaint");
+        }
+
+        complaint.setContent(dto.getContent());
+        return toDTO(complaintRepository.save(complaint));
     }
 }

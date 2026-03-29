@@ -17,6 +17,8 @@ public class UserRequestDTO {
     private String address;
     private String numTelephone;
     private String photoUrl;
+    private String idCardPhotoUrl;
+    private String payslipPhotoUrl;
     private Role role;
     private Double salary;
     private UserStatus status;
