@@ -4,10 +4,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.dto.EarlyWithdrawalRequestDTO;
 import tn.esprit.backendmawalni.dto.EarlyWithdrawalResponseDTO;
+import tn.esprit.backendmawalni.dto.EarlyWithdrawalAdminResponseDTO;
 import tn.esprit.backendmawalni.entities.*;
+import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
 import tn.esprit.backendmawalni.repository.BlockedAccountRepository;
 import tn.esprit.backendmawalni.repository.EarlyWithdrawalRepository;
 import tn.esprit.backendmawalni.repository.RiskAssessmentRepository;
+import tn.esprit.backendmawalni.service.RevenueService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,25 +40,41 @@ public class EarlyWithdrawalService {
                 .build();
     }
 
+    private EarlyWithdrawalAdminResponseDTO toAdminDTO(EarlyWithdrawal ew) {
+        BlockedAccount ba = ew.getBlockedAccount();
+        User user = ba != null ? ba.getUser() : null;
+
+        return EarlyWithdrawalAdminResponseDTO.builder()
+                .withdrawalId(ew.getWithdrawalId())
+                .blockedAccountId(ba != null ? ba.getBlockedAccountId() : null)
+                .userId(user != null ? user.getUserId() : null)
+                .clientName(user != null ? user.getName() : "-")
+                .clientEmail(user != null ? user.getEmail() : "-")
+                .refundedAmount(ew.getRefundedAmount())
+                .appliedInterestRate(ew.getAppliedInterestRate())
+                .withdrawalDate(ew.getWithdrawalDate())
+                .build();
+    }
+
+    public List<EarlyWithdrawalAdminResponseDTO> getAllForAdmin() {
+        return repo.findAll().stream().map(this::toAdminDTO).toList();
+    }
+
     // CREATE (OneToOne: blockedAccount can have only one earlyWithdrawal)
     public EarlyWithdrawalResponseDTO add(Long blockedAccountId, EarlyWithdrawalRequestDTO dto) {
 
         BlockedAccount ba = blockedRepo.findById(blockedAccountId)
                 .orElseThrow(() -> new IllegalArgumentException("BlockedAccount not found"));
 
-        // if already exists -> either throw OR update existing
+
+        if (ba.getStatus() != BlockedAccountStatus.ACTIVE) {
+            throw new IllegalStateException("Early withdrawal is allowed only for ACTIVE blocked accounts");
+        }
+
+        // if already exists -> throw
         EarlyWithdrawal existing = repo.findByBlockedAccount_BlockedAccountId(blockedAccountId);
         if (existing != null) {
-            // Option A: throw (strict one-to-one)
             throw new IllegalStateException("EarlyWithdrawal already exists for this BlockedAccount");
-
-            // Option B (بدل throw): تعمل update تلقائي (comment throw وفكّ comment هذا)
-            /*
-            existing.setRefundedAmount(dto.getRefundedAmount());
-            existing.setAppliedInterestRate(dto.getAppliedInterestRate());
-            existing.setWithdrawalDate(dto.getWithdrawalDate() != null ? dto.getWithdrawalDate() : existing.getWithdrawalDate());
-            return toDTO(repo.save(existing));
-            */
         }
 
         EarlyWithdrawal ew = new EarlyWithdrawal();
@@ -64,7 +83,13 @@ public class EarlyWithdrawalService {
         ew.setAppliedInterestRate(dto.getAppliedInterestRate());
         ew.setWithdrawalDate(dto.getWithdrawalDate() != null ? dto.getWithdrawalDate() : LocalDateTime.now());
 
-        return toDTO(repo.save(ew));
+        EarlyWithdrawal saved = repo.save(ew);
+
+
+        ba.setStatus(BlockedAccountStatus.WITHDRAWN_EARLY);
+        blockedRepo.save(ba);
+
+        return toDTO(saved);
     }
 
     // READ ALL
@@ -122,23 +147,18 @@ public class EarlyWithdrawalService {
             risk.setCashFlow(cashFlow);
             risk.setAssessmentDate(LocalDate.now());
 
-            // ⚠️ Ici tu peux ajouter d'autres calculs : debtRatio, salary, creditScore, sectorRisk, etc.
-
             return riskRepository.save(risk);
         }
 
-        // ─── GET ALL ───
         public List<RiskAssessment> getAll() {
             return riskRepository.findAll();
         }
 
-        // Optionnel : GET BY ID
         public RiskAssessment getById(Long id) {
             return riskRepository.findById(id)
                     .orElseThrow(() -> new RuntimeException("RiskAssessment not found with id: " + id));
         }
 
-        // Optionnel : DELETE
         public boolean delete(Long id) {
             if (!riskRepository.existsById(id)) return false;
             riskRepository.deleteById(id);

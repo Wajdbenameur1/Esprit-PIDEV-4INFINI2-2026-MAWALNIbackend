@@ -17,4 +17,6 @@ public class ComplaintResponseDTO {
     private LocalDateTime complaintDate;
     private ComplaintStatus status;
     private Long userId;
+    private String userName;
+    private String userEmail;
 }

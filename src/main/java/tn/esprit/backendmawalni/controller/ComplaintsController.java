@@ -1,5 +1,6 @@
 package tn.esprit.backendmawalni.controller;
 
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.ComplaintRequestDTO;
 import tn.esprit.backendmawalni.dto.ComplaintResponseDTO;
@@ -19,11 +20,12 @@ public class ComplaintsController {
         this.complaintsService = complaintsService;
     }
 
-    // CREATE
-    @PostMapping("/add/{userId}")
-    public ComplaintResponseDTO addComplaint(@PathVariable Long userId,
-                                             @RequestBody ComplaintRequestDTO complaint) {
-        return complaintsService.addComplaint(userId, complaint);
+    // CREATE for current logged-in user
+    @PostMapping("/add")
+    public ComplaintResponseDTO addComplaint(@RequestBody ComplaintRequestDTO complaint,
+                                             Authentication authentication) {
+        String userEmail = authentication.getName();
+        return complaintsService.addComplaintForCurrentUser(userEmail, complaint);
     }
 
     // READ ALL
@@ -51,9 +53,24 @@ public class ComplaintsController {
         complaintsService.deleteComplaint(id);
     }
 
-    // READ BY USER
+    // READ current logged-in user complaints
+    @GetMapping("/my-complaints")
+    public List<ComplaintResponseDTO> getMyComplaints(Authentication authentication) {
+        String userEmail = authentication.getName();
+        return complaintsService.getComplaintsByCurrentUser(userEmail);
+    }
+
+    // READ BY USER (admin or old usage)
     @GetMapping("/user/{userId}")
     public List<ComplaintResponseDTO> getComplaintsByUser(@PathVariable Long userId) {
         return complaintsService.getComplaintsByUser(userId);
+    }
+
+    @PutMapping("/update/{id}")
+    public ComplaintResponseDTO updateComplaint(@PathVariable Long id,
+                                                @RequestBody ComplaintRequestDTO complaint,
+                                                Authentication authentication) {
+        String userEmail = authentication.getName();
+        return complaintsService.updateComplaintForCurrentUser(id, userEmail, complaint);
     }
 }

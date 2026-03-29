@@ -1,18 +1,18 @@
 package tn.esprit.backendmawalni.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import tn.esprit.backendmawalni.entities.Document;
 
 import java.util.List;
 
 public interface DocumentRepository extends JpaRepository<Document, Long> {
 
-    // 1️⃣ Récupérer tous les documents d’un projet spécifique
     List<Document> findByProject_ProjectId(Long projectId);
 
-    // 2️⃣ Récupérer un document par son ID (déjà fourni par JpaRepository)
-    // Optional<Document> findById(Long documentId); ← JpaRepository le fournit déjà
-
-    // 3️⃣ Récupérer tous les documents (déjà fourni par JpaRepository)
-    // List<Document> findAll(); ← JpaRepository le fournit déjà
+    @Modifying
+    @Query("DELETE FROM Document d WHERE d.project.projectId = :projectId")
+    void deleteByProjectId(@Param("projectId") Long projectId);
 }

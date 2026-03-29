@@ -1,11 +1,9 @@
 package tn.esprit.backendmawalni.dto;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 import java.time.LocalDateTime;
 
-@Getter
-@Setter
+@Data
 public class ProjectResponseDTO {
 
     private Long projectId;
@@ -19,6 +17,14 @@ public class ProjectResponseDTO {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private String dynamicFields;
-    private Long creditPackId;
 
+    private CreditPackDTO creditPack;
+
+    @Data
+    public static class CreditPackDTO {
+        private Long packId;
+        private String name;
+        private String sector;          // ✅ AJOUT — champ manquant
+        private Double maxRatioOnSalary;
+    }
 }

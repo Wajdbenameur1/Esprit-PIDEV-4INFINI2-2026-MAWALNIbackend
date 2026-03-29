@@ -8,4 +8,5 @@ import java.util.List;
 
 public interface ExpensesRepository extends JpaRepository<Expenses, Long> {
     List<Expenses> findByProject(Project project);
+    void deleteByProject_ProjectId(Long projectId);
 }

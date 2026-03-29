@@ -19,7 +19,11 @@ public class ServiceController {
         this.serviceService = serviceService;
     }
 
-    // POST /api/services?partnerEntrepriseId=1
+    /**
+     * POST /api/services?partnerEntrepriseId=1
+     * partnerEntrepriseId est choisi par l'utilisateur depuis le dropdown
+     * (liste filtrée sur ses propres partenaires côté frontend).
+     */
     @PostMapping
     public ResponseEntity<Service> createService(
             @Valid @RequestBody Service service,

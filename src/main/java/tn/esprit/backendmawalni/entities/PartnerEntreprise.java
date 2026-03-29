@@ -46,7 +46,6 @@ public class PartnerEntreprise {
     )
     private String rib;
 
-    @NotNull(message = "L'utilisateur est obligatoire")
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "user_id", nullable = false)
     @JsonIgnoreProperties({"partnerEntreprises", "password", "salary",
