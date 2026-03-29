@@ -11,4 +11,6 @@ public interface BlockedAccountRepository extends JpaRepository<BlockedAccount, 
     List<BlockedAccount> findByUser_UserId(Long userId);
 
     List<BlockedAccount> findByStatusAndEndDateBefore(BlockedAccountStatus status, LocalDateTime dateTime);
+
+    boolean existsByRib(String rib);
 }

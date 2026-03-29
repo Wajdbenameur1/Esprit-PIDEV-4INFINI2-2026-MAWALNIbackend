@@ -1,23 +1,17 @@
 package tn.esprit.backendmawalni.service;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.dto.BlockedAccountRequestDTO;
 import tn.esprit.backendmawalni.dto.BlockedAccountResponseDTO;
-import tn.esprit.backendmawalni.dto.ProjectRequestDTO;
-import tn.esprit.backendmawalni.dto.ProjectResponseDTO;
 import tn.esprit.backendmawalni.entities.BlockedAccount;
-import tn.esprit.backendmawalni.entities.Project;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
 import tn.esprit.backendmawalni.repository.BlockedAccountRepository;
-import tn.esprit.backendmawalni.repository.CreditPackRepository;
-import tn.esprit.backendmawalni.repository.ProjectRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Random;
 
 @Service
 public class BlockedAccountService {
@@ -47,6 +41,7 @@ public class BlockedAccountService {
                     .interestRate(ba.getInterestRate())
                     .startDate(ba.getStartDate())
                     .endDate(ba.getEndDate())
+                    .rib(ba.getRib())
                     .status(ba.getStatus())
                     .userId(ba.getUser() != null ? ba.getUser().getUserId() : null)
                     .clientName(ba.getUser() != null ? ba.getUser().getName() : "-")
@@ -87,6 +82,21 @@ public class BlockedAccountService {
         }
 
         return rate;
+    }
+
+    private String generateUniqueRib() {
+        Random random = new Random();
+        String rib;
+
+        do {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 20; i++) {
+                sb.append(random.nextInt(10));
+            }
+            rib = sb.toString();
+        } while (blockedAccountRepository.existsByRib(rib));
+
+        return rib;
     }
 
     private void closeExpiredBlockedAccounts() {
@@ -131,12 +141,13 @@ public class BlockedAccountService {
             ba.setEndDate(startDate.plusMonths(dto.getDurationMonths()));
         }
 
+        ba.setRib(generateUniqueRib());
         ba.setStatus(BlockedAccountStatus.PENDING);
 
         return toDTO(blockedAccountRepository.save(ba));
     }
 
-    // OLD CREATE kept for admin or old usage if needed
+    // Optional old create
     public BlockedAccountResponseDTO addBlockedAccount(Long userId, BlockedAccountRequestDTO dto) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
@@ -156,6 +167,7 @@ public class BlockedAccountService {
             ba.setEndDate(startDate.plusMonths(dto.getDurationMonths()));
         }
 
+        ba.setRib(generateUniqueRib());
         ba.setStatus(BlockedAccountStatus.PENDING);
 
         return toDTO(blockedAccountRepository.save(ba));
@@ -222,6 +234,10 @@ public class BlockedAccountService {
             ba.setStatus(BlockedAccountStatus.PENDING);
         }
 
+        if (ba.getRib() == null || ba.getRib().isBlank()) {
+            ba.setRib(generateUniqueRib());
+        }
+
         return toDTO(blockedAccountRepository.save(ba));
     }
 
@@ -273,105 +289,6 @@ public class BlockedAccountService {
             System.out.println("ERROR IN getByCurrentUser() FOR EMAIL = " + userEmail);
             e.printStackTrace();
             throw e;
-        }
-    }
-
-    @Service
-    @RequiredArgsConstructor
-    public static class ProjectService {
-
-        private final ProjectRepository projectRepository;
-        private final CreditPackRepository creditPackRepository;
-
-        public List<ProjectResponseDTO> getAll() {
-            return projectRepository.findAll()
-                    .stream()
-                    .map(this::toResponseDto)
-                    .collect(Collectors.toList());
-        }
-
-        public ProjectResponseDTO getById(Long id) {
-            Project project = projectRepository.findById(id)
-                    .orElseThrow(() -> new RuntimeException("Project not found with id: " + id));
-            return toResponseDto(project);
-        }
-
-        public ProjectResponseDTO create(ProjectRequestDTO dto) {
-            Project project = toEntity(dto);
-            project.setCreatedAt(LocalDateTime.now());
-            project.setUpdatedAt(LocalDateTime.now());
-            return toResponseDto(projectRepository.save(project));
-        }
-
-        public ProjectResponseDTO update(Long id, ProjectRequestDTO dto) {
-            Project project = projectRepository.findById(id)
-                    .orElseThrow(() -> new RuntimeException("Project not found with id: " + id));
-
-            updateEntity(project, dto);
-            project.setUpdatedAt(LocalDateTime.now());
-
-            return toResponseDto(projectRepository.save(project));
-        }
-
-        public boolean delete(Long id) {
-            if (!projectRepository.existsById(id)) return false;
-            projectRepository.deleteById(id);
-            return true;
-        }
-
-        private Project toEntity(ProjectRequestDTO dto) {
-            Project p = new Project();
-            p.setProjectName(dto.getProjectName());
-            p.setStatus(dto.getStatus());
-            p.setCalculatedMaxAmount(dto.getCalculatedMaxAmount());
-            p.setRequestDate(dto.getRequestDate());
-            p.setDecisionDate(dto.getDecisionDate());
-            p.setClientConfirmation(dto.getClientConfirmation());
-            p.setAdminComment(dto.getAdminComment());
-            p.setDynamicFields(dto.getDynamicFields());
-
-            if (dto.getCreditPackId() != null) {
-                p.setCreditPack(
-                        creditPackRepository.findById(dto.getCreditPackId())
-                                .orElseThrow(() -> new RuntimeException("CreditPack not found with id: " + dto.getCreditPackId()))
-                );
-            }
-            return p;
-        }
-
-        private void updateEntity(Project p, ProjectRequestDTO dto) {
-            p.setProjectName(dto.getProjectName());
-            p.setStatus(dto.getStatus());
-            p.setCalculatedMaxAmount(dto.getCalculatedMaxAmount());
-            p.setRequestDate(dto.getRequestDate());
-            p.setDecisionDate(dto.getDecisionDate());
-            p.setClientConfirmation(dto.getClientConfirmation());
-            p.setAdminComment(dto.getAdminComment());
-            p.setDynamicFields(dto.getDynamicFields());
-
-            if (dto.getCreditPackId() != null) {
-                p.setCreditPack(
-                        creditPackRepository.findById(dto.getCreditPackId())
-                                .orElseThrow(() -> new RuntimeException("CreditPack not found with id: " + dto.getCreditPackId()))
-                );
-            }
-        }
-
-        private ProjectResponseDTO toResponseDto(Project p) {
-            ProjectResponseDTO dto = new ProjectResponseDTO();
-            dto.setProjectId(p.getProjectId());
-            dto.setProjectName(p.getProjectName());
-            dto.setStatus(p.getStatus());
-            dto.setCalculatedMaxAmount(p.getCalculatedMaxAmount());
-            dto.setRequestDate(p.getRequestDate());
-            dto.setDecisionDate(p.getDecisionDate());
-            dto.setClientConfirmation(p.getClientConfirmation());
-            dto.setAdminComment(p.getAdminComment());
-            dto.setCreatedAt(p.getCreatedAt());
-            dto.setUpdatedAt(p.getUpdatedAt());
-            dto.setDynamicFields(p.getDynamicFields());
-            dto.setCreditPackId(p.getCreditPack() != null ? p.getCreditPack().getPackId() : null);
-            return dto;
         }
     }
 }

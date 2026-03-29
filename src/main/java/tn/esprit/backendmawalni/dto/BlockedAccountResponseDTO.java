@@ -20,6 +20,7 @@ public class BlockedAccountResponseDTO {
     private Double interestRate;
     private LocalDateTime startDate;
     private LocalDateTime endDate;
+    private String rib;
     private BlockedAccountStatus status;
     private Long userId;
     private String clientName;
