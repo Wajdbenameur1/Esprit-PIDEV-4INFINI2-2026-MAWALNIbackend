@@ -2,17 +2,16 @@ package tn.esprit.backendmawalni.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import tn.esprit.backendmawalni.dto.ServiceDTO;
 import tn.esprit.backendmawalni.entities.PartnerEntreprise;
 import tn.esprit.backendmawalni.entities.Service;
-import tn.esprit.backendmawalni.repository.CommandRepository;
-import tn.esprit.backendmawalni.repository.LineOrderRepository;
-import tn.esprit.backendmawalni.repository.PartnerEntrepriseRepository;
-import tn.esprit.backendmawalni.repository.PaymentRepository;
-import tn.esprit.backendmawalni.repository.ServiceRepository;
+import tn.esprit.backendmawalni.repository.*;
 import tn.esprit.backendmawalni.service.IServiceService;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @org.springframework.stereotype.Service
 @RequiredArgsConstructor
@@ -25,56 +24,90 @@ public class ServiceServiceImpl implements IServiceService {
     private final LineOrderRepository         lineOrderRepository;
     private final PaymentRepository           paymentRepository;
 
+    // ─── Mapping Entity → DTO ────────────────────────────────────────────────
+    private ServiceDTO toDTO(Service s) {
+        return ServiceDTO.builder()
+                .serviceId(s.getServiceId())
+                .nameService(s.getNameService())
+                .description(s.getDescription())
+                .price(s.getPrice())
+                .createdAt(s.getCreatedAt())
+                .partnerEntrepriseId(s.getPartnerEntreprise() != null
+                        ? s.getPartnerEntreprise().getPartnerEntrepriseId() : null)
+                .partnerName(s.getPartnerEntreprise() != null
+                        ? s.getPartnerEntreprise().getIdentification() : null)
+                .partnerSector(s.getPartnerEntreprise() != null
+                        ? s.getPartnerEntreprise().getSector() : null)
+                .build();
+    }
+
+    // ─── Mapping DTO → Entity ────────────────────────────────────────────────
+    private Service toEntity(ServiceDTO dto) {
+        Service s = new Service();
+        s.setNameService(dto.getNameService());
+        s.setDescription(dto.getDescription());
+        s.setPrice(dto.getPrice());
+        return s;
+    }
+
     @Override
-    public Service createService(Service service, Long partnerEntrepriseId) {
+    public ServiceDTO createService(ServiceDTO dto, Long partnerEntrepriseId) {
         log.info("Création du service '{}' pour le partenaire ID: {}",
-                service.getNameService(), partnerEntrepriseId);
+                dto.getNameService(), partnerEntrepriseId);
 
         PartnerEntreprise partner = partnerEntrepriseRepository.findById(partnerEntrepriseId)
                 .orElseThrow(() -> new RuntimeException(
                         "PartnerEntreprise not found with id: " + partnerEntrepriseId));
 
-        service.setPartnerEntreprise(partner);
-        service.setCreatedAt(LocalDateTime.now());
+        Service entity = toEntity(dto);
+        entity.setPartnerEntreprise(partner);
+        entity.setCreatedAt(LocalDateTime.now());
 
-        Service saved = serviceRepository.save(service);
-        log.info("Service créé avec succès, ID: {}", saved.getServiceId());
-        return saved;
+        Service saved = serviceRepository.save(entity);
+        log.info("Service créé, ID: {}", saved.getServiceId());
+        return toDTO(saved);
     }
 
     @Override
-    public Service getServiceById(Long id) {
-        return serviceRepository.findById(id)
+    public ServiceDTO getServiceById(Long id) {
+        return toDTO(serviceRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Service not found with id: " + id)));
+    }
+
+    @Override
+    public List<ServiceDTO> getAllServices() {
+        return serviceRepository.findAll().stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<ServiceDTO> getServicesByPartnerEntrepriseId(Long partnerEntrepriseId) {
+        return serviceRepository.findByPartnerEntrepriseId(partnerEntrepriseId)
+                .stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<ServiceDTO> searchServicesByName(String name) {
+        return serviceRepository.findByNameServiceContainingIgnoreCase(name)
+                .stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
+    @Override
+    public ServiceDTO updateService(Long id, ServiceDTO dto) {
+        Service existing = serviceRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Service not found with id: " + id));
-    }
 
-    @Override
-    public List<Service> getAllServices() {
-        return serviceRepository.findAll();
-    }
+        if (dto.getNameService()  != null) existing.setNameService(dto.getNameService());
+        if (dto.getDescription()  != null) existing.setDescription(dto.getDescription());
+        if (dto.getPrice()        != null) existing.setPrice(dto.getPrice());
 
-    @Override
-    public List<Service> getServicesByPartnerEntrepriseId(Long partnerEntrepriseId) {
-        return serviceRepository.findByPartnerEntrepriseId(partnerEntrepriseId);
-    }
-
-    @Override
-    public List<Service> searchServicesByName(String name) {
-        return serviceRepository.findByNameServiceContainingIgnoreCase(name);
-    }
-
-    @Override
-    public Service updateService(Long id, Service service) {
-        Service existing = getServiceById(id);
-        if (service.getNameService() != null) existing.setNameService(service.getNameService());
-        if (service.getDescription() != null) existing.setDescription(service.getDescription());
-        if (service.getPrice()       != null) existing.setPrice(service.getPrice());
-        return serviceRepository.save(existing);
+        return toDTO(serviceRepository.save(existing));
     }
 
     @Override
     public void deleteService(Long id) {
-        Service service = getServiceById(id);
+        Service service = serviceRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Service not found with id: " + id));
+
         lineOrderRepository.findByServiceServiceId(id)
                 .forEach(lineOrderRepository::delete);
         commandRepository.findByServiceServiceId(id).forEach(command -> {
@@ -83,6 +116,6 @@ public class ServiceServiceImpl implements IServiceService {
             commandRepository.delete(command);
         });
         serviceRepository.delete(service);
-        log.info("Service supprimé avec succès, ID: {}", id);
+        log.info("Service supprimé, ID: {}", id);
     }
 }

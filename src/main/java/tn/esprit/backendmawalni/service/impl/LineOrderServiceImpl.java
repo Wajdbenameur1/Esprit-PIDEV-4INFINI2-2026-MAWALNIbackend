@@ -3,12 +3,16 @@ package tn.esprit.backendmawalni.service.impl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tn.esprit.backendmawalni.dto.LineOrderDTO;
 import tn.esprit.backendmawalni.entities.LineOrder;
+import tn.esprit.backendmawalni.repository.CommandRepository;
 import tn.esprit.backendmawalni.repository.LineOrderRepository;
+import tn.esprit.backendmawalni.repository.ServiceRepository;
 import tn.esprit.backendmawalni.service.ILineOrderService;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -16,92 +20,95 @@ import java.util.List;
 public class LineOrderServiceImpl implements ILineOrderService {
 
     private final LineOrderRepository lineOrderRepository;
+    private final CommandRepository   commandRepository;
+    private final ServiceRepository   serviceRepository;
 
-    @Override
-    public LineOrder createLineOrder(LineOrder lineOrder) {
-        log.info("Création d'une nouvelle ligne de commande");
+    // ─── Mapping Entity → DTO ────────────────────────────────────────────────
+    private LineOrderDTO toDTO(LineOrder l) {
+        return LineOrderDTO.builder()
+                .lineOrderId(l.getLineOrderId())
+                .quantity(l.getQuantity())
+                .unitPrice(l.getUnitPrice())
+                .totalPrice(l.getTotalPrice())
+                .commandId(l.getCommand() != null ? l.getCommand().getCommandId() : null)
+                .serviceId(l.getService() != null ? l.getService().getServiceId() : null)
+                .serviceName(l.getService() != null ? l.getService().getNameService() : null)
+                .build();
+    }
 
-        // Calculer le prix total (quantité * prix unitaire)
-        if (lineOrder.getQuantity() != null && lineOrder.getUnitPrice() != null) {
-            BigDecimal total = lineOrder.getUnitPrice()
-                    .multiply(BigDecimal.valueOf(lineOrder.getQuantity()));
-            lineOrder.setTotalPrice(total);
+    // ─── Mapping DTO → Entity ────────────────────────────────────────────────
+    private LineOrder toEntity(LineOrderDTO dto) {
+        LineOrder l = new LineOrder();
+        l.setQuantity(dto.getQuantity());
+        l.setUnitPrice(dto.getUnitPrice());
+        if (dto.getCommandId() != null) {
+            l.setCommand(commandRepository.findById(dto.getCommandId())
+                    .orElseThrow(() -> new RuntimeException("Command not found: " + dto.getCommandId())));
         }
-
-        LineOrder savedLineOrder = lineOrderRepository.save(lineOrder);
-        log.info("Ligne de commande créée avec succès, ID: {}", savedLineOrder.getLineOrderId());
-        return savedLineOrder;
-    }
-
-    @Override
-    public LineOrder getLineOrderById(Long id) {
-        log.info("Récupération de la ligne de commande avec ID: {}", id);
-        return lineOrderRepository.findById(id)
-                .orElseThrow(() -> {
-                    log.error("Ligne de commande non trouvée avec l'ID: {}", id);
-                    return new RuntimeException("LineOrder not found with id: " + id);
-                });
-    }
-
-    @Override
-    public List<LineOrder> getAllLineOrders() {
-        log.info("Récupération de toutes les lignes de commande");
-        List<LineOrder> lineOrders = lineOrderRepository.findAll();
-        log.info("Nombre de lignes de commande trouvées: {}", lineOrders.size());
-        return lineOrders;
-    }
-
-    @Override
-    public List<LineOrder> getLineOrdersByCommandId(Long commandId) {
-        log.info("Récupération des lignes de commande pour la commande ID: {}", commandId);
-
-        // ← LIGNE CORRIGÉE : on utilise le nom réel de la méthode du repository
-        List<LineOrder> lineOrders = lineOrderRepository.findByCommandCommandId(commandId);
-
-        log.info("Nombre de lignes de commande trouvées: {}", lineOrders.size());
-        return lineOrders;
-    }
-
-    @Override
-    public List<LineOrder> getLineOrdersByServiceId(Long serviceId) {
-        log.info("Récupération des lignes de commande pour le service ID: {}", serviceId);
-
-        // ← LIGNE CORRIGÉE : on utilise le nom réel de la méthode du repository
-        List<LineOrder> lineOrders = lineOrderRepository.findByServiceServiceId(serviceId);
-
-        log.info("Nombre de lignes de commande trouvées: {}", lineOrders.size());
-        return lineOrders;
-    }
-
-    @Override
-    public LineOrder updateLineOrder(Long id, LineOrder lineOrder) {
-        log.info("Mise à jour de la ligne de commande avec ID: {}", id);
-        LineOrder existingLineOrder = getLineOrderById(id);
-
-        if (lineOrder.getQuantity() != null) {
-            existingLineOrder.setQuantity(lineOrder.getQuantity());
+        if (dto.getServiceId() != null) {
+            l.setService(serviceRepository.findById(dto.getServiceId())
+                    .orElseThrow(() -> new RuntimeException("Service not found: " + dto.getServiceId())));
         }
-        if (lineOrder.getUnitPrice() != null) {
-            existingLineOrder.setUnitPrice(lineOrder.getUnitPrice());
-        }
+        return l;
+    }
 
-        // Recalculer le prix total si quantité ou prix unitaire changent
-        if (existingLineOrder.getQuantity() != null && existingLineOrder.getUnitPrice() != null) {
-            BigDecimal total = existingLineOrder.getUnitPrice()
-                    .multiply(BigDecimal.valueOf(existingLineOrder.getQuantity()));
-            existingLineOrder.setTotalPrice(total);
+    private BigDecimal calculateTotal(Integer quantity, BigDecimal unitPrice) {
+        if (quantity != null && unitPrice != null) {
+            return unitPrice.multiply(BigDecimal.valueOf(quantity));
         }
+        return BigDecimal.ZERO;
+    }
 
-        LineOrder updatedLineOrder = lineOrderRepository.save(existingLineOrder);
-        log.info("Ligne de commande mise à jour avec succès, ID: {}", updatedLineOrder.getLineOrderId());
-        return updatedLineOrder;
+    @Override
+    public LineOrderDTO createLineOrder(LineOrderDTO dto) {
+        log.info("Création d'une ligne de commande");
+        LineOrder entity = toEntity(dto);
+        entity.setTotalPrice(calculateTotal(dto.getQuantity(), dto.getUnitPrice()));
+        LineOrder saved = lineOrderRepository.save(entity);
+        log.info("Ligne créée, ID: {}", saved.getLineOrderId());
+        return toDTO(saved);
+    }
+
+    @Override
+    public LineOrderDTO getLineOrderById(Long id) {
+        return toDTO(lineOrderRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("LineOrder not found: " + id)));
+    }
+
+    @Override
+    public List<LineOrderDTO> getAllLineOrders() {
+        return lineOrderRepository.findAll().stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<LineOrderDTO> getLineOrdersByCommandId(Long commandId) {
+        return lineOrderRepository.findByCommandCommandId(commandId)
+                .stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<LineOrderDTO> getLineOrdersByServiceId(Long serviceId) {
+        return lineOrderRepository.findByServiceServiceId(serviceId)
+                .stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
+    @Override
+    public LineOrderDTO updateLineOrder(Long id, LineOrderDTO dto) {
+        LineOrder existing = lineOrderRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("LineOrder not found: " + id));
+
+        if (dto.getQuantity()  != null) existing.setQuantity(dto.getQuantity());
+        if (dto.getUnitPrice() != null) existing.setUnitPrice(dto.getUnitPrice());
+
+        existing.setTotalPrice(calculateTotal(existing.getQuantity(), existing.getUnitPrice()));
+        return toDTO(lineOrderRepository.save(existing));
     }
 
     @Override
     public void deleteLineOrder(Long id) {
-        log.info("Suppression de la ligne de commande avec ID: {}", id);
-        LineOrder lineOrder = getLineOrderById(id);
-        lineOrderRepository.delete(lineOrder);
-        log.info("Ligne de commande supprimée avec succès, ID: {}", id);
+        LineOrder l = lineOrderRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("LineOrder not found: " + id));
+        lineOrderRepository.delete(l);
+        log.info("Ligne supprimée, ID: {}", id);
     }
 }

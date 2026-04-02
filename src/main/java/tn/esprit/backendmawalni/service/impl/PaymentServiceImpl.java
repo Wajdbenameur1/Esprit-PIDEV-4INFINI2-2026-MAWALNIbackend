@@ -3,13 +3,16 @@ package tn.esprit.backendmawalni.service.impl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tn.esprit.backendmawalni.dto.PaymentDTO;
 import tn.esprit.backendmawalni.entities.Payment;
 import tn.esprit.backendmawalni.entities.enums.PaymentStatus;
+import tn.esprit.backendmawalni.repository.CommandRepository;
 import tn.esprit.backendmawalni.repository.PaymentRepository;
 import tn.esprit.backendmawalni.service.IPaymentService;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -17,111 +20,108 @@ import java.util.List;
 public class PaymentServiceImpl implements IPaymentService {
 
     private final PaymentRepository paymentRepository;
+    private final CommandRepository commandRepository;
 
-    @Override
-    public Payment createPayment(Payment payment) {
-        log.info("Création d'un nouveau paiement (par carte)");
-        payment.setCreatedAt(LocalDateTime.now());
+    // ─── Mapping Entity → DTO ────────────────────────────────────────────────
+    private PaymentDTO toDTO(Payment p) {
+        return PaymentDTO.builder()
+                .paymentId(p.getPaymentId())
+                .amount(p.getAmount())
+                .currency(p.getCurrency())
+                .transactionId(p.getTransactionId())
+                .feeProvider(p.getFeeProvider())
+                .tax(p.getTax())
+                .status(p.getStatus() != null ? p.getStatus().name() : null)
+                .createdAt(p.getCreatedAt())
+                .commandId(p.getCommand() != null ? p.getCommand().getCommandId() : null)
+                .build();
+    }
 
-        if (payment.getStatus() == null) {
-            payment.setStatus(PaymentStatus.PENDING);
+    // ─── Mapping DTO → Entity ────────────────────────────────────────────────
+    private Payment toEntity(PaymentDTO dto) {
+        Payment p = new Payment();
+        p.setAmount(dto.getAmount());
+        p.setCurrency(dto.getCurrency() != null ? dto.getCurrency() : "TND");
+        p.setTransactionId(dto.getTransactionId());
+        p.setFeeProvider(dto.getFeeProvider());
+        p.setTax(dto.getTax());
+        if (dto.getStatus() != null) {
+            p.setStatus(PaymentStatus.valueOf(dto.getStatus()));
+        } else {
+            p.setStatus(PaymentStatus.PENDING);
         }
-        if (payment.getCurrency() == null || payment.getCurrency().isEmpty()) {
-            payment.setCurrency("TND");
+        if (dto.getCommandId() != null) {
+            p.setCommand(commandRepository.findById(dto.getCommandId())
+                    .orElseThrow(() -> new RuntimeException("Command not found: " + dto.getCommandId())));
         }
-
-        Payment savedPayment = paymentRepository.save(payment);
-        log.info("Paiement créé avec succès, ID: {}", savedPayment.getPaymentId());
-        return savedPayment;
+        return p;
     }
 
     @Override
-    public Payment getPaymentById(Long id) {
-        log.info("Récupération du paiement avec ID: {}", id);
-        return paymentRepository.findById(id)
-                .orElseThrow(() -> {
-                    log.error("Paiement non trouvé avec l'ID: {}", id);
-                    return new RuntimeException("Payment not found with id: " + id);
-                });
+    public PaymentDTO createPayment(PaymentDTO dto) {
+        log.info("Création d'un paiement pour commandId: {}", dto.getCommandId());
+        Payment entity = toEntity(dto);
+        entity.setCreatedAt(LocalDateTime.now());
+        Payment saved = paymentRepository.save(entity);
+        log.info("Paiement créé, ID: {}", saved.getPaymentId());
+        return toDTO(saved);
     }
 
     @Override
-    public List<Payment> getAllPayments() {
-        log.info("Récupération de tous les paiements");
-        List<Payment> payments = paymentRepository.findAll();
-        log.info("Nombre de paiements trouvés: {}", payments.size());
-        return payments;
+    public PaymentDTO getPaymentById(Long id) {
+        return toDTO(paymentRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Payment not found: " + id)));
     }
 
     @Override
-    public Payment getPaymentByCommandId(Long commandId) {
-        log.info("Récupération du paiement pour la commande ID: {}", commandId);
-        return paymentRepository.findByCommandId(commandId)
-                .orElseThrow(() -> {
-                    log.error("Paiement non trouvé pour la commande ID: {}", commandId);
-                    return new RuntimeException("Payment not found for command id: " + commandId);
-                });
+    public List<PaymentDTO> getAllPayments() {
+        return paymentRepository.findAll().stream().map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
-    public Payment getPaymentByTransactionId(String transactionId) {
-        log.info("Récupération du paiement avec transaction ID: {}", transactionId);
-        return paymentRepository.findByTransactionId(transactionId)
-                .orElseThrow(() -> {
-                    log.error("Paiement non trouvé avec transaction ID: {}", transactionId);
-                    return new RuntimeException("Payment not found with transaction id: " + transactionId);
-                });
+    public PaymentDTO getPaymentByCommandId(Long commandId) {
+        return toDTO(paymentRepository.findByCommandId(commandId)
+                .orElseThrow(() -> new RuntimeException("Payment not found for command: " + commandId)));
     }
 
     @Override
-    public List<Payment> getPaymentsByStatus(PaymentStatus status) {
-        log.info("Récupération des paiements avec le statut: {}", status);
-        List<Payment> payments = paymentRepository.findByStatus(status);
-        log.info("Nombre de paiements trouvés: {}", payments.size());
-        return payments;
+    public PaymentDTO getPaymentByTransactionId(String transactionId) {
+        return toDTO(paymentRepository.findByTransactionId(transactionId)
+                .orElseThrow(() -> new RuntimeException("Payment not found for transaction: " + transactionId)));
     }
 
     @Override
-    public Payment updatePayment(Long id, Payment payment) {
-        log.info("Mise à jour du paiement avec ID: {}", id);
-        Payment existingPayment = getPaymentById(id);
-
-        if (payment.getAmount() != null) {
-            existingPayment.setAmount(payment.getAmount());
-        }
-        if (payment.getStatus() != null) {
-            existingPayment.setStatus(payment.getStatus());
-        }
-        if (payment.getTransactionId() != null) {
-            existingPayment.setTransactionId(payment.getTransactionId());
-        }
-        if (payment.getFeeProvider() != null) {
-            existingPayment.setFeeProvider(payment.getFeeProvider());
-        }
-        if (payment.getTax() != null) {
-            existingPayment.setTax(payment.getTax());
-        }
-
-        Payment updatedPayment = paymentRepository.save(existingPayment);
-        log.info("Paiement mis à jour avec succès, ID: {}", updatedPayment.getPaymentId());
-        return updatedPayment;
+    public List<PaymentDTO> getPaymentsByStatus(PaymentStatus status) {
+        return paymentRepository.findByStatus(status).stream().map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
-    public Payment updatePaymentStatus(Long id, PaymentStatus status) {
-        log.info("Mise à jour du statut du paiement {} à: {}", id, status);
-        Payment payment = getPaymentById(id);
-        payment.setStatus(status);
-        Payment updatedPayment = paymentRepository.save(payment);
-        log.info("Statut du paiement mis à jour avec succès");
-        return updatedPayment;
+    public PaymentDTO updatePayment(Long id, PaymentDTO dto) {
+        Payment existing = paymentRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Payment not found: " + id));
+
+        if (dto.getAmount()        != null) existing.setAmount(dto.getAmount());
+        if (dto.getStatus()        != null) existing.setStatus(PaymentStatus.valueOf(dto.getStatus()));
+        if (dto.getTransactionId() != null) existing.setTransactionId(dto.getTransactionId());
+        if (dto.getFeeProvider()   != null) existing.setFeeProvider(dto.getFeeProvider());
+        if (dto.getTax()           != null) existing.setTax(dto.getTax());
+
+        return toDTO(paymentRepository.save(existing));
+    }
+
+    @Override
+    public PaymentDTO updatePaymentStatus(Long id, PaymentStatus status) {
+        Payment p = paymentRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Payment not found: " + id));
+        p.setStatus(status);
+        return toDTO(paymentRepository.save(p));
     }
 
     @Override
     public void deletePayment(Long id) {
-        log.info("Suppression du paiement avec ID: {}", id);
-        Payment payment = getPaymentById(id);
-        paymentRepository.delete(payment);
-        log.info("Paiement supprimé avec succès, ID: {}", id);
+        Payment p = paymentRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Payment not found: " + id));
+        paymentRepository.delete(p);
+        log.info("Paiement supprimé, ID: {}", id);
     }
 }

@@ -1,24 +1,18 @@
 package tn.esprit.backendmawalni.service;
-import tn.esprit.backendmawalni.entities.enums.PaymentStatus;  // ✅ IMPORTANT
-import tn.esprit.backendmawalni.entities.Payment;
+
+import tn.esprit.backendmawalni.dto.PaymentDTO;
+import tn.esprit.backendmawalni.entities.enums.PaymentStatus;
 import java.util.List;
 
 public interface IPaymentService {
 
-    // CREATE
-    Payment createPayment(Payment payment);
-
-    // READ
-    Payment getPaymentById(Long id);
-    List<Payment> getAllPayments();
-    Payment getPaymentByCommandId(Long commandId);
-    Payment getPaymentByTransactionId(String transactionId);
-    List<Payment> getPaymentsByStatus(PaymentStatus status);  // ✅ PaymentStatus, PAS String
-
-    // UPDATE
-    Payment updatePayment(Long id, Payment payment);
-    Payment updatePaymentStatus(Long id, PaymentStatus status);  // ✅ PaymentStatus, PAS String
-
-    // DELETE
+    PaymentDTO createPayment(PaymentDTO dto);
+    PaymentDTO getPaymentById(Long id);
+    List<PaymentDTO> getAllPayments();
+    PaymentDTO getPaymentByCommandId(Long commandId);
+    PaymentDTO getPaymentByTransactionId(String transactionId);
+    List<PaymentDTO> getPaymentsByStatus(PaymentStatus status);
+    PaymentDTO updatePayment(Long id, PaymentDTO dto);
+    PaymentDTO updatePaymentStatus(Long id, PaymentStatus status);
     void deletePayment(Long id);
 }

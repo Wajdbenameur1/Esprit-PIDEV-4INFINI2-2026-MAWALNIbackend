@@ -4,9 +4,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import tn.esprit.backendmawalni.entities.Command;
+import tn.esprit.backendmawalni.dto.CommandDTO;
 import tn.esprit.backendmawalni.service.ICommandService;
-
 import java.util.List;
 
 @RestController
@@ -21,25 +20,25 @@ public class CommandController {
     }
 
     @PostMapping
-    public ResponseEntity<Command> createCommand(@Valid @RequestBody Command command) {
-        return new ResponseEntity<>(commandService.createCommand(command), HttpStatus.CREATED);
+    public ResponseEntity<CommandDTO> createCommand(@Valid @RequestBody CommandDTO dto) {
+        return new ResponseEntity<>(commandService.createCommand(dto), HttpStatus.CREATED);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Command> getCommand(@PathVariable Long id) {
+    public ResponseEntity<CommandDTO> getCommand(@PathVariable Long id) {
         return ResponseEntity.ok(commandService.getCommandById(id));
     }
 
     @GetMapping
-    public ResponseEntity<List<Command>> getAllCommands() {
+    public ResponseEntity<List<CommandDTO>> getAllCommands() {
         return ResponseEntity.ok(commandService.getAllCommands());
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Command> updateCommand(
+    public ResponseEntity<CommandDTO> updateCommand(
             @PathVariable Long id,
-            @Valid @RequestBody Command command) {
-        return ResponseEntity.ok(commandService.updateCommand(id, command));
+            @RequestBody CommandDTO dto) {
+        return ResponseEntity.ok(commandService.updateCommand(id, dto));
     }
 
     @DeleteMapping("/{id}")
