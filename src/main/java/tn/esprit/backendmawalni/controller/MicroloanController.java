@@ -115,8 +115,9 @@ public class MicroloanController {
     @PatchMapping("/{id}/approve")
     public ResponseEntity<?> approveLoan(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         try {
-            Double rate = Double.parseDouble(body.get("interestRate").toString());
-            return ResponseEntity.ok(microloanService.approveLoan(id, rate));
+            Double mdtRate       = Double.parseDouble(body.get("mdtRate").toString());
+            Integer durationMonths = Integer.parseInt(body.get("durationMonths").toString());
+            return ResponseEntity.ok(microloanService.approveLoan(id, mdtRate, durationMonths));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }

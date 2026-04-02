@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.*;
+import tn.esprit.backendmawalni.entities.enums.HousingStatus;
+import tn.esprit.backendmawalni.entities.enums.MaritalStatus;
 import tn.esprit.backendmawalni.entities.enums.Role;
 import tn.esprit.backendmawalni.entities.enums.UserStatus;
 
@@ -47,6 +49,17 @@ public class User {
     @Enumerated(EnumType.STRING)
     private UserStatus status;
 
+    // ── Situation personnelle ───────────────────────────────────────────────────
+    @Enumerated(EnumType.STRING)
+    private MaritalStatus maritalStatus;
+
+    @Column(columnDefinition = "int default 0")
+    private Integer numberOfChildren = 0;
+
+    @Enumerated(EnumType.STRING)
+    private HousingStatus housingStatus;
+
+    // ── Auth tokens ────────────────────────────────────────────────────────────
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean emailVerified = false;
 
@@ -86,7 +99,6 @@ public class User {
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<PartnerEntreprise> partnerEntreprises;
 
-    // 🔹 ton ajout (ameni)
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonManagedReference("user-projects")
     private List<Project> projects;

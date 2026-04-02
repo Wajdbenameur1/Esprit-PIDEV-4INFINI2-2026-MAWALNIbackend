@@ -1,6 +1,8 @@
 package tn.esprit.backendmawalni.dto;
 
 import lombok.*;
+import tn.esprit.backendmawalni.entities.enums.HousingStatus;
+import tn.esprit.backendmawalni.entities.enums.MaritalStatus;
 import tn.esprit.backendmawalni.entities.enums.Role;
 import tn.esprit.backendmawalni.entities.enums.UserStatus;
 
@@ -8,7 +10,7 @@ import tn.esprit.backendmawalni.entities.enums.UserStatus;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class UserResponseDTO{
+public class UserResponseDTO {
 
     private Long userId;
     private String name;
@@ -22,5 +24,8 @@ public class UserResponseDTO{
     private Double salary;
     private UserStatus status;
 
-    // Optionnel : tu peux ajouter createdAt, updatedAt, status, etc. si besoin
+    // ── Situation personnelle ──────────────────────────────────────────────────
+    private MaritalStatus maritalStatus;
+    private Integer numberOfChildren;
+    private HousingStatus housingStatus;
 }
