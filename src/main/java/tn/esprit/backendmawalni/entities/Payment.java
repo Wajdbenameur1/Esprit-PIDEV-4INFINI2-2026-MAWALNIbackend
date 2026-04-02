@@ -58,6 +58,11 @@ public class Payment {
     @JsonIgnoreProperties({"user", "service", "hibernateLazyInitializer", "handler"})
     private Command command;
 
+    @NotNull(message = "La carte fournisseur est obligatoire")
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "supplier_card_id")
+    @JsonIgnoreProperties({"cardAccount", "accountTransactions", "payments", "user", "hibernateLazyInitializer", "handler"})
+    private SupplierCard supplierCard;
 
     @PrePersist
     protected void onCreate() {

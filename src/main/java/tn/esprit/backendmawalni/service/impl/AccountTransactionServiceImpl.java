@@ -138,7 +138,7 @@ public class AccountTransactionServiceImpl implements IAccountTransactionService
                 .orElseThrow(() -> new ResourceNotFoundException("AccountTransaction", "transactionId", id));
 
         //if (transaction.getTransactionRiskAssessment() != null) {
-          //  throw new IllegalStateException("Cannot delete transaction with existing risk assessment");
+        //  throw new IllegalStateException("Cannot delete transaction with existing risk assessment");
         //}
 
         transactionRepository.delete(transaction);

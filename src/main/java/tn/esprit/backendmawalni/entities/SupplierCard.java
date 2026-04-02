@@ -1,5 +1,6 @@
 package tn.esprit.backendmawalni.entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import tn.esprit.backendmawalni.entities.enums.CardStatus;
 
@@ -34,10 +35,16 @@ public class SupplierCard {
     private CardAccount cardAccount;
 
     @OneToMany
-    @JoinColumn(name = "supplier_card_id")  // ← FK côté enfant, pas de mappedBy
+    @JoinColumn(name = "supplier_card_id")
     private List<AccountTransaction> accountTransactions = new ArrayList<>();
+
     @ManyToOne
     private User user;
+
+    @OneToMany(mappedBy = "supplierCard", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @JsonIgnoreProperties({"supplierCard", "command", "hibernateLazyInitializer", "handler"})
+    private List<Payment> payments = new ArrayList<>();
+
     // Constructeurs
     public SupplierCard() {
     }
@@ -105,5 +112,32 @@ public class SupplierCard {
 
     public void setAccountTransactions(List<AccountTransaction> accountTransactions) {
         this.accountTransactions = accountTransactions;
+    }
+
+    public User getUser() {
+        return user;
+    }
+
+    public void setUser(User user) {
+        this.user = user;
+    }
+
+    public List<Payment> getPayments() {
+        return payments;
+    }
+
+    public void setPayments(List<Payment> payments) {
+        this.payments = payments;
+    }
+
+    // Helper methods
+    public void addPayment(Payment payment) {
+        payments.add(payment);
+        payment.setSupplierCard(this);
+    }
+
+    public void removePayment(Payment payment) {
+        payments.remove(payment);
+        payment.setSupplierCard(null);
     }
 }
