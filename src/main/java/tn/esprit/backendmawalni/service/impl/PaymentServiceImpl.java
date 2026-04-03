@@ -3,13 +3,17 @@ package tn.esprit.backendmawalni.service.impl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.backendmawalni.dto.PaymentDTO;
 import tn.esprit.backendmawalni.entities.Payment;
+import tn.esprit.backendmawalni.entities.SupplierCard;
 import tn.esprit.backendmawalni.entities.enums.PaymentStatus;
 import tn.esprit.backendmawalni.repository.CommandRepository;
 import tn.esprit.backendmawalni.repository.PaymentRepository;
+import tn.esprit.backendmawalni.repository.SupplierCardRepository;
 import tn.esprit.backendmawalni.service.IPaymentService;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -19,11 +23,21 @@ import java.util.stream.Collectors;
 @Slf4j
 public class PaymentServiceImpl implements IPaymentService {
 
-    private final PaymentRepository paymentRepository;
-    private final CommandRepository commandRepository;
+    private final PaymentRepository      paymentRepository;
+    private final CommandRepository      commandRepository;
+    private final SupplierCardRepository supplierCardRepository;
 
     // ─── Mapping Entity → DTO ────────────────────────────────────────────────
     private PaymentDTO toDTO(Payment p) {
+        String totalAmount = calcTotal(p.getAmount(), p.getTax(), p.getFeeProvider());
+
+        // Masquer le numéro de carte : afficher seulement les 4 derniers chiffres
+        String cardNumber = null;
+        if (p.getSupplierCard() != null && p.getSupplierCard().getCardNumber() != null) {
+            String num = p.getSupplierCard().getCardNumber();
+            cardNumber = "**** **** **** " + num.substring(Math.max(0, num.length() - 4));
+        }
+
         return PaymentDTO.builder()
                 .paymentId(p.getPaymentId())
                 .amount(p.getAmount())
@@ -33,37 +47,92 @@ public class PaymentServiceImpl implements IPaymentService {
                 .tax(p.getTax())
                 .status(p.getStatus() != null ? p.getStatus().name() : null)
                 .createdAt(p.getCreatedAt())
-                .commandId(p.getCommand() != null ? p.getCommand().getCommandId() : null)
+                .commandId(p.getCommand()      != null ? p.getCommand().getCommandId()           : null)
+                .supplierCardId(p.getSupplierCard() != null ? p.getSupplierCard().getSupplierCardId() : null)
+                .cardNumber(cardNumber)
+                .totalAmount(totalAmount)
                 .build();
     }
 
-    // ─── Mapping DTO → Entity ────────────────────────────────────────────────
-    private Payment toEntity(PaymentDTO dto) {
-        Payment p = new Payment();
-        p.setAmount(dto.getAmount());
-        p.setCurrency(dto.getCurrency() != null ? dto.getCurrency() : "TND");
-        p.setTransactionId(dto.getTransactionId());
-        p.setFeeProvider(dto.getFeeProvider());
-        p.setTax(dto.getTax());
-        if (dto.getStatus() != null) {
-            p.setStatus(PaymentStatus.valueOf(dto.getStatus()));
-        } else {
-            p.setStatus(PaymentStatus.PENDING);
-        }
-        if (dto.getCommandId() != null) {
-            p.setCommand(commandRepository.findById(dto.getCommandId())
-                    .orElseThrow(() -> new RuntimeException("Command not found: " + dto.getCommandId())));
-        }
-        return p;
+    // ── Calcul total ──────────────────────────────────────────────────────────
+    private String calcTotal(String amount, String tax, String feeProvider) {
+        double total = parseOrZero(amount)
+                + parseOrZero(tax)
+                + parseOrZero(feeProvider);
+        return String.format("%.2f", total);
     }
 
+    private double parseOrZero(String val) {
+        if (val == null || val.isBlank()) return 0.0;
+        try { return Double.parseDouble(val); }
+        catch (NumberFormatException e) { return 0.0; }
+    }
+
+    private String emptyToNull(String val) {
+        return (val == null || val.isBlank()) ? null : val;
+    }
+
+    // ─── Création paiement ────────────────────────────────────────────────────
     @Override
+    @Transactional
     public PaymentDTO createPayment(PaymentDTO dto) {
-        log.info("Création d'un paiement pour commandId: {}", dto.getCommandId());
-        Payment entity = toEntity(dto);
+        log.info("Création paiement commandId={}, supplierCardId={}", dto.getCommandId(), dto.getSupplierCardId());
+
+        // ── Vérification unicité ──────────────────────────────────────────────
+        if (dto.getCommandId() != null) {
+            paymentRepository.findByCommandId(dto.getCommandId()).ifPresent(existing -> {
+                throw new RuntimeException("Un paiement existe déjà pour la commande: " + dto.getCommandId());
+            });
+        }
+
+        // ── Résolution SupplierCard (obligatoire) ─────────────────────────────
+        if (dto.getSupplierCardId() == null) {
+            throw new RuntimeException("La carte fournisseur est obligatoire pour effectuer un paiement.");
+        }
+        SupplierCard card = supplierCardRepository.findById(dto.getSupplierCardId())
+                .orElseThrow(() -> new RuntimeException("Carte introuvable: " + dto.getSupplierCardId()));
+
+        // ── Vérification carte active ─────────────────────────────────────────
+        if (card.getStatus() == null || !card.getStatus().name().equals("ACTIVE")) {
+            throw new RuntimeException("La carte n'est pas active (statut: " + card.getStatus() + ").");
+        }
+
+        // ── Vérification solde suffisant ──────────────────────────────────────
+        double totalAmount = parseOrZero(calcTotal(dto.getAmount(), dto.getTax(), dto.getFeeProvider()));
+        BigDecimal total   = BigDecimal.valueOf(totalAmount);
+
+        if (card.getBalance().compareTo(total) < 0) {
+            throw new RuntimeException(
+                    "Solde insuffisant sur la carte. Solde disponible: " + card.getBalance() + " TND, "
+                            + "montant requis: " + total + " TND."
+            );
+        }
+
+        // ── Déduction du solde de la carte ────────────────────────────────────
+        card.setBalance(card.getBalance().subtract(total));
+        supplierCardRepository.save(card);
+        log.info("Solde carte {} débité de {} TND. Nouveau solde: {}", card.getCardNumber(), total, card.getBalance());
+
+        // ── Création de l'entité paiement ─────────────────────────────────────
+        Payment entity = new Payment();
+        entity.setAmount(dto.getAmount());
+        entity.setCurrency(dto.getCurrency() != null ? dto.getCurrency() : "TND");
+        entity.setTransactionId(dto.getTransactionId());
+        entity.setFeeProvider(emptyToNull(dto.getFeeProvider()));
+        entity.setTax(emptyToNull(dto.getTax()));
+        entity.setStatus(dto.getStatus() != null
+                ? PaymentStatus.valueOf(dto.getStatus())
+                : PaymentStatus.PENDING);
         entity.setCreatedAt(LocalDateTime.now());
+        entity.setSupplierCard(card);
+
+        if (dto.getCommandId() != null) {
+            entity.setCommand(commandRepository.findById(dto.getCommandId())
+                    .orElseThrow(() -> new RuntimeException("Command not found: " + dto.getCommandId())));
+        }
+
         Payment saved = paymentRepository.save(entity);
-        log.info("Paiement créé, ID: {}", saved.getPaymentId());
+        log.info("Paiement créé ID={}", saved.getPaymentId());
         return toDTO(saved);
     }
 
@@ -87,7 +156,7 @@ public class PaymentServiceImpl implements IPaymentService {
     @Override
     public PaymentDTO getPaymentByTransactionId(String transactionId) {
         return toDTO(paymentRepository.findByTransactionId(transactionId)
-                .orElseThrow(() -> new RuntimeException("Payment not found for transaction: " + transactionId)));
+                .orElseThrow(() -> new RuntimeException("Payment not found: " + transactionId)));
     }
 
     @Override
@@ -96,6 +165,7 @@ public class PaymentServiceImpl implements IPaymentService {
     }
 
     @Override
+    @Transactional
     public PaymentDTO updatePayment(Long id, PaymentDTO dto) {
         Payment existing = paymentRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Payment not found: " + id));
@@ -103,8 +173,8 @@ public class PaymentServiceImpl implements IPaymentService {
         if (dto.getAmount()        != null) existing.setAmount(dto.getAmount());
         if (dto.getStatus()        != null) existing.setStatus(PaymentStatus.valueOf(dto.getStatus()));
         if (dto.getTransactionId() != null) existing.setTransactionId(dto.getTransactionId());
-        if (dto.getFeeProvider()   != null) existing.setFeeProvider(dto.getFeeProvider());
-        if (dto.getTax()           != null) existing.setTax(dto.getTax());
+        if (dto.getFeeProvider()   != null) existing.setFeeProvider(emptyToNull(dto.getFeeProvider()));
+        if (dto.getTax()           != null) existing.setTax(emptyToNull(dto.getTax()));
 
         return toDTO(paymentRepository.save(existing));
     }
@@ -122,6 +192,6 @@ public class PaymentServiceImpl implements IPaymentService {
         Payment p = paymentRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Payment not found: " + id));
         paymentRepository.delete(p);
-        log.info("Paiement supprimé, ID: {}", id);
+        log.info("Paiement supprimé ID={}", id);
     }
 }

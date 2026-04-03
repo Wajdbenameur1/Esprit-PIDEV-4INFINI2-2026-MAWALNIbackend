@@ -14,18 +14,24 @@ import java.time.LocalDateTime;
 public class CommandDTO {
 
     private Long          commandId;
+
+    // Montant envoyé par le frontend (déjà après promos côté client)
     private String        amount;
+
     private String        status;
     private LocalDateTime createdAt;
 
-    // IDs pour les relations
-    private Long   userId;
-    private Long   serviceId;
-    private String userName;
-    private String serviceName;
+    // Relations — IDs directs (DTO pattern)
+    private Long          userId;
+    private Long          serviceId;
 
-    // ─── Champs promo 20% (calculés à la création) ───────────────────────────
-    private boolean discountApplied;
-    private String  originalAmount;
-    private Integer discountPercentage;
+    // Infos supplémentaires en lecture
+    private String        userName;
+    private String        serviceName;
+
+    // ── Champs promo (réponse uniquement, pas persistés) ────────────────────
+    // Le frontend calcule les promos ; le backend les confirme et les renvoie
+    private boolean       discountApplied;
+    private String        originalAmount;
+    private Integer       discountPercentage;
 }

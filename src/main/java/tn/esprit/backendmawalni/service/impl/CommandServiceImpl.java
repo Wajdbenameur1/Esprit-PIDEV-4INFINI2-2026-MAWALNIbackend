@@ -40,12 +40,13 @@ public class CommandServiceImpl implements ICommandService {
 
     @Override
     public CommandDTO createCommand(CommandDTO dto) {
-        log.info("Création d'une commande pour userId: {}", dto.getUserId());
+        log.info("Création d'une commande pour userId={}, serviceId={}", dto.getUserId(), dto.getServiceId());
 
         Command entity = new Command();
         entity.setCreatedAt(LocalDateTime.now());
         entity.setStatus(CommandStatus.PENDING);
 
+        // ── Résolution des relations par ID ──────────────────────────────────
         if (dto.getUserId() != null) {
             entity.setUser(userRepository.findById(dto.getUserId())
                     .orElseThrow(() -> new RuntimeException("User not found: " + dto.getUserId())));
@@ -55,31 +56,17 @@ public class CommandServiceImpl implements ICommandService {
                     .orElseThrow(() -> new RuntimeException("Service not found: " + dto.getServiceId())));
         }
 
-        // ── Règle promo 20% : si amount > 200 TND ────────────────────────────
-        String  originalAmount     = dto.getAmount();
-        double  amount             = Double.parseDouble(dto.getAmount());
-        boolean discountApplied    = false;
-        int     discountPercentage = 0;
-
-        if (amount > 200.0) {
-            double discounted  = Math.round(amount * 0.80 * 100.0) / 100.0;
-            entity.setAmount(String.valueOf(discounted));
-            discountApplied    = true;
-            discountPercentage = 20;
-            log.info("Promo 20% appliquée : {} → {} TND", amount, discounted);
-        } else {
-            entity.setAmount(dto.getAmount());
-        }
+        // ── Le montant envoyé par le frontend est DÉJÀ après promos ──────────
+        // Le backend stocke ce montant tel quel (les promos sont calculées
+        // côté client par PromoService et appliquées avant l'envoi).
+        // On ne re-applique PAS de réduction ici.
+        String amountStr = dto.getAmount();
+        entity.setAmount(amountStr);
 
         Command saved = commandRepository.save(entity);
-        log.info("Commande créée, ID: {}", saved.getCommandId());
+        log.info("Commande créée ID={}, montant={}", saved.getCommandId(), saved.getAmount());
 
-        // Construire le DTO de réponse avec les infos promo
-        CommandDTO result = toDTO(saved);
-        result.setDiscountApplied(discountApplied);
-        result.setOriginalAmount(discountApplied ? originalAmount : null);
-        result.setDiscountPercentage(discountApplied ? discountPercentage : null);
-        return result;
+        return toDTO(saved);
     }
 
     @Override
@@ -108,13 +95,28 @@ public class CommandServiceImpl implements ICommandService {
     @Override
     public void deleteCommand(Long id) {
         commandRepository.deleteById(id);
-        log.info("Commande supprimée, ID: {}", id);
+        log.info("Commande supprimée ID={}", id);
     }
 
+    // ─── Endpoint info remise — renvoie les infos promo calculées ────────────
     @Override
     public CommandDTO getDiscountInfo(Long id) {
-        // Retourne les infos de la commande — le frontend affiche les champs promo
-        return toDTO(commandRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Command not found: " + id)));
+        Command c = commandRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Command not found: " + id));
+        CommandDTO dto = toDTO(c);
+
+        // Re-calcul des informations promo pour affichage
+        double amount = Double.parseDouble(c.getAmount());
+        // Règle 1 : 3 services différents → 50% sur le moins cher (géré côté frontend uniquement)
+        // Règle 2 : total > 200 TND → 20% de réduction
+        if (amount > 200.0) {
+            double original = Math.round(amount / 0.80 * 100.0) / 100.0; // prix avant réduction
+            dto.setDiscountApplied(true);
+            dto.setOriginalAmount(String.valueOf(original));
+            dto.setDiscountPercentage(20);
+        } else {
+            dto.setDiscountApplied(false);
+        }
+        return dto;
     }
 }
