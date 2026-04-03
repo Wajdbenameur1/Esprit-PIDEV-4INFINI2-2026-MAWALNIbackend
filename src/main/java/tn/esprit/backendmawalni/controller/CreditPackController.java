@@ -187,4 +187,10 @@ public class CreditPackController {
 
         return ResponseEntity.noContent().build();
     }
+    // ─── CHECK IF NAME EXISTS ───
+    @GetMapping("/exists/{name}")
+    public ResponseEntity<Boolean> existsByName(@PathVariable String name) {
+        boolean exists = packRepo.existsByName(name.trim());
+        return ResponseEntity.ok(exists);
+    }
 }
