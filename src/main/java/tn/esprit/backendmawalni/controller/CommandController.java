@@ -1,6 +1,5 @@
 package tn.esprit.backendmawalni.controller;
 
-import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,7 +19,7 @@ public class CommandController {
     }
 
     @PostMapping
-    public ResponseEntity<CommandDTO> createCommand(@Valid @RequestBody CommandDTO dto) {
+    public ResponseEntity<CommandDTO> createCommand(@RequestBody CommandDTO dto) {
         return new ResponseEntity<>(commandService.createCommand(dto), HttpStatus.CREATED);
     }
 
@@ -45,5 +44,11 @@ public class CommandController {
     public ResponseEntity<Void> deleteCommand(@PathVariable Long id) {
         commandService.deleteCommand(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ─── Info réduction promo 20% ─────────────────────────────────────────
+    @GetMapping("/{id}/discount-info")
+    public ResponseEntity<CommandDTO> getDiscountInfo(@PathVariable Long id) {
+        return ResponseEntity.ok(commandService.getDiscountInfo(id));
     }
 }

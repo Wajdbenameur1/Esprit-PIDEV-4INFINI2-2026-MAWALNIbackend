@@ -10,4 +10,5 @@ public interface ICommandService {
     List<CommandDTO> getAllCommands();
     CommandDTO updateCommand(Long id, CommandDTO dto);
     void deleteCommand(Long id);
+    CommandDTO getDiscountInfo(Long id);
 }

@@ -23,11 +23,11 @@ public class Service {
     private Long serviceId;
 
     @NotBlank(message = "Le nom du service est obligatoire")
-    @Size(min = 4, max = 10, message = "Le nom doit contenir entre 4 et 10 caractères")
+    @Size(min = 4, max = 100, message = "Le nom doit contenir entre 4 et 100 caractères")
     private String nameService;
 
     @NotBlank(message = "La description est obligatoire")
-    @Size(min = 10, max = 20, message = "La description doit contenir entre 10 et 20 caractères")
+    @Size(min = 10, max = 200, message = "La description doit contenir entre 10 et 200 caractères")
     private String description;
 
     @NotNull(message = "Le prix est obligatoire")
