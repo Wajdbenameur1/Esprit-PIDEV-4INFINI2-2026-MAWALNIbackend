@@ -2,11 +2,16 @@ package tn.esprit.backendmawalni.controller;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import tn.esprit.backendmawalni.dto.ServiceDTO;
 import tn.esprit.backendmawalni.service.IServiceService;
+
+import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/services")
@@ -19,7 +24,8 @@ public class ServiceController {
         this.serviceService = serviceService;
     }
 
-    // POST /api/services?partnerEntrepriseId=1
+    // ── CRUD ──────────────────────────────────────────────────────────────────
+
     @PostMapping
     public ResponseEntity<ServiceDTO> createService(
             @Valid @RequestBody ServiceDTO dto,
@@ -60,5 +66,45 @@ public class ServiceController {
     public ResponseEntity<Void> deleteService(@PathVariable Long id) {
         serviceService.deleteService(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ── Upload image ──────────────────────────────────────────────────────────
+    // POST /api/services/{id}/image  — retourne ServiceDTO
+    @PostMapping("/{id}/image")
+    public ResponseEntity<?> uploadImage(
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file) throws IOException {
+
+        String contentType = file.getContentType();
+        if (contentType == null || !contentType.startsWith("image/")) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Le fichier doit être une image (JPG, PNG, WEBP)."));
+        }
+        if (file.getSize() > 5 * 1024 * 1024) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "L'image ne doit pas dépasser 5 MB."));
+        }
+
+        ServiceDTO updated = serviceService.uploadImage(id, file);
+        return ResponseEntity.ok(updated);
+    }
+
+    // ── Récupérer l'image (bytes) ─────────────────────────────────────────────
+    // GET /api/services/{id}/image  — utilisé directement dans <img src="...">
+    @GetMapping("/{id}/image")
+    public ResponseEntity<byte[]> getImage(@PathVariable Long id) {
+        byte[] image = serviceService.getImage(id);
+
+        if (image == null || image.length == 0) {
+            return ResponseEntity.notFound().build();
+        }
+
+        String imageType   = serviceService.getImageType(id);
+        MediaType mediaType = MediaType.parseMediaType(
+                imageType != null ? imageType : MediaType.IMAGE_JPEG_VALUE);
+
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .body(image);
     }
 }

@@ -1,6 +1,7 @@
 package tn.esprit.backendmawalni.entities;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
@@ -36,6 +37,15 @@ public class Service {
     private BigDecimal price;
 
     private LocalDateTime createdAt;
+
+    // ── Image ─────────────────────────────────────────────────────────────────
+    @Lob
+    @JsonIgnore
+    @Column(name = "image_data", columnDefinition = "LONGBLOB")
+    private byte[] imageData;
+
+    @Column(name = "image_type")
+    private String imageType;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "partner_entreprise_id", nullable = false)

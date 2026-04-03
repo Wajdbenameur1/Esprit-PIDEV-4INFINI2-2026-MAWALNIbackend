@@ -1,6 +1,9 @@
 package tn.esprit.backendmawalni.service;
 
+import org.springframework.web.multipart.MultipartFile;
 import tn.esprit.backendmawalni.dto.ServiceDTO;
+
+import java.io.IOException;
 import java.util.List;
 
 public interface IServiceService {
@@ -12,4 +15,9 @@ public interface IServiceService {
     List<ServiceDTO> searchServicesByName(String name);
     ServiceDTO updateService(Long id, ServiceDTO dto);
     void deleteService(Long id);
+
+    // ── Image ────────────────────────────────────────────────────────────────
+    ServiceDTO uploadImage(Long id, MultipartFile file) throws IOException;
+    byte[]     getImage(Long id);
+    String     getImageType(Long id);
 }
