@@ -41,10 +41,19 @@ public class ProjectController {
             User user = userRepository.findByEmail(userDetails.getUsername())
                     .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
 
-            Map<String, Object> dynamicFields = objectMapper.readValue(projectJson, new TypeReference<>() {});
+            // ── Vérification unicité : un client ne peut avoir qu'une seule demande
+            //    active (non rejetée) par pack ──────────────────────────────────────
+            boolean hasActive = projectService.hasActiveRequestForPack(user.getUserId(), packId);
+            if (hasActive) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(Map.of(
+                                "success", false,
+                                "message", "Vous avez déjà une demande en cours pour ce pack. " +
+                                        "Vous ne pouvez soumettre qu'une seule demande par pack."
+                        ));
+            }
 
-            // ─── Calcul automatique du montant maximum ───
-            // Formule : salaire_utilisateur × maxRatioOnSalary du pack × 5
+            Map<String, Object> dynamicFields = objectMapper.readValue(projectJson, new TypeReference<>() {});
             dynamicFields.put("__userId", user.getUserId());
 
             Project project = projectService.createProject(packId, dynamicFields, documents, user.getUserId());
@@ -92,6 +101,31 @@ public class ProjectController {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("success", false, "message", "Une erreur interne s'est produite"));
+        }
+    }
+
+    // ==================== CHECK UNICITÉ PACK ==================
+    /**
+     * Retourne true si l'utilisateur connecté a déjà une demande active (non rejetée)
+     * pour le pack donné. Utilisé par le front pour bloquer le bouton "Soumettre".
+     *
+     * GET /api/projects/check-duplicate/{packId}
+     * Réponse : { "hasDuplicate": true|false }
+     */
+    @GetMapping("/check-duplicate/{packId}")
+    public ResponseEntity<?> checkDuplicate(
+            @PathVariable Long packId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        try {
+            User user = userRepository.findByEmail(userDetails.getUsername())
+                    .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+
+            boolean hasActive = projectService.hasActiveRequestForPack(user.getUserId(), packId);
+            return ResponseEntity.ok(Map.of("hasDuplicate", hasActive));
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("success", false, "message", e.getMessage()));
         }
     }
 
@@ -146,7 +180,7 @@ public class ProjectController {
         }
     }
 
-    // ==================== GET BY ID (ADMIN — sans restriction ownership) ====================
+    // ==================== GET BY ID (ADMIN) ====================
     @GetMapping("/admin/{id}")
     public ResponseEntity<?> getProjectByIdAdmin(@PathVariable Long id) {
         try {

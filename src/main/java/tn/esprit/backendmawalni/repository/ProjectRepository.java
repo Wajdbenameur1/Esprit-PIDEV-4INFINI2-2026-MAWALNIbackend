@@ -12,6 +12,9 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 
     List<Project> findByUser_UserId(Long userId);
 
+    // ✅ AJOUT IMPORTANT
+    List<Project> findByUser_UserIdAndCreditPack_PackId(Long userId, Long packId);
+
     @Query("SELECT p.projectId FROM Project p WHERE p.creditPack.packId = :packId")
     List<Long> findProjectIdsByPackId(@Param("packId") Long packId);
 

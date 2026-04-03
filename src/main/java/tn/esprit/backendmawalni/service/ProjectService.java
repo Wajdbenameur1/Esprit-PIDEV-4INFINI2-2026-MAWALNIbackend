@@ -255,4 +255,46 @@ public class ProjectService {
 
         return dto;
     }
+    // ══════════════════════════════════════════════════════════════════════════
+// SNIPPET À AJOUTER dans ProjectService.java
+// ══════════════════════════════════════════════════════════════════════════
+//
+// Dans les imports, vérifiez que ProjectRepository expose la méthode
+// findByUserIdAndCreditPack_PackId (ou ajoutez-la).
+//
+// Ajoutez cette méthode dans la classe ProjectService :
+
+    /**
+     * Vérifie si l'utilisateur a déjà une demande active (non rejetée) pour un pack donné.
+     *
+     * Logique :
+     *  - REJECTED / REFUSED / REFUSE / REJETE  → demande refusée  → autorisé à re-soumettre
+     *  - Tout autre statut                     → demande active    → bloqué
+     *
+     * @param userId  ID de l'utilisateur
+     * @param packId  ID du pack de crédit
+     * @return true si une demande active existe déjà
+     */
+    public boolean hasActiveRequestForPack(Long userId, Long packId) {
+        // Statuts considérés comme « rejetés » → le client peut re-soumettre
+        List<String> rejectedStatuses = List.of(
+                "REJECTED", "REFUSED", "REFUSE", "REJETE"
+        );
+
+        List<Project> existing = projectRepository
+                .findByUser_UserIdAndCreditPack_PackId(userId, packId);
+
+        // S'il existe au moins un projet dont le statut N'EST PAS rejeté → doublon
+        return existing.stream()
+                .anyMatch(p -> !rejectedStatuses.contains(
+                        (p.getStatus() == null ? "" : p.getStatus().toUpperCase())
+                ));
+    }
+
+// ══════════════════════════════════════════════════════════════════════════
+// MÉTHODE À AJOUTER dans ProjectRepository.java (interface JPA)
+// ══════════════════════════════════════════════════════════════════════════
+
+// List<Project> findByUser_UserIdAndCreditPack_PackId(Long userId, Long packId);
+
 }
