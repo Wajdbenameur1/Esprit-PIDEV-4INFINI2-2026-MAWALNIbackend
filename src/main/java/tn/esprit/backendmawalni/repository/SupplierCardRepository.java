@@ -39,4 +39,6 @@ public interface SupplierCardRepository extends JpaRepository<SupplierCard, Long
 
     // Compter les cartes par compte
     Long countByCardAccountAccountId(Long accountId);
+    Optional<SupplierCard> findByCardAccount_AccountNumber(String accountNumber);
+
 }

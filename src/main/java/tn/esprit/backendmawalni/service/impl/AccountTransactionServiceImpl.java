@@ -13,6 +13,8 @@ import tn.esprit.backendmawalni.exceptions.ResourceNotFoundException;
 import tn.esprit.backendmawalni.repository.AccountTransactionRepository;
 import tn.esprit.backendmawalni.repository.SupplierCardRepository;
 import tn.esprit.backendmawalni.service.IAccountTransactionService;
+import tn.esprit.backendmawalni.service.ICashbackService;
+import tn.esprit.backendmawalni.service.ITrustScoreService;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -26,12 +28,18 @@ public class AccountTransactionServiceImpl implements IAccountTransactionService
 
     private final AccountTransactionRepository transactionRepository;
     private final SupplierCardRepository supplierCardRepository;
+    private final ITrustScoreService trustScoreService;
+    private final ICashbackService cashbackService;
 
     @Autowired
     public AccountTransactionServiceImpl(AccountTransactionRepository transactionRepository,
-                                         SupplierCardRepository supplierCardRepository) {
+                                         SupplierCardRepository supplierCardRepository,
+                                         ITrustScoreService trustScoreService,
+                                         ICashbackService cashbackService) {
         this.transactionRepository = transactionRepository;
         this.supplierCardRepository = supplierCardRepository;
+        this.trustScoreService = trustScoreService;
+        this.cashbackService = cashbackService;
     }
 
     @Override
@@ -45,13 +53,20 @@ public class AccountTransactionServiceImpl implements IAccountTransactionService
         transaction.setTransactionDate(LocalDateTime.now());
 
         if (transactionDTO.getSupplierCardId() != null) {
-            SupplierCard supplierCard = supplierCardRepository.findById(transactionDTO.getSupplierCardId())
-                    .orElseThrow(() -> new ResourceNotFoundException("SupplierCard", "supplierCardId", transactionDTO.getSupplierCardId()));
+            SupplierCard supplierCard = supplierCardRepository
+                    .findById(transactionDTO.getSupplierCardId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "SupplierCard", "supplierCardId", transactionDTO.getSupplierCardId()));
             transaction.setSupplierCard(supplierCard);
         }
 
         AccountTransaction savedTransaction = transactionRepository.save(transaction);
         log.info("Transaction created with ID: {}", savedTransaction.getTransactionId());
+
+        if (savedTransaction.getSupplierCard() != null) {
+            trustScoreService.updateTrustScore(savedTransaction.getSupplierCard());
+            cashbackService.applyCashback(savedTransaction);
+        }
 
         return convertToDTO(savedTransaction);
     }
@@ -60,10 +75,8 @@ public class AccountTransactionServiceImpl implements IAccountTransactionService
     @Transactional(readOnly = true)
     public AccountTransactionDTO getTransactionById(Long id) {
         log.info("Fetching transaction with ID: {}", id);
-
         AccountTransaction transaction = transactionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("AccountTransaction", "transactionId", id));
-
         return convertToDTO(transaction);
     }
 
@@ -71,7 +84,6 @@ public class AccountTransactionServiceImpl implements IAccountTransactionService
     @Transactional(readOnly = true)
     public List<AccountTransactionDTO> getAllTransactions() {
         log.info("Fetching all transactions");
-
         return transactionRepository.findAll().stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
@@ -81,7 +93,6 @@ public class AccountTransactionServiceImpl implements IAccountTransactionService
     @Transactional(readOnly = true)
     public List<AccountTransactionDTO> getTransactionsBySupplierCard(Long supplierCardId) {
         log.info("Fetching transactions for supplier card ID: {}", supplierCardId);
-
         return transactionRepository.findBySupplierCardSupplierCardId(supplierCardId).stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
@@ -91,7 +102,6 @@ public class AccountTransactionServiceImpl implements IAccountTransactionService
     @Transactional(readOnly = true)
     public List<AccountTransactionDTO> getTransactionsByType(TransactionType type) {
         log.info("Fetching transactions by type: {}", type);
-
         return transactionRepository.findByTransactionType(type).stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
@@ -99,9 +109,9 @@ public class AccountTransactionServiceImpl implements IAccountTransactionService
 
     @Override
     @Transactional(readOnly = true)
-    public List<AccountTransactionDTO> getTransactionsByDateRange(LocalDateTime startDate, LocalDateTime endDate) {
+    public List<AccountTransactionDTO> getTransactionsByDateRange(LocalDateTime startDate,
+                                                                  LocalDateTime endDate) {
         log.info("Fetching transactions between {} and {}", startDate, endDate);
-
         return transactionRepository.findByTransactionDateBetween(startDate, endDate).stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
@@ -110,37 +120,31 @@ public class AccountTransactionServiceImpl implements IAccountTransactionService
     @Override
     public AccountTransactionDTO updateTransaction(Long id, AccountTransactionDTO transactionDTO) {
         log.info("Updating transaction with ID: {}", id);
-
-        AccountTransaction existingTransaction = transactionRepository.findById(id)
+        AccountTransaction existing = transactionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("AccountTransaction", "transactionId", id));
 
-        existingTransaction.setAmount(transactionDTO.getAmount());
-        existingTransaction.setTransactionType(transactionDTO.getTransactionType());
-        existingTransaction.setDescription(transactionDTO.getDescription());
+        existing.setAmount(transactionDTO.getAmount());
+        existing.setTransactionType(transactionDTO.getTransactionType());
+        existing.setDescription(transactionDTO.getDescription());
 
         if (transactionDTO.getSupplierCardId() != null) {
-            SupplierCard supplierCard = supplierCardRepository.findById(transactionDTO.getSupplierCardId())
-                    .orElseThrow(() -> new ResourceNotFoundException("SupplierCard", "supplierCardId", transactionDTO.getSupplierCardId()));
-            existingTransaction.setSupplierCard(supplierCard);
+            SupplierCard supplierCard = supplierCardRepository
+                    .findById(transactionDTO.getSupplierCardId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "SupplierCard", "supplierCardId", transactionDTO.getSupplierCardId()));
+            existing.setSupplierCard(supplierCard);
         }
 
-        AccountTransaction updatedTransaction = transactionRepository.save(existingTransaction);
+        AccountTransaction updated = transactionRepository.save(existing);
         log.info("Transaction updated successfully with ID: {}", id);
-
-        return convertToDTO(updatedTransaction);
+        return convertToDTO(updated);
     }
 
     @Override
     public void deleteTransaction(Long id) {
         log.info("Deleting transaction with ID: {}", id);
-
         AccountTransaction transaction = transactionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("AccountTransaction", "transactionId", id));
-
-        //if (transaction.getTransactionRiskAssessment() != null) {
-        //  throw new IllegalStateException("Cannot delete transaction with existing risk assessment");
-        //}
-
         transactionRepository.delete(transaction);
         log.info("Transaction deleted successfully with ID: {}", id);
     }
@@ -152,11 +156,9 @@ public class AccountTransactionServiceImpl implements IAccountTransactionService
         dto.setTransactionType(transaction.getTransactionType());
         dto.setTransactionDate(transaction.getTransactionDate());
         dto.setDescription(transaction.getDescription());
-
         if (transaction.getSupplierCard() != null) {
             dto.setSupplierCardId(transaction.getSupplierCard().getSupplierCardId());
         }
-
         return dto;
     }
 }

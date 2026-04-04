@@ -78,7 +78,14 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/client/payment/callback/**").permitAll()
                         .requestMatchers("/api/payment/paymee/webhook").permitAll()
 
-                        // Tout le reste nécessite authentification
+
+                        // ← AJOUTER CES LIGNES
+                        .requestMatchers("/api/users/**").authenticated()
+                        .requestMatchers("/api/card-accounts/**").authenticated()
+                        .requestMatchers("/api/supplier-cards/**").authenticated()
+                        .requestMatchers("/api/transactions/**").authenticated()
+
+                        // Tout le reste nécessite une authentification
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
