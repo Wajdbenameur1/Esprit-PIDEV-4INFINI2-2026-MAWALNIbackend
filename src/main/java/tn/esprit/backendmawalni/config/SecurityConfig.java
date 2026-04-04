@@ -81,6 +81,11 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/payment/paymee/webhook").permitAll()
 
 
+                        // ← AJOUTER CES LIGNES
+                        .requestMatchers("/api/users/**").authenticated()
+                        .requestMatchers("/api/card-accounts/**").authenticated()
+                        .requestMatchers("/api/supplier-cards/**").authenticated()
+                        .requestMatchers("/api/transactions/**").authenticated()
 
                         // Tout le reste nécessite une authentification
                         .anyRequest().authenticated()
