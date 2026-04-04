@@ -61,7 +61,7 @@ public class SupplierCardController {
     public ResponseEntity<ApiResponse<SupplierCardDTO>> updateCard(
             @PathVariable Long id,
             @Valid @RequestBody SupplierCardDTO cardDTO) {
-        log.info("REST request to update card with ID: {}", id);
+        log.info("REST request to update c<<<ard with ID: {}", id);
         return ResponseEntity.ok(ApiResponse.success(cardService.updateCard(id, cardDTO), "Carte mise à jour avec succès"));
     }
 

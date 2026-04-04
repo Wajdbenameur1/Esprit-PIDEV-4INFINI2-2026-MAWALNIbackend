@@ -45,7 +45,7 @@ public class AuthController {
             UserResponseDTO created = authService.register(dto);
             return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                     "message", "Compte créé ! Veuillez vérifier votre email pour activer votre compte.",
-                    "email", created.getEmail()   // pour afficher dans le frontend
+                    "email", created.getEmail()
             ));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
@@ -96,7 +96,6 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequestDTO dto) {
         try {
-            // Vérifier l'activation avant l'authentification Spring Security
             User user = userRepository.findByEmail(dto.getEmail())
                     .orElseThrow(() -> new BadCredentialsException("Email ou mot de passe incorrect"));
 
@@ -110,7 +109,6 @@ public class AuthController {
             }
 
             // ── Activation email (Clients uniquement) ────────────────────────
-            // Admin, Expert, Partner sont activés directement sans validation email
             if (user.getRole() == Role.Clients && !user.isEmailVerified()) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
                         "success", false,
@@ -194,5 +192,48 @@ public class AuthController {
         return ResponseEntity.ok(Map.of(
                 "message", "Déconnexion réussie côté client. Supprimez le token."
         ));
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // FORGOT PASSWORD — envoie le lien de réinitialisation
+    // ════════════════════════════════════════════════════════════
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> body) {
+        String email = body.get("email");
+        if (email == null || email.isBlank())
+            return ResponseEntity.badRequest().body(Map.of("message", "Email requis"));
+
+        try {
+            authService.forgotPassword(email);
+        } catch (IllegalArgumentException ex) {
+            // Volontairement silencieux : ne pas révéler si l'email existe ou non
+        }
+
+        // Toujours retourner le même message (sécurité anti-énumération)
+        return ResponseEntity.ok(Map.of(
+                "message", "Si un compte existe avec cet email, un lien de réinitialisation a été envoyé."
+        ));
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // RESET PASSWORD — définir le nouveau mot de passe
+    // ════════════════════════════════════════════════════════════
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> body) {
+        try {
+            String token           = body.get("token");
+            String newPassword     = body.get("newPassword");
+            String confirmPassword = body.get("confirmPassword");
+
+            if (token == null || newPassword == null || confirmPassword == null)
+                return ResponseEntity.badRequest().body(Map.of("message", "Paramètres manquants"));
+
+            authService.resetPassword(token, newPassword, confirmPassword);
+            return ResponseEntity.ok(Map.of(
+                    "message", "Mot de passe réinitialisé avec succès. Vous pouvez maintenant vous connecter."
+            ));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
     }
 }
