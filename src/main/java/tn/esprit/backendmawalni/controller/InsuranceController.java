@@ -1,13 +1,16 @@
 package tn.esprit.backendmawalni.controller;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.InsuranceRequestDTO;
 import tn.esprit.backendmawalni.dto.InsuranceResponseDTO;
+import tn.esprit.backendmawalni.service.InsuranceContractService;
 import tn.esprit.backendmawalni.service.InsuranceService;
 
 import java.util.List;
@@ -18,7 +21,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class InsuranceController {
 
-    private final InsuranceService insuranceService;
+    private final InsuranceService         insuranceService;
+    private final InsuranceContractService insuranceContractService;
 
     // ── GET ALL ───────────────────────────────────────────────────────────────
     @GetMapping
@@ -67,6 +71,22 @@ public class InsuranceController {
     public ResponseEntity<Void> deleteInsurance(@PathVariable Long id) {
         insuranceService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ── GET contract PDF ──────────────────────────────────────────────────────
+    @GetMapping("/{id}/contract")
+    public ResponseEntity<?> downloadContract(@PathVariable Long id) {
+        try {
+            byte[] pdf = insuranceContractService.generateContract(id);
+            String filename = "insurance-contract-INS-" + String.format("%06d", id) + ".pdf";
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                    .body(pdf);
+        } catch (Exception ex) {
+            return ResponseEntity.internalServerError()
+                    .body(Map.of("message", "Contract generation failed: " + ex.getMessage()));
+        }
     }
 
     private String currentEmail() {

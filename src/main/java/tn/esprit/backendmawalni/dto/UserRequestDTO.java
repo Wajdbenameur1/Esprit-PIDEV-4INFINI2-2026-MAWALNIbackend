@@ -1,9 +1,7 @@
 package tn.esprit.backendmawalni.dto;
 
 import lombok.*;
-import tn.esprit.backendmawalni.entities.enums.Role;
-import tn.esprit.backendmawalni.entities.enums.UserStatus;
-
+import tn.esprit.backendmawalni.entities.enums.*;
 
 @Data
 @NoArgsConstructor
@@ -22,4 +20,15 @@ public class UserRequestDTO {
     private Role role;
     private Double salary;
     private UserStatus status;
+
+    // ── Situation personnelle ──────────────────────────────────────────────────
+    private MaritalStatus maritalStatus;
+    private Integer numberOfChildren;
+    private HousingStatus housingStatus;
+
+    // ── Nouveaux champs KYC ────────────────────────────────────────────────────
+    private String signatureUrl;
+    private String idCardFrontUrl;
+    private String idCardBackUrl;
+    private String bankIdentifier;
 }
