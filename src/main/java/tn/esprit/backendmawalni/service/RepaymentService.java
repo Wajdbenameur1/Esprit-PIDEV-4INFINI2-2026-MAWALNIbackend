@@ -56,6 +56,20 @@ public class RepaymentService {
         Microloan loan = microloanRepository.findById(dto.getLoanId())
                 .orElseThrow(() -> new RuntimeException("Microloan not found: " + dto.getLoanId()));
 
+        // ── Sequential payment check ──────────────────────────────────────────
+        // The user cannot pay month N if month N-1 is not yet paid.
+        if (dto.getInstalmentMonth() != null && dto.getInstalmentMonth() > 1) {
+            int previousMonth = dto.getInstalmentMonth() - 1;
+            boolean previousPaid = repaymentRepository.findByLoan_LoanId(dto.getLoanId()).stream()
+                    .anyMatch(r -> previousMonth == r.getInstalmentMonth()
+                            && ("PAID".equals(r.getStatus()) || "PENDING_VERIFICATION".equals(r.getStatus())));
+            if (!previousPaid) {
+                throw new IllegalStateException(
+                        "Vous devez d'abord payer l'échéance " + previousMonth +
+                        " avant de payer l'échéance " + dto.getInstalmentMonth() + ".");
+            }
+        }
+
         Repayment repayment = toEntity(dto);
         repayment.setLoan(loan);
 

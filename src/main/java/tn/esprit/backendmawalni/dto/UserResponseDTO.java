@@ -1,10 +1,7 @@
 package tn.esprit.backendmawalni.dto;
 
 import lombok.*;
-import tn.esprit.backendmawalni.entities.enums.HousingStatus;
-import tn.esprit.backendmawalni.entities.enums.MaritalStatus;
-import tn.esprit.backendmawalni.entities.enums.Role;
-import tn.esprit.backendmawalni.entities.enums.UserStatus;
+import tn.esprit.backendmawalni.entities.enums.*;
 
 @Data
 @NoArgsConstructor
@@ -28,4 +25,16 @@ public class UserResponseDTO {
     private MaritalStatus maritalStatus;
     private Integer numberOfChildren;
     private HousingStatus housingStatus;
+
+    // ── Nouveaux champs KYC ────────────────────────────────────────────────────
+    private String signatureUrl;
+    private String idCardFrontUrl;
+    private String idCardBackUrl;
+    private String bankIdentifier;
+
+    // ── Résultats de vérification IA ──────────────────────────────────────────
+    private VerificationStatus idVerificationStatus;
+    private String idVerificationDetails;
+    private VerificationStatus bankVerificationStatus;
+    private String bankVerificationDetails;
 }

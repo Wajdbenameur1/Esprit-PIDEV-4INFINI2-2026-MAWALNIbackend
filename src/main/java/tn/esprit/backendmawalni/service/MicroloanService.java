@@ -3,16 +3,21 @@ package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.backendmawalni.dto.MicroloanRequestDTO;
 import tn.esprit.backendmawalni.dto.MicroloanResponseDTO;
+import tn.esprit.backendmawalni.dto.RepaymentScheduleRowDTO;
+import tn.esprit.backendmawalni.dto.SaveRepaymentPlanDTO;
 import tn.esprit.backendmawalni.entities.Insurance;
 import tn.esprit.backendmawalni.entities.Microloan;
 import tn.esprit.backendmawalni.entities.Project;
+import tn.esprit.backendmawalni.entities.RepaymentScheduleRow;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.LoanStatus;
 import tn.esprit.backendmawalni.repository.InsuranceRepository;
 import tn.esprit.backendmawalni.repository.MicroloanRepository;
 import tn.esprit.backendmawalni.repository.ProjectRepository;
+import tn.esprit.backendmawalni.repository.RepaymentScheduleRowRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.time.LocalDate;
@@ -27,6 +32,7 @@ public class MicroloanService {
     private final UserRepository userRepository;
     private final InsuranceRepository insuranceRepository;
     private final ProjectRepository projectRepository;
+    private final RepaymentScheduleRowRepository scheduleRepository;
 
     // ── GET ALL ───────────────────────────────────────────────────────────────
     public List<MicroloanResponseDTO> getAll() {
@@ -54,8 +60,8 @@ public class MicroloanService {
     // ══════════════════════════════════════════════════════════════════════════
     public MicroloanResponseDTO submitRequest(MicroloanRequestDTO dto, String userEmail) {
 
-        if (dto.getAmount() == null || dto.getAmount() <= 0)
-            throw new IllegalArgumentException("Amount must be greater than zero.");
+        if (dto.getAmount() == null || dto.getAmount() < 200)
+            throw new IllegalArgumentException("Le montant minimum est 200 TND.");
 
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new RuntimeException("User not found: " + userEmail));
@@ -212,6 +218,74 @@ public class MicroloanService {
 
         loan.setStatus(LoanStatus.DISBURSED);
         return toResponseDto(microloanRepository.save(loan));
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // REPAYMENT PLAN — Save the full amortisation schedule to DB
+    //   Called by Angular immediately after confirmPlan succeeds.
+    //   Idempotent: replaces any previously saved plan for the same loan.
+    // ══════════════════════════════════════════════════════════════════════════
+    @Transactional
+    public List<RepaymentScheduleRowDTO> saveRepaymentPlan(Long loanId,
+                                                           SaveRepaymentPlanDTO dto) {
+        Microloan loan = microloanRepository.findById(loanId)
+                .orElseThrow(() -> new RuntimeException("Microloan not found: " + loanId));
+
+        if (dto.getRows() == null || dto.getRows().isEmpty())
+            throw new IllegalArgumentException("Repayment plan rows must not be empty.");
+
+        // Delete previous plan if any (idempotent)
+        scheduleRepository.deleteByMicroloan(loan);
+
+        List<RepaymentScheduleRow> rows = dto.getRows().stream().map(r -> {
+            RepaymentScheduleRow row = new RepaymentScheduleRow();
+            row.setMicroloan(loan);
+            row.setMonth(r.getMonth());
+            row.setPrincipal(r.getPrincipal());
+            row.setInterest(r.getInterest());
+            row.setTotal(r.getTotal());
+            row.setBalance(r.getBalance());
+            row.setPenaltyAmount(0.0);
+            // Due date = disbursement date + month number
+            java.time.LocalDate base = loan.getRequestDate() != null
+                    ? loan.getRequestDate() : java.time.LocalDate.now();
+            row.setDueDate(base.plusMonths(r.getMonth()));
+            return row;
+        }).collect(Collectors.toList());
+
+        List<RepaymentScheduleRow> saved = scheduleRepository.saveAll(rows);
+        return saved.stream().map(this::toScheduleDto).collect(Collectors.toList());
+    }
+
+    // ── GET repayment plan from DB ────────────────────────────────────────────
+    public List<RepaymentScheduleRowDTO> getRepaymentPlan(Long loanId) {
+        Microloan loan = microloanRepository.findById(loanId)
+                .orElseThrow(() -> new RuntimeException("Microloan not found: " + loanId));
+
+        return scheduleRepository.findByMicroloanOrderByMonthAsc(loan)
+                .stream().map(this::toScheduleDto).collect(Collectors.toList());
+    }
+
+    // ── Check whether a plan exists ───────────────────────────────────────────
+    public boolean hasSavedPlan(Long loanId) {
+        return microloanRepository.findById(loanId)
+                .map(scheduleRepository::existsByMicroloan)
+                .orElse(false);
+    }
+
+    // ── Mapping helper ────────────────────────────────────────────────────────
+    private RepaymentScheduleRowDTO toScheduleDto(RepaymentScheduleRow r) {
+        RepaymentScheduleRowDTO dto = new RepaymentScheduleRowDTO();
+        dto.setRowId(r.getRowId());
+        dto.setMonth(r.getMonth());
+        dto.setPrincipal(r.getPrincipal());
+        dto.setInterest(r.getInterest());
+        dto.setTotal(r.getTotal());
+        dto.setBalance(r.getBalance());
+        dto.setPenaltyAmount(r.getPenaltyAmount() != null ? r.getPenaltyAmount() : 0.0);
+        dto.setDueDate(r.getDueDate());
+        dto.setOverdue(r.getDueDate() != null && java.time.LocalDate.now().isAfter(r.getDueDate()));
+        return dto;
     }
 
     // ── ADMIN: full create ────────────────────────────────────────────────────

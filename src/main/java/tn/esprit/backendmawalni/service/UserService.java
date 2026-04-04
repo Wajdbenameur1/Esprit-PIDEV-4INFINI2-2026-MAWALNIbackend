@@ -17,66 +17,52 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class UserService {
 
-    private final UserRepository userRepository;
+    private final UserRepository  userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final EmailService emailService;
+    private final EmailService    emailService;
 
-    // ── Create ────────────────────────────────────────────────────────────────
     public UserResponseDTO createUser(UserRequestDTO dto) {
         String plainPassword = dto.getPassword();
-        User user = mapRequestToEntity(dto);
+        User user  = mapRequestToEntity(dto);
         User saved = userRepository.save(user);
-
         emailService.sendWelcomeCredentialsEmail(
                 saved.getEmail(), saved.getName(),
                 plainPassword,
-                saved.getRole() != null ? saved.getRole().name() : ""
-        );
+                saved.getRole() != null ? saved.getRole().name() : "");
         return mapToResponseDto(saved);
     }
 
-    // ── Read all ──────────────────────────────────────────────────────────────
     public List<UserResponseDTO> getAllUsers() {
         return userRepository.findAll().stream()
-                .map(this::mapToResponseDto)
-                .collect(Collectors.toList());
+                .map(this::mapToResponseDto).collect(Collectors.toList());
     }
 
-    // ── Read one ──────────────────────────────────────────────────────────────
     public UserResponseDTO getUserById(Long id) {
         return userRepository.findById(id).map(this::mapToResponseDto).orElse(null);
     }
 
-    // ── Update ────────────────────────────────────────────────────────────────
     public UserResponseDTO updateUser(Long id, UserRequestDTO dto) {
         return userRepository.findById(id).map(user -> {
-            String emailToNotify    = user.getEmail();
-            String userName         = user.getName();
-            String plainNewPassword = dto.getPassword();
-            boolean passwordChanged = plainNewPassword != null && !plainNewPassword.isBlank();
-
+            String  userName         = user.getName();
+            String  plainNewPassword = dto.getPassword();
+            boolean passwordChanged  = plainNewPassword != null && !plainNewPassword.isBlank();
             updateEntityFromRequest(user, dto);
             User saved = userRepository.save(user);
-
-            if (passwordChanged) {
+            if (passwordChanged)
                 emailService.sendPasswordChangedByAdminEmail(
                         saved.getEmail(),
                         saved.getName() != null ? saved.getName() : userName,
-                        plainNewPassword
-                );
-            }
+                        plainNewPassword);
             return mapToResponseDto(saved);
         }).orElse(null);
     }
 
-    // ── Delete ────────────────────────────────────────────────────────────────
     public boolean deleteUser(Long id) {
         if (!userRepository.existsById(id)) return false;
         userRepository.deleteById(id);
         return true;
     }
 
-    // ── Toggle status ─────────────────────────────────────────────────────────
     public UserResponseDTO toggleUserStatus(Long id) {
         return userRepository.findById(id).map(user -> {
             user.setStatus(user.getStatus() == UserStatus.ACTIVE
@@ -103,6 +89,11 @@ public class UserService {
         user.setMaritalStatus(dto.getMaritalStatus());
         user.setNumberOfChildren(dto.getNumberOfChildren() != null ? dto.getNumberOfChildren() : 0);
         user.setHousingStatus(dto.getHousingStatus());
+        // New KYC fields
+        user.setSignatureUrl(dto.getSignatureUrl());
+        user.setIdCardFrontUrl(dto.getIdCardFrontUrl());
+        user.setIdCardBackUrl(dto.getIdCardBackUrl());
+        user.setBankIdentifier(dto.getBankIdentifier());
         return user;
     }
 
@@ -121,6 +112,11 @@ public class UserService {
         if (dto.getMaritalStatus()    != null) user.setMaritalStatus(dto.getMaritalStatus());
         if (dto.getNumberOfChildren() != null) user.setNumberOfChildren(dto.getNumberOfChildren());
         if (dto.getHousingStatus()    != null) user.setHousingStatus(dto.getHousingStatus());
+        // New KYC fields
+        if (dto.getSignatureUrl()     != null) user.setSignatureUrl(dto.getSignatureUrl());
+        if (dto.getIdCardFrontUrl()   != null) user.setIdCardFrontUrl(dto.getIdCardFrontUrl());
+        if (dto.getIdCardBackUrl()    != null) user.setIdCardBackUrl(dto.getIdCardBackUrl());
+        if (dto.getBankIdentifier()   != null) user.setBankIdentifier(dto.getBankIdentifier());
     }
 
     public UserResponseDTO mapToResponseDto(User user) {
@@ -137,10 +133,18 @@ public class UserService {
                 .role(user.getRole())
                 .salary(user.getSalary())
                 .status(user.getStatus())
-                // Situation personnelle
                 .maritalStatus(user.getMaritalStatus())
                 .numberOfChildren(user.getNumberOfChildren())
                 .housingStatus(user.getHousingStatus())
+                // New KYC fields
+                .signatureUrl(user.getSignatureUrl())
+                .idCardFrontUrl(user.getIdCardFrontUrl())
+                .idCardBackUrl(user.getIdCardBackUrl())
+                .bankIdentifier(user.getBankIdentifier())
+                .idVerificationStatus(user.getIdVerificationStatus())
+                .idVerificationDetails(user.getIdVerificationDetails())
+                .bankVerificationStatus(user.getBankVerificationStatus())
+                .bankVerificationDetails(user.getBankVerificationDetails())
                 .build();
     }
 }

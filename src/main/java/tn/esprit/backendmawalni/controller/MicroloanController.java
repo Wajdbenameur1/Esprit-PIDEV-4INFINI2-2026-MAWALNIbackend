@@ -2,6 +2,8 @@
 package tn.esprit.backendmawalni.controller;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -9,6 +11,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.MicroloanRequestDTO;
 import tn.esprit.backendmawalni.dto.MicroloanResponseDTO;
+import tn.esprit.backendmawalni.dto.RepaymentScheduleRowDTO;
+import tn.esprit.backendmawalni.dto.SaveRepaymentPlanDTO;
+import tn.esprit.backendmawalni.service.MicroloanContractService;
 import tn.esprit.backendmawalni.service.MicroloanService;
 
 import java.util.List;
@@ -19,7 +24,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MicroloanController {
 
-    private final MicroloanService microloanService;
+    private final MicroloanService         microloanService;
+    private final MicroloanContractService contractService;
 
     @GetMapping
     public ResponseEntity<List<MicroloanResponseDTO>> getAllMicroloans() {
@@ -138,6 +144,65 @@ public class MicroloanController {
             return ResponseEntity.ok(microloanService.confirmPlan(id, dto));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // REPAYMENT PLAN — Save the pre-computed amortisation schedule
+    //   POST /api/microloans/{id}/repayment-plan
+    // ══════════════════════════════════════════════════════════════════════════
+    @PostMapping("/{id}/repayment-plan")
+    public ResponseEntity<?> saveRepaymentPlan(@PathVariable Long id,
+                                               @RequestBody SaveRepaymentPlanDTO dto) {
+        try {
+            return ResponseEntity.ok(microloanService.saveRepaymentPlan(id, dto));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            return ResponseEntity.internalServerError().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // GET /api/microloans/{id}/repayment-plan
+    @GetMapping("/{id}/repayment-plan")
+    public ResponseEntity<?> getRepaymentPlan(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(microloanService.getRepaymentPlan(id));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // GET /api/microloans/{id}/repayment-plan/exists  (used by Angular to decide whether to show the table)
+    @GetMapping("/{id}/repayment-plan/exists")
+    public ResponseEntity<Map<String, Boolean>> hasPlan(@PathVariable Long id) {
+        return ResponseEntity.ok(Map.of("exists", microloanService.hasSavedPlan(id)));
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // CONTRACT — Download auto-generated PDF contract
+    //   GET /api/microloans/{id}/contract
+    //   Available for DISBURSED loans only.
+    //   Accessible by the borrower (client) and by admins.
+    // ══════════════════════════════════════════════════════════════════════════
+    @GetMapping("/{id}/contract")
+    public ResponseEntity<?> downloadContract(@PathVariable Long id) {
+        try {
+            byte[] pdf = contractService.generateContract(id);
+            String filename = "microloan-contract-MWL-" + String.format("%06d", id) + ".pdf";
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"" + filename + "\"")
+                    .body(pdf);
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", ex.getMessage()));
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            return ResponseEntity.internalServerError()
+                    .body(Map.of("message", "Contract generation failed: " + ex.getMessage()));
         }
     }
 
