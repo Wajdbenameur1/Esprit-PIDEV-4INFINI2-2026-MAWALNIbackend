@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import tn.esprit.backendmawalni.entities.PartnerEntreprise;
+import tn.esprit.backendmawalni.dto.PartnerEntrepriseDTO;
 import tn.esprit.backendmawalni.service.IPartenerEntrepriseService;
 import java.util.List;
 
@@ -20,53 +20,48 @@ public class PartnerEntrepriseController {
         this.partnerEntrepriseService = partnerEntrepriseService;
     }
 
+    // POST — user affecté automatiquement via JWT
     @PostMapping
-    public ResponseEntity<PartnerEntreprise> createPartner(
-            @Valid @RequestBody PartnerEntreprise partnerEntreprise,
+    public ResponseEntity<PartnerEntrepriseDTO> createPartner(
+            @Valid @RequestBody PartnerEntrepriseDTO dto,
             Authentication authentication) {
         return new ResponseEntity<>(
-                partnerEntrepriseService.createPartnerEntreprise(
-                        partnerEntreprise, authentication.getName()),
+                partnerEntrepriseService.createPartnerEntreprise(dto, authentication.getName()),
                 HttpStatus.CREATED);
     }
 
-    /**
-     * ✅ GET /api/partner-entreprises/my
-     * Retourne les partenaires du user connecté (JWT).
-     * Utilisé pour le dropdown dans le formulaire de création de service.
-     */
+    // GET /my — partenaires du user connecté
     @GetMapping("/my")
-    public ResponseEntity<List<PartnerEntreprise>> getMyPartners(Authentication authentication) {
+    public ResponseEntity<List<PartnerEntrepriseDTO>> getMyPartners(Authentication authentication) {
         return ResponseEntity.ok(
                 partnerEntrepriseService.getMyPartnerEntreprises(authentication.getName()));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<PartnerEntreprise> getPartnerById(@PathVariable Long id) {
+    public ResponseEntity<PartnerEntrepriseDTO> getPartnerById(@PathVariable Long id) {
         return ResponseEntity.ok(partnerEntrepriseService.getPartnerEntrepriseById(id));
     }
 
     @GetMapping
-    public ResponseEntity<List<PartnerEntreprise>> getAllPartners() {
+    public ResponseEntity<List<PartnerEntrepriseDTO>> getAllPartners() {
         return ResponseEntity.ok(partnerEntrepriseService.getAllPartnerEntreprises());
     }
 
     @GetMapping("/user/{userId}")
-    public ResponseEntity<List<PartnerEntreprise>> getPartnersByUserId(@PathVariable Long userId) {
+    public ResponseEntity<List<PartnerEntrepriseDTO>> getPartnersByUserId(@PathVariable Long userId) {
         return ResponseEntity.ok(partnerEntrepriseService.getPartnerEntreprisesByUserId(userId));
     }
 
     @GetMapping("/sector/{sector}")
-    public ResponseEntity<List<PartnerEntreprise>> getPartnersBySector(@PathVariable String sector) {
+    public ResponseEntity<List<PartnerEntrepriseDTO>> getPartnersBySector(@PathVariable String sector) {
         return ResponseEntity.ok(partnerEntrepriseService.getPartnerEntreprisesBySector(sector));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<PartnerEntreprise> updatePartner(
+    public ResponseEntity<PartnerEntrepriseDTO> updatePartner(
             @PathVariable Long id,
-            @Valid @RequestBody PartnerEntreprise partnerEntreprise) {
-        return ResponseEntity.ok(
-                partnerEntrepriseService.updatePartnerEntreprise(id, partnerEntreprise));
+            @RequestBody PartnerEntrepriseDTO dto) {
+        return ResponseEntity.ok(partnerEntrepriseService.updatePartnerEntreprise(id, dto));
     }
 
     @DeleteMapping("/{id}")

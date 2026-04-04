@@ -24,7 +24,7 @@ public class PartnerEntreprise {
     private Long partnerEntrepriseId;
 
     @NotBlank(message = "L'adresse est obligatoire")
-    @Size(min = 5, max = 10, message = "L'adresse doit contenir entre 5 et 10 caractères")
+    @Size(min = 4, max = 20, message = "L'adresse doit contenir entre 4 et 20 caractères")
     private String adresse;
 
     @NotBlank(message = "L'identification est obligatoire")
@@ -36,7 +36,7 @@ public class PartnerEntreprise {
     private String rnePhoto;
 
     @NotBlank(message = "Le secteur est obligatoire")
-    @Size(max = 10, message = "Le secteur ne peut pas dépasser 10 caractères")
+    @Size(max = 40, message = "Le secteur ne peut pas dépasser 40 caractères")
     private String sector;
 
     @NotBlank(message = "Le RIB est obligatoire")
