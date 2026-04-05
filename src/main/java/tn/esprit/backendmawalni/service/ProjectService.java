@@ -24,10 +24,17 @@ import java.util.Optional;
 /**
  * Service de gestion des demandes de crédit (Project).
  *
- * • Nouvelle formule de calcul du montant accordable :
- *     maxAmount = guarantorAmount × pack.maxRatioOnSalary
- * • Les champs maxAmount et guarantorAmount sont persistés dans la table project.
- * • Vérification minGuarantorAmount effectuée avant sauvegarde.
+ * ── Changements ────────────────────────────────────────────────────────────
+ *  • Nouvelle formule :
+ *      maxAmount = guarantorAmount × pack.maxRatioOnSalary × 5
+ *
+ *  • Le justificatif garant n'est plus un document à part (index 999).
+ *    L'admin a sélectionné des types incluant les docs garant
+ *    (GUARANT_SALARY_SLIP, PROPERTY_TITLE…). Le client les upload comme
+ *    n'importe quel autre document du pack, dans l'ordre.
+ *    → saveDocuments() n'attend plus qu'un doc garant supplémentaire.
+ *    → Nombre de fichiers attendus = pack.documents.size() exactement.
+ * ───────────────────────────────────────────────────────────────────────────
  */
 @Service
 @RequiredArgsConstructor
@@ -39,13 +46,13 @@ public class ProjectService {
     private final DocumentRepository   documentRepository;
     private final ObjectMapper         objectMapper;
 
+    /** Même multiplicateur que dans CreditPackController. */
+    private static final double CREDIT_MULTIPLIER = 5.0;
+
     // ==================== HELPER JSON ====================
     private String toJson(Map<String, Object> map) {
-        try {
-            return objectMapper.writeValueAsString(map);
-        } catch (Exception e) {
-            return map.toString();
-        }
+        try { return objectMapper.writeValueAsString(map); }
+        catch (Exception e) { return map.toString(); }
     }
 
     // ==================== CRÉATION ====================
@@ -54,28 +61,27 @@ public class ProjectService {
 
         CreditPack pack = creditPackRepository.findById(packId)
                 .orElseThrow(() -> new RuntimeException("Pack not found"));
-
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         Double guarantorAmount = extractGuarantorAmount(dynamicFields);
 
+        // ── Vérification minimum garant ──────────────────────────────────────
         if (pack.getMinGuarantorAmount() != null && pack.getMinGuarantorAmount() > 0) {
             if (guarantorAmount == null || guarantorAmount < pack.getMinGuarantorAmount()) {
-                throw new RuntimeException(
-                        String.format(
-                                "Le montant du garant est insuffisant. " +
-                                        "Ce pack exige un garant d'au moins %.0f DT (montant déclaré : %.0f DT).",
-                                pack.getMinGuarantorAmount(),
-                                guarantorAmount != null ? guarantorAmount : 0.0
-                        )
-                );
+                throw new RuntimeException(String.format(
+                        "Le montant du garant est insuffisant. " +
+                                "Ce pack exige un garant d'au moins %.0f DT (déclaré : %.0f DT).",
+                        pack.getMinGuarantorAmount(),
+                        guarantorAmount != null ? guarantorAmount : 0.0
+                ));
             }
         }
 
+        // ── Calcul maxAmount : guarantorAmount × ratio × 5 ──────────────────
         Double maxAmount = null;
         if (guarantorAmount != null && guarantorAmount > 0 && pack.getMaxRatioOnSalary() != null) {
-            maxAmount = guarantorAmount * pack.getMaxRatioOnSalary();
+            maxAmount = guarantorAmount * pack.getMaxRatioOnSalary() * CREDIT_MULTIPLIER;
         }
 
         Project project = new Project();
@@ -85,11 +91,13 @@ public class ProjectService {
         project.setDynamicFields(toJson(dynamicFields));
         project.setCreditPack(pack);
         project.setUser(user);
-
         project.setGuarantorAmount(guarantorAmount);
         project.setMaxAmount(maxAmount);
+      // compatibilité
 
         project = projectRepository.save(project);
+
+        // ── Documents : tous dans l'ordre, y compris docs garant ────────────
         saveDocuments(documents, pack, project);
         return project;
     }
@@ -101,42 +109,39 @@ public class ProjectService {
         Project project = projectRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Project not found"));
 
-        if (!project.getUser().getUserId().equals(userId)) {
+        if (!project.getUser().getUserId().equals(userId))
             throw new RuntimeException("Access denied");
-        }
 
         String status = project.getStatus();
-        if (status.equals("APPROVED") || status.equals("REJECTED")) {
+        if (status.equals("APPROVED") || status.equals("REJECTED"))
             throw new RuntimeException("Cannot modify accepted or rejected project");
-        }
 
         CreditPack pack = project.getCreditPack();
         Double guarantorAmount = extractGuarantorAmount(dynamicFields);
 
         if (pack.getMinGuarantorAmount() != null && pack.getMinGuarantorAmount() > 0) {
             if (guarantorAmount == null || guarantorAmount < pack.getMinGuarantorAmount()) {
-                throw new RuntimeException(
-                        String.format(
-                                "Le montant du garant est insuffisant. " +
-                                        "Ce pack exige un garant d'au moins %.0f DT.",
-                                pack.getMinGuarantorAmount()
-                        )
-                );
+                throw new RuntimeException(String.format(
+                        "Montant garant insuffisant. Minimum requis : %.0f DT.",
+                        pack.getMinGuarantorAmount()
+                ));
             }
         }
 
         Double maxAmount = null;
         if (guarantorAmount != null && guarantorAmount > 0 && pack.getMaxRatioOnSalary() != null) {
-            maxAmount = guarantorAmount * pack.getMaxRatioOnSalary();
+            maxAmount = guarantorAmount * pack.getMaxRatioOnSalary() * CREDIT_MULTIPLIER;
         }
 
         project.setDynamicFields(toJson(dynamicFields));
         project.setGuarantorAmount(guarantorAmount);
         project.setMaxAmount(maxAmount);
 
+
         if (documents != null && !documents.isEmpty()) {
-            List<Document> oldDocs = documentRepository.findByProject_ProjectId(project.getProjectId());
-            documentRepository.deleteAll(oldDocs);
+            documentRepository.deleteAll(
+                    documentRepository.findByProject_ProjectId(project.getProjectId())
+            );
             saveDocuments(documents, pack, project);
         }
 
@@ -148,57 +153,42 @@ public class ProjectService {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new RuntimeException("Projet introuvable"));
 
-        String currentStatus = project.getStatus();
-        if (!currentStatus.equals("DRAFT") && !currentStatus.equals("PENDING")) {
-            throw new RuntimeException("Ce projet a déjà été traité (" + currentStatus + ")");
-        }
-
-        if (!status.equals("APPROVED") && !status.equals("REJECTED")) {
+        String current = project.getStatus();
+        if (!current.equals("DRAFT") && !current.equals("PENDING"))
+            throw new RuntimeException("Ce projet a déjà été traité (" + current + ")");
+        if (!status.equals("APPROVED") && !status.equals("REJECTED"))
             throw new RuntimeException("Statut invalide : " + status);
-        }
 
         project.setStatus(status);
         project.setAdminComment(adminComment != null ? adminComment.trim() : null);
         project.setDecisionDate(LocalDateTime.now());
-
         projectRepository.save(project);
     }
 
-    // ==================== GET ALL (admin) ====================
+    // ==================== GETTERS ====================
     public List<ProjectResponseDTO> getAllProjectsDTO() {
-        return projectRepository.findAll()
-                .stream()
-                .map(this::toDTO)
-                .toList();
+        return projectRepository.findAll().stream().map(this::toDTO).toList();
     }
 
-    // ==================== GET BY USER ====================
     public List<ProjectResponseDTO> getProjectsByUserDTO(Long userId) {
         if (userRepository.findById(userId).isEmpty()) return List.of();
-        return projectRepository.findByUser_UserId(userId)
-                .stream()
-                .map(this::toDTO)
-                .toList();
+        return projectRepository.findByUser_UserId(userId).stream().map(this::toDTO).toList();
     }
 
     public ProjectResponseDTO getProjectByIdDTO(Long id, Long userId) {
-        Project project = getProjectById(id, userId);
-        return project == null ? null : toDTO(project);
+        Project p = getProjectById(id, userId);
+        return p == null ? null : toDTO(p);
     }
 
     public ProjectResponseDTO getProjectByIdAdmin(Long id) {
-        return projectRepository.findById(id)
-                .map(this::toDTO)
-                .orElse(null);
+        return projectRepository.findById(id).map(this::toDTO).orElse(null);
     }
 
-    // ==================== RECUP / SUPPRESSION ====================
     public Project getProjectById(Long id, Long userId) {
         Optional<Project> opt = projectRepository.findById(id);
         if (opt.isEmpty()) return null;
-        Project project = opt.get();
-        if (!project.getUser().getUserId().equals(userId)) return null;
-        return project;
+        Project p = opt.get();
+        return p.getUser().getUserId().equals(userId) ? p : null;
     }
 
     public List<Document> getDocumentsByProject(Long projectId) {
@@ -208,40 +198,47 @@ public class ProjectService {
     public void deleteProject(Long id, Long userId) {
         Project project = getProjectById(id, userId);
         if (project == null) throw new RuntimeException("Project not found");
-
         String status = project.getStatus();
-        if (status.equals("APPROVED") || status.equals("REJECTED")) {
+        if (status.equals("APPROVED") || status.equals("REJECTED"))
             throw new RuntimeException("Impossible de supprimer une demande acceptée ou rejetée");
-        }
-
         documentRepository.deleteAll(documentRepository.findByProject_ProjectId(id));
         projectRepository.deleteById(id);
     }
 
     // ==================== CHECK DOUBLON ====================
     public boolean hasActiveRequestForPack(Long userId, Long packId) {
-        List<String> rejectedStatuses = List.of("REJECTED", "REFUSED", "REFUSE", "REJETE");
-        List<Project> existing = projectRepository.findByUser_UserIdAndCreditPack_PackId(userId, packId);
-        return existing.stream()
-                .anyMatch(p -> !rejectedStatuses.contains(
-                        (p.getStatus() == null ? "" : p.getStatus().toUpperCase())
+        List<String> rejected = List.of("REJECTED", "REFUSED", "REFUSE", "REJETE");
+        return projectRepository.findByUser_UserIdAndCreditPack_PackId(userId, packId)
+                .stream()
+                .anyMatch(p -> !rejected.contains(
+                        p.getStatus() == null ? "" : p.getStatus().toUpperCase()
                 ));
     }
 
     // ==================== DOCUMENTS ====================
+    /**
+     * Sauvegarde les documents dans l'ordre des types requis par le pack.
+     *
+     * ★ Plus de doc garant séparé : les types GUARANT_SALARY_SLIP,
+     *   PROPERTY_TITLE, etc. sont déjà dans pack.getDocuments().
+     *   Le client upload exactement pack.documents.size() fichiers.
+     */
     private void saveDocuments(List<MultipartFile> documents, CreditPack pack, Project project) {
         if (documents == null || documents.isEmpty()) return;
 
-        List<String> requiredDocs = pack.getDocuments().stream()
+        List<String> requiredTypes = pack.getDocuments().stream()
                 .map(d -> d.getDocumentType().name())
                 .toList();
 
-        if (documents.size() != requiredDocs.size()) {
-            throw new RuntimeException("Nombre de documents incorrect");
+        if (documents.size() != requiredTypes.size()) {
+            throw new RuntimeException(
+                    "Nombre de documents incorrect : attendu " + requiredTypes.size() +
+                            ", reçu " + documents.size()
+            );
         }
 
         for (int i = 0; i < documents.size(); i++) {
-            saveDocument(documents.get(i), project, DocumentType.valueOf(requiredDocs.get(i)));
+            saveDocument(documents.get(i), project, DocumentType.valueOf(requiredTypes.get(i)));
         }
     }
 
@@ -266,16 +263,13 @@ public class ProjectService {
         }
     }
 
-    // ==================== HELPER : extraction montant garant ====================
+    // ==================== HELPERS ====================
     private Double extractGuarantorAmount(Map<String, Object> dynamicFields) {
         if (dynamicFields == null) return null;
         Object raw = dynamicFields.get("guarantorAmount");
         if (raw == null) return null;
-        try {
-            return Double.parseDouble(raw.toString());
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        try { return Double.parseDouble(raw.toString()); }
+        catch (NumberFormatException e) { return null; }
     }
 
     // ==================== DTO ====================
@@ -291,9 +285,12 @@ public class ProjectService {
         dto.setClientConfirmation(project.getClientConfirmation());
         dto.setCreatedAt(project.getCreatedAt());
         dto.setUpdatedAt(project.getUpdatedAt());
-
         dto.setGuarantorAmount(project.getGuarantorAmount());
         dto.setMaxAmount(project.getMaxAmount());
+        dto.setCalculatedMaxAmount(
+
+                        project.getMaxAmount()
+        );
 
         if (project.getCreditPack() != null) {
             ProjectResponseDTO.CreditPackDTO packDTO = new ProjectResponseDTO.CreditPackDTO();
@@ -304,7 +301,6 @@ public class ProjectService {
             packDTO.setMinGuarantorAmount(project.getCreditPack().getMinGuarantorAmount());
             dto.setCreditPack(packDTO);
         }
-
         return dto;
     }
 }

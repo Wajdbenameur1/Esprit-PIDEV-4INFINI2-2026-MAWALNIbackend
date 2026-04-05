@@ -18,13 +18,17 @@ import java.util.Map;
  * Contrôleur REST pour la gestion des CreditPacks.
  *
  * ── Changements ────────────────────────────────────────────────────────────
- *  • CREATE / UPDATE : persiste minGuarantorAmount.
- *  • GET /{id}/preview-amount : nouvelle formule basée sur le montant garant
- *    envoyé par le client (paramètre guarantorAmount).
- *    Formule : maxAmount = guarantorAmount × pack.maxRatioOnSalary
- *    Le preview vérifie aussi si guarantorAmount ≥ pack.minGuarantorAmount.
- *  • L'authentification (@AuthenticationPrincipal) est retirée du preview
- *    car le calcul dépend du garant saisit, pas du profil utilisateur.
+ *  • Nouvelle formule preview :
+ *      maxAmount = guarantorAmount × maxRatioOnSalary × 5
+ *
+ *    Le coefficient × 5 rend le crédit réaliste :
+ *      - Garant = salaire mensuel 3 000 DT, ratio 0.40 → 3000 × 0.40 × 5 = 6 000 DT
+ *      - Garant = terrain 50 000 DT, ratio 0.40 → 50000 × 0.40 × 5 = 100 000 DT
+ *
+ *  • Le justificatif garant n'est plus un document séparé côté backend.
+ *    L'admin sélectionne les types de documents voulus (GUARANT_SALARY_SLIP,
+ *    GUARANT_CONTRACT, PROPERTY_TITLE...) parmi les documents requis du pack.
+ *    Ils sont stockés exactement comme les autres documents.
  * ───────────────────────────────────────────────────────────────────────────
  */
 @RestController
@@ -38,6 +42,9 @@ public class CreditPackController {
     private final ProjectRepository              projectRepo;
     private final RevenueRepository              revenueRepo;
     private final DocumentRepository             documentRepo;
+
+    /** Coefficient multiplicateur : rend le montant accordable réaliste. */
+    private static final double CREDIT_MULTIPLIER = 5.0;
 
     // ─── GET ALL ─────────────────────────────────────────────────────────────
     @GetMapping
@@ -53,28 +60,37 @@ public class CreditPackController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    // ─── PREVIEW MONTANT MAX ──────────────────────────────────────────────────
+    // ─── CHECK NOM ───────────────────────────────────────────────────────────
+    @GetMapping("/exists/{name}")
+    public ResponseEntity<Boolean> existsByName(@PathVariable String name) {
+        return ResponseEntity.ok(packRepo.existsByName(name.trim()));
+    }
+
+    // ─── PREVIEW MONTANT MAX ─────────────────────────────────────────────────
     /**
-     * Calcule en temps réel le montant maximum accordable selon le garant.
+     * Calcule en temps réel le montant maximum accordable.
      *
-     * Nouvelle formule :
-     *   maxAmount = guarantorAmount × pack.maxRatioOnSalary
+     * Formule :
+     *   maxAmount = guarantorAmount × maxRatioOnSalary × 5
      *
-     * Le frontend appelle cet endpoint dès que le client saisit son montant garant
-     * et dès qu'il change de pack, AVANT toute soumission.
+     * Exemples :
+     *   Salaire garant 3 000 DT, ratio 0.40 → 3 000 × 0.40 × 5 = 6 000 DT
+     *   Terrain 50 000 DT,        ratio 0.40 → 50 000 × 0.40 × 5 = 100 000 DT
+     *   Voiture 20 000 DT,        ratio 0.30 → 20 000 × 0.30 × 5 = 30 000 DT
      *
      * Paramètre :
-     *   guarantorAmount (double) — montant déclaré pour le garant (DT)
+     *   guarantorAmount (double) — montant déclaré par le client pour son garant
      *
      * Réponse :
-     *   {
-     *     "maxAmount"           : 8000.0,
-     *     "guarantorAmount"     : 20000.0,
-     *     "ratio"               : 0.4,
-     *     "minGuarantorAmount"  : 5000.0,
-     *     "isGuarantorSufficient": true,
-     *     "warning"             : ""
-     *   }
+     * {
+     *   "maxAmount"             : 6000.0,
+     *   "guarantorAmount"       : 3000.0,
+     *   "ratio"                 : 0.4,
+     *   "multiplier"            : 5.0,
+     *   "minGuarantorAmount"    : 1000.0,
+     *   "isGuarantorSufficient" : true,
+     *   "warning"               : ""
+     * }
      */
     @GetMapping("/{id}/preview-amount")
     public ResponseEntity<?> previewAmount(
@@ -82,45 +98,47 @@ public class CreditPackController {
             @RequestParam(required = false) Double guarantorAmount) {
 
         CreditPack pack = packRepo.findById(id).orElse(null);
-        if (pack == null) {
-            return ResponseEntity.notFound().build();
-        }
+        if (pack == null) return ResponseEntity.notFound().build();
+
+        double minRequired = pack.getMinGuarantorAmount() != null ? pack.getMinGuarantorAmount() : 0.0;
+        double ratio       = pack.getMaxRatioOnSalary()   != null ? pack.getMaxRatioOnSalary()   : 0.0;
 
         // Montant garant non fourni
         if (guarantorAmount == null || guarantorAmount <= 0) {
             return ResponseEntity.ok(Map.of(
-                    "maxAmount",            0.0,
-                    "guarantorAmount",      0.0,
-                    "ratio",                pack.getMaxRatioOnSalary() != null ? pack.getMaxRatioOnSalary() : 0.0,
-                    "minGuarantorAmount",   pack.getMinGuarantorAmount() != null ? pack.getMinGuarantorAmount() : 0.0,
+                    "maxAmount",             0.0,
+                    "guarantorAmount",       0.0,
+                    "ratio",                 ratio,
+                    "multiplier",            CREDIT_MULTIPLIER,
+                    "minGuarantorAmount",    minRequired,
                     "isGuarantorSufficient", false,
-                    "warning",              "Veuillez saisir le montant de votre garant."
+                    "warning",               "Veuillez saisir le montant de votre garant."
             ));
         }
 
-        if (pack.getMaxRatioOnSalary() == null) {
+        if (ratio <= 0) {
             return ResponseEntity.ok(Map.of(
-                    "maxAmount",            0.0,
-                    "guarantorAmount",      guarantorAmount,
-                    "ratio",                0.0,
-                    "minGuarantorAmount",   pack.getMinGuarantorAmount() != null ? pack.getMinGuarantorAmount() : 0.0,
+                    "maxAmount",             0.0,
+                    "guarantorAmount",       guarantorAmount,
+                    "ratio",                 ratio,
+                    "multiplier",            CREDIT_MULTIPLIER,
+                    "minGuarantorAmount",    minRequired,
                     "isGuarantorSufficient", false,
-                    "warning",              "Le ratio de ce pack n'est pas configuré."
+                    "warning",               "Le ratio de ce pack n'est pas configuré."
             ));
         }
 
-        // ── Vérification montant minimum garant ──────────────────────────────
-        double minRequired = pack.getMinGuarantorAmount() != null ? pack.getMinGuarantorAmount() : 0.0;
-        boolean isGuarantorSufficient = guarantorAmount >= minRequired;
+        // ── Vérification minimum garant ──────────────────────────────────────
+        boolean isGuarantorSufficient = (minRequired <= 0) || (guarantorAmount >= minRequired);
 
-        // ── Calcul montant maximum ────────────────────────────────────────────
-        // Formule : maxAmount = guarantorAmount × maxRatioOnSalary
-        double maxAmount = guarantorAmount * pack.getMaxRatioOnSalary();
+        // ── Calcul : guarantorAmount × ratio × 5 ────────────────────────────
+        double maxAmount = guarantorAmount * ratio * CREDIT_MULTIPLIER;
 
         String warning = "";
-        if (!isGuarantorSufficient && minRequired > 0) {
+        if (!isGuarantorSufficient) {
             warning = String.format(
-                    "Le montant du garant est insuffisant. Minimum requis : %.0f DT (votre garant : %.0f DT).",
+                    "Le montant du garant est insuffisant. " +
+                            "Minimum requis pour ce pack : %.0f DT (déclaré : %.0f DT).",
                     minRequired, guarantorAmount
             );
         }
@@ -128,18 +146,12 @@ public class CreditPackController {
         return ResponseEntity.ok(Map.of(
                 "maxAmount",             maxAmount,
                 "guarantorAmount",       guarantorAmount,
-                "ratio",                 pack.getMaxRatioOnSalary(),
+                "ratio",                 ratio,
+                "multiplier",            CREDIT_MULTIPLIER,
                 "minGuarantorAmount",    minRequired,
                 "isGuarantorSufficient", isGuarantorSufficient,
                 "warning",               warning
         ));
-    }
-
-    // ─── CHECK IF NAME EXISTS ─────────────────────────────────────────────────
-    @GetMapping("/exists/{name}")
-    public ResponseEntity<Boolean> existsByName(@PathVariable String name) {
-        boolean exists = packRepo.existsByName(name.trim());
-        return ResponseEntity.ok(exists);
     }
 
     // ─── CREATE ──────────────────────────────────────────────────────────────
@@ -154,14 +166,11 @@ public class CreditPackController {
         pack.setSector(dto.getSector());
         pack.setDescription(dto.getDescription());
         pack.setMaxRatioOnSalary(dto.getMaxRatioOnSalary());
-        // ★ NOUVEAU
         pack.setMinGuarantorAmount(dto.getMinGuarantorAmount());
+        CreditPack saved = packRepo.save(pack);
 
-        CreditPack savedPack = packRepo.save(pack);
-
-        saveFieldsAndDocs(savedPack, dto);
-
-        return ResponseEntity.status(201).body(savedPack);
+        saveFieldsAndDocs(saved, dto);
+        return ResponseEntity.status(201).body(saved);
     }
 
     // ─── UPDATE ──────────────────────────────────────────────────────────────
@@ -169,20 +178,15 @@ public class CreditPackController {
     @Transactional
     public ResponseEntity<CreditPack> update(@PathVariable Long id, @RequestBody CreditPackCreationDTO dto) {
         return packRepo.findById(id).map(existing -> {
-
             existing.setName(dto.getName());
             existing.setSector(dto.getSector());
             existing.setDescription(dto.getDescription());
             existing.setMaxRatioOnSalary(dto.getMaxRatioOnSalary());
-            // ★ NOUVEAU
             existing.setMinGuarantorAmount(dto.getMinGuarantorAmount());
-
             CreditPack updated = packRepo.save(existing);
-
             fieldRepo.deleteByPackId(id);
             docRepo.deleteByPackId(id);
             saveFieldsAndDocs(updated, dto);
-
             return ResponseEntity.ok(updated);
         }).orElse(ResponseEntity.notFound().build());
     }
@@ -191,21 +195,17 @@ public class CreditPackController {
     @DeleteMapping("/{id}")
     @Transactional
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        if (!packRepo.existsById(id)) {
-            return ResponseEntity.notFound().build();
-        }
+        if (!packRepo.existsById(id)) return ResponseEntity.notFound().build();
 
         List<Long> projectIds = projectRepo.findProjectIdsByPackId(id);
-        for (Long projectId : projectIds) {
-            revenueRepo.deleteByProjectId(projectId);
-            documentRepo.deleteByProjectId(projectId);
+        for (Long pid : projectIds) {
+            revenueRepo.deleteByProjectId(pid);
+            documentRepo.deleteByProjectId(pid);
         }
-
         projectRepo.deleteByPackId(id);
         fieldRepo.deleteByPackId(id);
         docRepo.deleteByPackId(id);
         packRepo.deleteById(id);
-
         return ResponseEntity.noContent().build();
     }
 
@@ -222,7 +222,6 @@ public class CreditPackController {
                 fieldRepo.save(field);
             });
         }
-
         if (dto.getRequiredDocuments() != null) {
             dto.getRequiredDocuments().forEach(type -> {
                 PackRequiredDocument doc = new PackRequiredDocument();
