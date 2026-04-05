@@ -3,15 +3,21 @@ package tn.esprit.backendmawalni.service.impl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.backendmawalni.dto.CommandDTO;
+import tn.esprit.backendmawalni.dto.DiscountResponseDTO;
 import tn.esprit.backendmawalni.entities.Command;
+import tn.esprit.backendmawalni.entities.LineOrder;
 import tn.esprit.backendmawalni.entities.enums.CommandStatus;
 import tn.esprit.backendmawalni.repository.CommandRepository;
+import tn.esprit.backendmawalni.repository.LineOrderRepository;
 import tn.esprit.backendmawalni.repository.ServiceRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.service.ICommandService;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -20,11 +26,11 @@ import java.util.stream.Collectors;
 @Slf4j
 public class CommandServiceImpl implements ICommandService {
 
-    private final CommandRepository commandRepository;
-    private final UserRepository    userRepository;
-    private final ServiceRepository serviceRepository;
+    private final CommandRepository  commandRepository;
+    private final UserRepository     userRepository;
+    private final ServiceRepository  serviceRepository;
+    private final LineOrderRepository lineOrderRepository;
 
-    // ─── Mapping Entity → DTO ────────────────────────────────────────────────
     private CommandDTO toDTO(Command c) {
         return CommandDTO.builder()
                 .commandId(c.getCommandId())
@@ -35,6 +41,9 @@ public class CommandServiceImpl implements ICommandService {
                 .serviceId(c.getService() != null ? c.getService().getServiceId()     : null)
                 .userName(c.getUser()     != null ? c.getUser().getName()             : null)
                 .serviceName(c.getService() != null ? c.getService().getNameService() : null)
+                .discountApplied(c.isDiscountApplied())
+                .discountOption(c.getDiscountOption())
+                .originalTotal(c.getOriginalTotal())
                 .build();
     }
 
@@ -46,7 +55,6 @@ public class CommandServiceImpl implements ICommandService {
         entity.setCreatedAt(LocalDateTime.now());
         entity.setStatus(CommandStatus.PENDING);
 
-        // ── Résolution des relations par ID ──────────────────────────────────
         if (dto.getUserId() != null) {
             entity.setUser(userRepository.findById(dto.getUserId())
                     .orElseThrow(() -> new RuntimeException("User not found: " + dto.getUserId())));
@@ -55,17 +63,10 @@ public class CommandServiceImpl implements ICommandService {
             entity.setService(serviceRepository.findById(dto.getServiceId())
                     .orElseThrow(() -> new RuntimeException("Service not found: " + dto.getServiceId())));
         }
-
-        // ── Le montant envoyé par le frontend est DÉJÀ après promos ──────────
-        // Le backend stocke ce montant tel quel (les promos sont calculées
-        // côté client par PromoService et appliquées avant l'envoi).
-        // On ne re-applique PAS de réduction ici.
-        String amountStr = dto.getAmount();
-        entity.setAmount(amountStr);
+        entity.setAmount(dto.getAmount());
 
         Command saved = commandRepository.save(entity);
         log.info("Commande créée ID={}, montant={}", saved.getCommandId(), saved.getAmount());
-
         return toDTO(saved);
     }
 
@@ -77,8 +78,7 @@ public class CommandServiceImpl implements ICommandService {
 
     @Override
     public List<CommandDTO> getAllCommands() {
-        return commandRepository.findAll()
-                .stream().map(this::toDTO).collect(Collectors.toList());
+        return commandRepository.findAll().stream().map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
@@ -98,25 +98,124 @@ public class CommandServiceImpl implements ICommandService {
         log.info("Commande supprimée ID={}", id);
     }
 
-    // ─── Endpoint info remise — renvoie les infos promo calculées ────────────
     @Override
     public CommandDTO getDiscountInfo(Long id) {
         Command c = commandRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Command not found: " + id));
         CommandDTO dto = toDTO(c);
-
-        // Re-calcul des informations promo pour affichage
-        double amount = Double.parseDouble(c.getAmount());
-        // Règle 1 : 3 services différents → 50% sur le moins cher (géré côté frontend uniquement)
-        // Règle 2 : total > 200 TND → 20% de réduction
+        double amount = parseOrZero(c.getAmount());
         if (amount > 200.0) {
-            double original = Math.round(amount / 0.80 * 100.0) / 100.0; // prix avant réduction
             dto.setDiscountApplied(true);
-            dto.setOriginalAmount(String.valueOf(original));
+            dto.setOriginalAmount(c.getAmount());
             dto.setDiscountPercentage(20);
-        } else {
-            dto.setDiscountApplied(false);
         }
         return dto;
+    }
+
+    // ── Calcul des options de remise ──────────────────────────────────────────
+    @Override
+    public List<DiscountResponseDTO> getDiscountOptions(Long commandId) {
+        Command command = commandRepository.findById(commandId)
+                .orElseThrow(() -> new RuntimeException("Command not found: " + commandId));
+
+        double total = parseOrZero(command.getAmount());
+        if (total <= 200.0) {
+            throw new IllegalArgumentException("Le total de la commande doit dépasser 200 DT pour bénéficier d'une remise.");
+        }
+
+        List<DiscountResponseDTO> options = new ArrayList<>();
+
+    // Option A : -20% sur le total
+        double savedA      = Math.round(total * 0.20 * 100.0) / 100.0;
+        double discountedA = Math.round((total - savedA) * 100.0) / 100.0;
+        options.add(DiscountResponseDTO.builder()
+                .option("A")
+                .originalTotal(total)
+                .discountedTotal(discountedA)
+                .savedAmount(savedA)
+                .description("Réduction de 20% sur le montant total de la commande")
+                .build());
+
+        // Option B : -50% sur le 3ème article le moins cher (tri ASC par prix unitaire, index 2)
+        List<LineOrder> lines = lineOrderRepository.findByCommandCommandId(commandId);
+        if (lines.size() >= 3) {
+            LineOrder thirdCheapest = lines.stream()
+                    .sorted(Comparator.comparing(l -> l.getUnitPrice()))
+                    .collect(Collectors.toList())
+                    .get(2);
+            double thirdPrice = thirdCheapest.getUnitPrice().doubleValue();
+            double savedB     = Math.round(thirdPrice * 0.50 * 100.0) / 100.0;
+            double discountedB = Math.round((total - savedB) * 100.0) / 100.0;
+            String itemName   = thirdCheapest.getService() != null ? thirdCheapest.getService().getNameService() : "article";
+            options.add(DiscountResponseDTO.builder()
+                    .option("B")
+                    .originalTotal(total)
+                    .discountedTotal(discountedB)
+                    .savedAmount(savedB)
+                    .description("Réduction de 50% sur le 3ème article le moins cher : " + itemName)
+                    .build());
+        } else {
+            // Moins de 3 articles — Option B non disponible
+            options.add(DiscountResponseDTO.builder()
+                    .option("B")
+                    .originalTotal(total)
+                    .discountedTotal(total)
+                    .savedAmount(0)
+                    .description("Option B non disponible (nécessite au moins 3 articles dans la commande)")
+                    .build());
+        }
+
+        return options;
+    }
+
+    // ── Application de la remise choisie ─────────────────────────────────────
+    @Override
+    @Transactional
+    public CommandDTO applyDiscount(Long commandId, String option) {
+        Command command = commandRepository.findById(commandId)
+                .orElseThrow(() -> new RuntimeException("Command not found: " + commandId));
+
+        if (command.isDiscountApplied()) {
+            throw new IllegalStateException("Une remise a déjà été appliquée à cette commande.");
+        }
+
+        double total = parseOrZero(command.getAmount());
+        if (total <= 200.0) {
+            throw new IllegalArgumentException("Le total doit dépasser 200 DT pour bénéficier d'une remise.");
+        }
+
+        double newTotal;
+        if ("A".equalsIgnoreCase(option)) {
+            // Option A : -20% sur le total
+            newTotal = Math.round(total * 0.80 * 100.0) / 100.0;
+        } else if ("B".equalsIgnoreCase(option)) {
+            // Option B : -50% sur le 3ème article le moins cher (tri ASC, index 2)
+            List<LineOrder> lines = lineOrderRepository.findByCommandCommandId(commandId);
+            if (lines.size() < 3) {
+                throw new IllegalStateException("Option B nécessite au moins 3 articles dans la commande.");
+            }
+            LineOrder thirdCheapest = lines.stream()
+                    .sorted(Comparator.comparing(l -> l.getUnitPrice()))
+                    .collect(Collectors.toList())
+                    .get(2);
+            double savedB = Math.round(thirdCheapest.getUnitPrice().doubleValue() * 0.50 * 100.0) / 100.0;
+            newTotal = Math.round((total - savedB) * 100.0) / 100.0;
+        } else {
+            throw new IllegalArgumentException("Option invalide. Choisir 'A' ou 'B'.");
+        }
+
+        command.setOriginalTotal(total);
+        command.setDiscountApplied(true);
+        command.setDiscountOption(option.toUpperCase());
+        command.setAmount(String.format(java.util.Locale.US, "%.2f", newTotal));
+
+        log.info("Remise {} appliquée sur commande {}. {} → {} DT", option, commandId, total, newTotal);
+        return toDTO(commandRepository.save(command));
+    }
+
+    private double parseOrZero(String val) {
+        if (val == null || val.isBlank()) return 0.0;
+        try { return Double.parseDouble(val); }
+        catch (NumberFormatException e) { return 0.0; }
     }
 }

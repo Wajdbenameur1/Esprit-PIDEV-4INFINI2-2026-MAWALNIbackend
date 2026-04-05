@@ -148,7 +148,14 @@ public class SupplierCardServiceImpl implements ISupplierCardService {
     @Override
     @Transactional(readOnly = true)
     public List<SupplierCardDTO> getCardsByUser(Long userId) {
-        throw new UnsupportedOperationException("User functionality not implemented");
+        log.info("Fetching active supplier cards for user ID={}", userId);
+        // Récupérer tous les CardAccounts de l'utilisateur, puis leurs cartes
+        return accountRepository.findAll().stream()
+                .filter(a -> a.getUser() != null && a.getUser().getUserId().equals(userId))
+                .flatMap(a -> cardRepository.findByCardAccountAccountId(a.getAccountId()).stream())
+                .filter(c -> c.getStatus() != null && c.getStatus().name().equals("ACTIVE"))
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
     }
 
     @Override

@@ -36,6 +36,10 @@ public class Command {
 
     private LocalDateTime createdAt;
 
+    private boolean discountApplied = false;
+    private String  discountOption;   // "A" ou "B"
+    private Double  originalTotal;    // total avant remise
+
     @NotNull(message = "L'utilisateur est obligatoire")
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
