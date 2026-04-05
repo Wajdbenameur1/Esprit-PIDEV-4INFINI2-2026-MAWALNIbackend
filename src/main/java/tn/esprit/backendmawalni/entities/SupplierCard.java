@@ -45,6 +45,17 @@ public class SupplierCard {
     @JsonIgnoreProperties({"supplierCard", "command", "hibernateLazyInitializer", "handler"})
     private List<Payment> payments = new ArrayList<>();
 
+    @Column(name = "trust_score")
+    private Integer trustScore = 50;
+
+    @Column(name = "total_cashback_earned", precision = 19, scale = 3)
+    private BigDecimal totalCashbackEarned = BigDecimal.ZERO;
+
+    @Column(name = "minimum_balance_alert", precision = 19, scale = 2)
+    private BigDecimal minimumBalanceAlert = new BigDecimal("50.00");
+
+    @Column(name = "auto_recharge_enabled")
+    private Boolean autoRechargeEnabled = false;
     // Constructeurs
     public SupplierCard() {
     }
@@ -140,4 +151,17 @@ public class SupplierCard {
         payments.remove(payment);
         payment.setSupplierCard(null);
     }
+    public Integer getTrustScore() { return trustScore; }
+    public void setTrustScore(Integer trustScore) { this.trustScore = trustScore; }
+
+    public BigDecimal getTotalCashbackEarned() { return totalCashbackEarned; }
+    public void setTotalCashbackEarned(BigDecimal totalCashbackEarned) { this.totalCashbackEarned = totalCashbackEarned; }
+
+    public BigDecimal getMinimumBalanceAlert() { return minimumBalanceAlert; }
+    public void setMinimumBalanceAlert(BigDecimal minimumBalanceAlert) { this.minimumBalanceAlert = minimumBalanceAlert; }
+
+    public Boolean getAutoRechargeEnabled() { return autoRechargeEnabled; }
+    public void setAutoRechargeEnabled(Boolean autoRechargeEnabled) { this.autoRechargeEnabled = autoRechargeEnabled; }
+
+
 }

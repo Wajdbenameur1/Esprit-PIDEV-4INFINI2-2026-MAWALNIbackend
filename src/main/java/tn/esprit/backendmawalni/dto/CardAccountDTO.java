@@ -17,10 +17,11 @@ public class CardAccountDTO {
      */
     @NotBlank(message = "Le numéro de compte est obligatoire")
     @Pattern(
-            regexp = "^ACC[0-9]{10}$",
-            message = "Format invalide — doit commencer par 'ACC' suivi de 10 chiffres (ex: ACC0000000001)"
+            regexp = "^MWL[0-9]{13}$",
+            message = "Format invalide — doit commencer par 'MWL' suivi de 13 chiffres (ex: MWL4220261712037)"
     )
     private String accountNumber;
+
 
     /**
      * Solde initial peut être 0 (nouveau client sans fonds)

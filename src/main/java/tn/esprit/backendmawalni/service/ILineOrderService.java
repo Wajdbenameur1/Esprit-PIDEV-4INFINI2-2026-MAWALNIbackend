@@ -1,22 +1,15 @@
 package tn.esprit.backendmawalni.service;
 
-import tn.esprit.backendmawalni.entities.LineOrder;
+import tn.esprit.backendmawalni.dto.LineOrderDTO;
 import java.util.List;
 
 public interface ILineOrderService {
 
-    // CREATE
-    LineOrder createLineOrder(LineOrder lineOrder);
-
-    // READ
-    LineOrder getLineOrderById(Long id);
-    List<LineOrder> getAllLineOrders();
-    List<LineOrder> getLineOrdersByCommandId(Long commandId);
-    List<LineOrder> getLineOrdersByServiceId(Long serviceId);
-
-    // UPDATE
-    LineOrder updateLineOrder(Long id, LineOrder lineOrder);
-
-    // DELETE
+    LineOrderDTO createLineOrder(LineOrderDTO dto);
+    LineOrderDTO getLineOrderById(Long id);
+    List<LineOrderDTO> getAllLineOrders();
+    List<LineOrderDTO> getLineOrdersByCommandId(Long commandId);
+    List<LineOrderDTO> getLineOrdersByServiceId(Long serviceId);
+    LineOrderDTO updateLineOrder(Long id, LineOrderDTO dto);
     void deleteLineOrder(Long id);
 }
