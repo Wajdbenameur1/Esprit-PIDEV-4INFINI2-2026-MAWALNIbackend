@@ -90,6 +90,11 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/card-accounts/**").authenticated()
                         .requestMatchers("/api/supplier-cards/**").authenticated()
                         .requestMatchers("/api/transactions/**").authenticated()
+                        .requestMatchers("/api/credit-packs/**").authenticated()
+                        .requestMatchers("/api/projects/**").authenticated()
+
+
+
 
                         // Tout le reste nécessite une authentification
                         .anyRequest().authenticated()
