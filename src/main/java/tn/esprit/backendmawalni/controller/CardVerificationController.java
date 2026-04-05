@@ -1,4 +1,4 @@
-package tn.esprit.backendmawalni.controllers;
+package tn.esprit.backendmawalni.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.CardAccount;
 import tn.esprit.backendmawalni.exceptions.ResourceNotFoundException;
 import tn.esprit.backendmawalni.repository.CardAccountRepository;
-import tn.esprit.backendmawalni.service.impl.OtpServiceImpl;
+import tn.esprit.backendmawalni.service.IOtpService;
 
 import java.util.Map;
 
@@ -16,7 +16,7 @@ import java.util.Map;
 @CrossOrigin(origins = "http://localhost:4200")
 public class CardVerificationController {
 
-    private final OtpServiceImpl otpService;
+    private final IOtpService otpService;
     private final CardAccountRepository accountRepo;
 
     @PostMapping("/request-otp")
@@ -28,7 +28,6 @@ public class CardVerificationController {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("CardAccount", "accountNumber", accountNumber));
 
-        // numTelephone est le champ dans User.java (pas phoneNumber)
         String phoneInDb = account.getUser().getNumTelephone();
 
         String normalizedInput = normalizePhone(phoneInput);
@@ -41,16 +40,15 @@ public class CardVerificationController {
                             "Le numéro de téléphone ne correspond pas à ce compte"));
         }
 
-        String otp = otpService.generateOtp(accountNumber);
-        System.out.println("[DEV] OTP pour " + accountNumber + " : " + otp);
-        // En prod : smsService.send(phoneInDb, "Mawalni: votre code est " + otp);
+        // ← REMPLACE generateOtp + System.out par generateAndSend
+        otpService.generateAndSend(accountNumber, normalizedDb);
 
         String masked = "+216 •• ••• " +
                 normalizedDb.substring(normalizedDb.length() - 3);
 
         return ResponseEntity.ok(Map.of(
                 "maskedPhone", masked,
-                "message", "Code envoyé"
+                "message", "Code envoyé sur WhatsApp ✅"
         ));
     }
 
@@ -71,7 +69,6 @@ public class CardVerificationController {
         ));
     }
 
-    // Normalise → 8 chiffres locaux tunisiens
     private String normalizePhone(String phone) {
         if (phone == null) return "";
         String digits = phone.replaceAll("[^0-9]", "");
