@@ -55,6 +55,12 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/expenses/**").permitAll()
                         .requestMatchers("/api/revenues/**").permitAll()
                         .requestMatchers("/api/risk/**").permitAll()
+                        .requestMatchers("/api/blogs/**").permitAll()      // ← ajoute ça
+                        .requestMatchers("/api/comments/**").permitAll()
+                        .requestMatchers("/api/financial-insights/**").permitAll()
+
+
+                        // Autres endpoints publics
                         .requestMatchers("/api/public/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/actuator/**").permitAll()
@@ -103,6 +109,7 @@ public class SecurityConfig implements WebMvcConfigurer {
         configuration.setAllowedOrigins(List.of(
                 "http://localhost:4200",
                 "http://127.0.0.1:4200",
+                "http://localhost:57023",
                 "http://localhost:8082",
                 "https://unobjectivized-nonnaval-adam.ngrok-free.dev/client/payment/callback"
         ));
