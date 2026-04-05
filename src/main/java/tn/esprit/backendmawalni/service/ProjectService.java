@@ -24,16 +24,15 @@ import java.util.Optional;
 /**
  * Service de gestion des demandes de crédit (Project).
  *
- * ── Changements ────────────────────────────────────────────────────────────
- *  • Nouvelle formule :
- *      maxAmount = guarantorAmount × pack.maxRatioOnSalary × 5
+ * ── Deux formules selon guarantorType ─────────────────────────────────────
  *
- *  • Le justificatif garant n'est plus un document à part (index 999).
- *    L'admin a sélectionné des types incluant les docs garant
- *    (GUARANT_SALARY_SLIP, PROPERTY_TITLE…). Le client les upload comme
- *    n'importe quel autre document du pack, dans l'ordre.
- *    → saveDocuments() n'attend plus qu'un doc garant supplémentaire.
- *    → Nombre de fichiers attendus = pack.documents.size() exactement.
+ *  "SALARY" (garant = salaire mensuel)
+ *    maxAmount = salaire × pack.maxRatioOnSalary × 5
+ *
+ *  "ASSET"  (garant = bien : maison, terrain, voiture…)
+ *    maxAmount = valeurBien × 80%
+ *
+ * Le guarantorType est lu depuis les dynamicFields envoyés par le client.
  * ───────────────────────────────────────────────────────────────────────────
  */
 @Service
@@ -46,8 +45,8 @@ public class ProjectService {
     private final DocumentRepository   documentRepository;
     private final ObjectMapper         objectMapper;
 
-    /** Même multiplicateur que dans CreditPackController. */
-    private static final double CREDIT_MULTIPLIER = 5.0;
+    private static final double SALARY_MULTIPLIER = 5.0;
+    private static final double ASSET_RATE        = 0.80;
 
     // ==================== HELPER JSON ====================
     private String toJson(Map<String, Object> map) {
@@ -65,6 +64,7 @@ public class ProjectService {
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         Double guarantorAmount = extractGuarantorAmount(dynamicFields);
+        String guarantorType   = extractGuarantorType(dynamicFields);
 
         // ── Vérification minimum garant ──────────────────────────────────────
         if (pack.getMinGuarantorAmount() != null && pack.getMinGuarantorAmount() > 0) {
@@ -78,11 +78,8 @@ public class ProjectService {
             }
         }
 
-        // ── Calcul maxAmount : guarantorAmount × ratio × 5 ──────────────────
-        Double maxAmount = null;
-        if (guarantorAmount != null && guarantorAmount > 0 && pack.getMaxRatioOnSalary() != null) {
-            maxAmount = guarantorAmount * pack.getMaxRatioOnSalary() * CREDIT_MULTIPLIER;
-        }
+        // ── Calcul maxAmount selon le type de garant ─────────────────────────
+        Double maxAmount = computeMaxAmount(guarantorAmount, guarantorType, pack);
 
         Project project = new Project();
         project.setProjectName(pack.getName() + " Request");
@@ -93,11 +90,9 @@ public class ProjectService {
         project.setUser(user);
         project.setGuarantorAmount(guarantorAmount);
         project.setMaxAmount(maxAmount);
-      // compatibilité
+
 
         project = projectRepository.save(project);
-
-        // ── Documents : tous dans l'ordre, y compris docs garant ────────────
         saveDocuments(documents, pack, project);
         return project;
     }
@@ -118,6 +113,7 @@ public class ProjectService {
 
         CreditPack pack = project.getCreditPack();
         Double guarantorAmount = extractGuarantorAmount(dynamicFields);
+        String guarantorType   = extractGuarantorType(dynamicFields);
 
         if (pack.getMinGuarantorAmount() != null && pack.getMinGuarantorAmount() > 0) {
             if (guarantorAmount == null || guarantorAmount < pack.getMinGuarantorAmount()) {
@@ -128,10 +124,7 @@ public class ProjectService {
             }
         }
 
-        Double maxAmount = null;
-        if (guarantorAmount != null && guarantorAmount > 0 && pack.getMaxRatioOnSalary() != null) {
-            maxAmount = guarantorAmount * pack.getMaxRatioOnSalary() * CREDIT_MULTIPLIER;
-        }
+        Double maxAmount = computeMaxAmount(guarantorAmount, guarantorType, pack);
 
         project.setDynamicFields(toJson(dynamicFields));
         project.setGuarantorAmount(guarantorAmount);
@@ -205,7 +198,6 @@ public class ProjectService {
         projectRepository.deleteById(id);
     }
 
-    // ==================== CHECK DOUBLON ====================
     public boolean hasActiveRequestForPack(Long userId, Long packId) {
         List<String> rejected = List.of("REJECTED", "REFUSED", "REFUSE", "REJETE");
         return projectRepository.findByUser_UserIdAndCreditPack_PackId(userId, packId)
@@ -215,14 +207,26 @@ public class ProjectService {
                 ));
     }
 
-    // ==================== DOCUMENTS ====================
+    // ==================== CALCUL MONTANT MAX ====================
     /**
-     * Sauvegarde les documents dans l'ordre des types requis par le pack.
+     * Applique la formule selon le type de garant.
      *
-     * ★ Plus de doc garant séparé : les types GUARANT_SALARY_SLIP,
-     *   PROPERTY_TITLE, etc. sont déjà dans pack.getDocuments().
-     *   Le client upload exactement pack.documents.size() fichiers.
+     * SALARY : salaire × pack.maxRatioOnSalary × 5
+     * ASSET  : valeurBien × 80%
      */
+    private Double computeMaxAmount(Double guarantorAmount, String guarantorType, CreditPack pack) {
+        if (guarantorAmount == null || guarantorAmount <= 0) return null;
+
+        if ("ASSET".equalsIgnoreCase(guarantorType)) {
+            return guarantorAmount * ASSET_RATE;
+        } else {
+            // SALARY (défaut)
+            if (pack.getMaxRatioOnSalary() == null) return null;
+            return guarantorAmount * pack.getMaxRatioOnSalary() * SALARY_MULTIPLIER;
+        }
+    }
+
+    // ==================== DOCUMENTS ====================
     private void saveDocuments(List<MultipartFile> documents, CreditPack pack, Project project) {
         if (documents == null || documents.isEmpty()) return;
 
@@ -272,6 +276,12 @@ public class ProjectService {
         catch (NumberFormatException e) { return null; }
     }
 
+    private String extractGuarantorType(Map<String, Object> dynamicFields) {
+        if (dynamicFields == null) return "SALARY";
+        Object raw = dynamicFields.get("guarantorType");
+        return "ASSET".equalsIgnoreCase(String.valueOf(raw)) ? "ASSET" : "SALARY";
+    }
+
     // ==================== DTO ====================
     private ProjectResponseDTO toDTO(Project project) {
         ProjectResponseDTO dto = new ProjectResponseDTO();
@@ -289,7 +299,7 @@ public class ProjectService {
         dto.setMaxAmount(project.getMaxAmount());
         dto.setCalculatedMaxAmount(
 
-                        project.getMaxAmount()
+                         project.getMaxAmount()
         );
 
         if (project.getCreditPack() != null) {
