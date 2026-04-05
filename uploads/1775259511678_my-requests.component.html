@@ -1,0 +1,298 @@
+<!-- ══ PAGE HERO ═════════════════════════════════════════════════════════ -->
+<div class="page-hero">
+  <div class="hero-inner">
+    <div class="hero-icon">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/>
+        <polyline points="10 9 9 9 8 9"/>
+      </svg>
+    </div>
+    <div>
+      <h1 class="hero-title">My Credit Requests</h1>
+      <p class="hero-subtitle">{{ projects.length }} request(s) in total</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MAIN CONTENT ═══════════════════════════════════════════════════════ -->
+<div class="page-body">
+
+  <!-- Action bar -->
+  <div class="action-bar">
+    <div class="action-bar-left">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+      </svg>
+      <span class="action-bar-title">Credit requests</span>
+    </div>
+    <a class="btn-primary-pill" routerLink="/client/credit-pack-client">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+      New request
+    </a>
+  </div>
+
+  <!-- Loading -->
+  <div *ngIf="isLoading" class="state-center">
+    <div class="spinner"></div>
+    <p class="state-text">Loading your requests...</p>
+  </div>
+
+  <!-- Empty state -->
+  <div *ngIf="!isLoading && projects.length === 0" class="state-center">
+    <div class="empty-icon">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#BEC8D9" stroke-width="1.5">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/>
+      </svg>
+    </div>
+    <h3 class="empty-title">No requests yet</h3>
+    <p class="empty-sub">Choose a credit pack to get started.</p>
+    <a class="btn-primary-pill" routerLink="/client/credit-pack-client">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+      Choose a pack
+    </a>
+  </div>
+
+  <!-- ══ Requests list ══════════════════════════════════════════════════ -->
+  <ng-container *ngIf="!isLoading && projects.length > 0">
+    <div *ngFor="let project of projects"
+         class="request-card"
+         [class.request-card--approved]="project.status === 'APPROVED'"
+         [class.request-card--pending]="project.status === 'PENDING'"
+         [class.request-card--rejected]="project.status === 'REJECTED'"
+         [class.request-card--review]="project.status === 'UNDER_REVIEW'">
+
+      <div class="request-card-body">
+
+        <!-- Status icon bubble -->
+        <div class="request-icon"
+             [class.request-icon--approved]="project.status === 'APPROVED'"
+             [class.request-icon--rejected]="project.status === 'REJECTED'"
+             [class.request-icon--pending]="project.status === 'PENDING'"
+             [class.request-icon--review]="project.status === 'UNDER_REVIEW'">
+          <svg *ngIf="project.status === 'APPROVED'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          <svg *ngIf="project.status === 'REJECTED'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+          <svg *ngIf="project.status === 'PENDING'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+          </svg>
+          <svg *ngIf="project.status === 'UNDER_REVIEW'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+        </div>
+
+        <!-- Project info -->
+        <div class="request-info">
+          <h5 class="request-name">{{ project.projectName }}</h5>
+
+          <div class="request-meta">
+            <span>Pack:</span>
+            <strong style="color:#05193B;">{{ project.creditPack?.name || '—' }}</strong>
+          </div>
+
+          <div class="request-meta">
+            <span>Submitted:</span>
+            <span style="color:#0F1829; font-weight:600;">{{ project.requestDate | date:'MM/dd/yyyy HH:mm' }}</span>
+          </div>
+
+          <div *ngIf="project.decisionDate" class="request-meta">
+            <span>Decision:</span>
+            <span style="color:#0F1829; font-weight:600;">{{ project.decisionDate | date:'MM/dd/yyyy HH:mm' }}</span>
+          </div>
+
+          <div *ngIf="project.calculatedMaxAmount" class="amount-chip">
+            <span>💰</span>
+            <strong class="amount-chip__value">{{ project.calculatedMaxAmount | number:'1.0-2' }} DT</strong>
+            <span class="amount-chip__label">max approved amount</span>
+          </div>
+
+          <div *ngIf="project.adminComment"
+               class="admin-comment"
+               [ngClass]="{
+                 'admin-comment--approved': project.status === 'APPROVED',
+                 'admin-comment--rejected': project.status === 'REJECTED',
+                 'admin-comment--neutral': project.status !== 'APPROVED' && project.status !== 'REJECTED'
+               }">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0; margin-top:2px;">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <div>
+              <span class="admin-comment__label">Admin message</span>
+              {{ project.adminComment }}
+            </div>
+          </div>
+
+          <!-- ══ Finance quick-actions ══════════════════════════════ -->
+          <div class="finance-actions" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+
+            <!-- Bouton Ajouter Dépense -->
+            <button
+              class="btn-action btn-finance btn-finance--expense"
+              [disabled]="isRejected(project.status)"
+              [title]="isRejected(project.status) ? 'Non disponible pour une demande rejetée' : 'Ajouter une dépense à ce projet'"
+              (click)="goToAddExpense(project)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/>
+                <path d="M8 12h8M12 8v8"/>
+              </svg>
+              {{ isRejected(project.status) ? 'Dépense indisponible' : 'Ajouter une dépense' }}
+            </button>
+
+            <!-- Bouton Ajouter Revenu -->
+            <button
+              class="btn-action btn-finance btn-finance--revenue"
+              [disabled]="isRejected(project.status)"
+              [title]="isRejected(project.status) ? 'Non disponible pour une demande rejetée' : 'Ajouter un revenu à ce projet'"
+              (click)="goToAddRevenue(project)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="12" y1="1" x2="12" y2="23"/>
+                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+              </svg>
+              {{ isRejected(project.status) ? 'Revenu indisponible' : 'Ajouter un revenu' }}
+            </button>
+
+          </div>
+
+        </div>
+
+        <!-- Submitted date column -->
+        <div class="request-col">
+          <span class="col-label">Submitted</span>
+          <span class="col-value">{{ project.requestDate | date:'MM/dd/yyyy' }}</span>
+        </div>
+
+        <!-- Status + actions -->
+        <div class="request-actions">
+          <span class="status-badge"
+                [class.status-badge--approved]="project.status === 'APPROVED'"
+                [class.status-badge--pending]="project.status === 'PENDING'"
+                [class.status-badge--rejected]="project.status === 'REJECTED'"
+                [class.status-badge--review]="project.status === 'UNDER_REVIEW'">
+            {{ getStatusLabel(project.status) }}
+          </span>
+
+          <div class="btn-row">
+            <button class="btn-action btn-action--blue"
+                    (click)="viewProject(project.projectId)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              View
+            </button>
+
+            <button class="btn-action btn-action--edit"
+                    *ngIf="canEdit(project.status)"
+                    (click)="editProject(project.projectId)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+              </svg>
+              Edit
+            </button>
+
+            <button class="btn-action btn-action--danger"
+                    *ngIf="canEdit(project.status)"
+                    (click)="confirmDelete(project)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <path d="M10 11v6"/><path d="M14 11v6"/>
+              </svg>
+              Delete
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- Error -->
+  <div *ngIf="errorMessage" class="error-banner">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2">
+      <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
+    </svg>
+    {{ errorMessage }}
+  </div>
+
+</div>
+
+
+<!-- ══ DELETE CONFIRM MODAL ═══════════════════════════════════════════════ -->
+<ng-container *ngIf="projectToDelete">
+  <div class="modal-overlay" (click)="cancelDelete()"></div>
+  <div class="modal-wrap">
+    <div class="modal-card" style="max-width:440px;" (click)="$event.stopPropagation()">
+
+      <div class="modal-header">
+        <div class="modal-header-left">
+          <div class="modal-icon modal-icon--red">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2">
+              <polyline points="3 6 5 6 21 6"/>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            </svg>
+          </div>
+          <h2 class="modal-title">Delete Request</h2>
+        </div>
+        <button class="modal-close" (click)="cancelDelete()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="delete-confirm-center">
+          <div class="delete-icon-wrap">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="1.8">
+              <polyline points="3 6 5 6 21 6"/>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6"/><path d="M14 11v6"/>
+            </svg>
+          </div>
+          <h3 class="delete-title">Are you sure?</h3>
+          <p class="delete-sub">
+            You are about to permanently delete the request
+            <strong style="color:#1D6AE5;">{{ projectToDelete?.projectName }}</strong>.
+            This action cannot be undone.
+          </p>
+        </div>
+
+        <div class="info-note--red">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2" style="flex-shrink:0; margin-top:1px;">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          <span><strong>Warning:</strong> Once deleted, you will need to submit a new request if you change your mind.</span>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-ghost" (click)="cancelDelete()" [disabled]="isDeleting">Keep it</button>
+        <button class="btn-danger" (click)="deleteProject()" [disabled]="isDeleting">
+          <span *ngIf="isDeleting" class="spinner spinner--sm spinner--white"></span>
+          <svg *ngIf="!isDeleting" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+          </svg>
+          {{ isDeleting ? 'Deleting...' : 'Yes, delete' }}
+        </button>
+      </div>
+
+    </div>
+  </div>
+</ng-container>

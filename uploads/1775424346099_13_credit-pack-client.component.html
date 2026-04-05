@@ -1,0 +1,730 @@
+<!-- credit-pack-client.component.html -->
+
+<!-- ══ PAGE HERO ════════════════════════════════════════════════════════ -->
+<div class="page-hero">
+  <div class="hero-inner">
+    <button class="btn-back" (click)="goToMyRequests()">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path d="M19 12H5M12 19l-7-7 7-7"/>
+      </svg>
+      Mes demandes
+    </button>
+    <div class="hero-main">
+      <div class="hero-icon">
+        <ng-container *ngIf="!isEditMode && !isViewMode">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+            <rect x="2" y="7" width="20" height="10" rx="1"/><path d="M16 3H8"/>
+          </svg>
+        </ng-container>
+        <ng-container *ngIf="isEditMode">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+          </svg>
+        </ng-container>
+        <ng-container *ngIf="isViewMode">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </ng-container>
+      </div>
+      <div>
+        <ng-container *ngIf="!isEditMode && !isViewMode">
+          <h1 class="hero-title">Choisir un pack de crédit</h1>
+          <p class="hero-subtitle">Sélectionnez le financement adapté à votre projet</p>
+        </ng-container>
+        <ng-container *ngIf="isEditMode">
+          <div class="hero-mode-badge hero-mode-badge--amber">Modification</div>
+          <h1 class="hero-title">Demande <span style="color:#1D6AE5;">#{{ selectedProject?.projectId }}</span></h1>
+          <p class="hero-subtitle">Mettez à jour les informations de votre demande</p>
+        </ng-container>
+        <ng-container *ngIf="isViewMode">
+          <div class="hero-mode-badge hero-mode-badge--blue">Consultation</div>
+          <h1 class="hero-title">Demande <span style="color:#1D6AE5;">#{{ selectedProject?.projectId }}</span></h1>
+          <p class="hero-subtitle">Détails complets de votre demande de crédit</p>
+        </ng-container>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MAIN CONTENT ══════════════════════════════════════════════════════ -->
+<div class="page-body">
+
+  <div *ngIf="isLoading" class="state-center">
+    <div class="spinner"></div>
+    <p class="state-text">Chargement en cours…</p>
+  </div>
+
+  <ng-container *ngIf="!isLoading">
+
+    <div *ngIf="successMessage" class="alert-success-bar">
+      <div class="alert-success-inner">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2.5">
+          <polyline points="20 6 9 17 4 12"/>
+        </svg>
+        {{ successMessage }}
+      </div>
+    </div>
+
+    <div *ngIf="errorMessage" class="error-inline" style="margin-bottom:20px;">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="12"/>
+        <line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      {{ errorMessage }}
+    </div>
+
+    <!-- ══ MODE CRÉATION ════════════════════════════════════════════════ -->
+    <ng-container *ngIf="!isEditMode && !isViewMode">
+
+      <div class="action-bar">
+        <div class="action-bar-left">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+            <rect x="2" y="7" width="20" height="10" rx="1"/><path d="M16 3H8"/>
+          </svg>
+          <span class="action-bar-title">Packs disponibles</span>
+        </div>
+      </div>
+
+      <!-- Grille packs -->
+      <div class="packs-grid">
+        <div *ngFor="let pack of packs"
+             class="pack-card"
+             [class.pack-card--active]="selectedPack?.packId === pack.packId"
+             (click)="selectPack(pack)">
+          <div class="pack-card-icon" [class.pack-card-icon--active]="selectedPack?.packId === pack.packId">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
+                 [attr.stroke]="selectedPack?.packId === pack.packId ? '#1D6AE5' : '#5B6A84'" stroke-width="2">
+              <rect x="2" y="7" width="20" height="10" rx="1"/><path d="M16 3H8"/>
+            </svg>
+          </div>
+          <div class="pack-card-body">
+            <h3 class="pack-card-name">{{ pack.name }}</h3>
+            <p class="pack-card-desc">{{ pack.description || 'Financement adapté à vos besoins' }}</p>
+            <!-- ★ NOUVEAU : afficher le minimum garant si défini -->
+            <p *ngIf="pack.minGuarantorAmount > 0"
+               style="font-size:11px;color:#7C3AED;margin-top:4px;font-weight:500;">
+              🔒 Garant minimum : {{ pack.minGuarantorAmount | number:'1.0-0' }} DT
+            </p>
+          </div>
+          <div class="pack-card-cta">
+            <span *ngIf="selectedPack?.packId !== pack.packId" class="pack-card-cta-label">
+              Choisir <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+            </span>
+            <span *ngIf="selectedPack?.packId === pack.packId" class="pack-card-selected-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              Sélectionné
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── GARANT ─────────────────────────────────────────────────── -->
+      <div *ngIf="selectedPack" class="content-card slide-in" style="margin-bottom:20px;">
+        <div class="content-card-header">
+          <div class="content-card-header-left">
+            <div class="modal-icon modal-icon--blue">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+              </svg>
+            </div>
+            <div>
+              <h2 class="content-card-title">Informations du garant</h2>
+              <p class="content-card-subtitle">
+                Le montant accordable est calculé selon la valeur de votre garant
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="content-card-body">
+
+          <!-- ★ NOUVEAU : alerte montant minimum si le pack en impose un -->
+          <div *ngIf="minGuarantorAmount && minGuarantorAmount > 0"
+               style="display:flex;align-items:flex-start;gap:10px;background:#EDE9FE;border:1px solid #DDD6FE;border-radius:8px;padding:10px 14px;margin-bottom:16px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2" style="flex-shrink:0;margin-top:1px;">
+              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <div>
+              <strong style="color:#5B21B6;font-size:13px;">Montant minimum requis pour ce pack</strong>
+              <p style="color:#6D28D9;font-size:12px;margin:2px 0 0;">
+                Votre garant doit justifier d'au moins
+                <strong>{{ minGuarantorAmount | number:'1.0-0' }} DT</strong>.
+                En dessous de ce seuil, la demande ne pourra pas être soumise.
+              </p>
+            </div>
+          </div>
+
+          <div class="fields-grid">
+
+            <!-- ★ MODIFIÉ : "Montant du garant" (plus "Salaire mensuel") -->
+            <div class="field-group">
+              <label class="field-label">
+                Montant du garant (DT)
+                <span style="color:#DC2626;">*</span>
+              </label>
+              <input type="number" class="field-input" min="0" step="100"
+                     placeholder="Ex : 20 000 DT (salaire, valeur d'un bien…)"
+                     [(ngModel)]="guarantorAmount"
+                     (ngModelChange)="onGuarantorAmountChange()"
+                     [style.border-color]="guarantorAmount && !isGuarantorSufficient ? '#DC2626' : ''">
+              <small style="color:#6B7280;font-size:12px;margin-top:4px;display:block;">
+                Peut être un salaire mensuel, la valeur d'un bien immobilier ou toute autre garantie.
+              </small>
+              <!-- Alerte garant insuffisant en temps réel -->
+              <div *ngIf="guarantorAmount && !isGuarantorSufficient"
+                   style="margin-top:6px;display:flex;align-items:center;gap:6px;color:#DC2626;font-size:12px;font-weight:500;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5">
+                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                  <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+                Insuffisant — minimum requis : {{ minGuarantorAmount | number:'1.0-0' }} DT
+              </div>
+            </div>
+
+            <!-- Type de justificatif du garant -->
+            <div class="field-group">
+              <label class="field-label">
+                Type de justificatif du garant
+                <span style="color:#DC2626;">*</span>
+              </label>
+              <select class="field-input" [(ngModel)]="guarantorDocType">
+                <option value="SALARY_SLIP">Fiche de paie</option>
+                <option value="TAX_DECLARATION">Déclaration fiscale</option>
+                <option value="BANK_STATEMENT">Relevé bancaire (3 mois)</option>
+                <option value="PROPERTY_VALUATION">Estimation de bien immobilier</option>
+                <option value="BUSINESS_PLAN">Bilan d'entreprise</option>
+              </select>
+            </div>
+
+          </div>
+
+          <!-- Durée souhaitée (pour information, module remboursement séparé) -->
+          <div class="field-group" style="margin-top:12px;">
+            <label class="field-label">Durée de remboursement souhaitée</label>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
+              <button *ngFor="let d of availableDurations" type="button"
+                      class="duration-btn"
+                      [class.duration-btn--active]="selectedDuration === d.months"
+                      (click)="onDurationChange(d.months)">
+                <span class="duration-btn-months">{{ d.label }}</span>
+                <span class="duration-btn-rate">{{ d.rate }}% / an</span>
+              </button>
+            </div>
+            <small style="color:#6B7280;font-size:11px;margin-top:6px;display:block;">
+              La durée est indicative. Le remboursement sera défini après approbation.
+            </small>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ── BANNER CALCUL EN COURS ──────────────────────────────────── -->
+      <div *ngIf="selectedPack && isLoadingAmount" class="amount-banner amount-banner--loading">
+        <div class="spinner spinner--sm" style="margin-right:14px;"></div>
+        <span class="amount-banner-label">Calcul en cours…</span>
+      </div>
+
+      <!-- ★ MODIFIÉ : banner maxAmount (formule simplifiée) ─────────── -->
+      <ng-container *ngIf="selectedPack && !isLoadingAmount && maxAmount !== null && maxAmount > 0 && isGuarantorSufficient">
+        <div class="simulation-banner slide-in">
+          <div class="simulation-banner-main">
+            <div class="simulation-banner-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2">
+                <line x1="12" y1="1" x2="12" y2="23"/>
+                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+              </svg>
+            </div>
+            <div>
+              <span class="simulation-banner-label">Montant maximum accordable</span>
+              <span class="simulation-banner-amount">
+                {{ maxAmount | number:'1.0-2' }}
+                <small class="simulation-banner-currency">DT</small>
+              </span>
+              <!-- ★ Nouvelle formule affichée : montantGarant × ratio -->
+              <span class="simulation-banner-formula">
+                {{ guarantorAmount | number:'1.0-0' }} DT
+                × {{ (selectedPack?.maxRatioOnSalary || 0) * 100 | number:'1.0-0' }}%
+                (ratio du pack)
+              </span>
+            </div>
+          </div>
+          <!-- Pas de simulation mensualité ici — module remboursement séparé -->
+          <div class="simulation-details">
+            <div class="simulation-detail-item">
+              <span class="simulation-detail-label">Montant garant déclaré</span>
+              <span class="simulation-detail-value">{{ guarantorAmount | number:'1.0-0' }} DT</span>
+            </div>
+            <div class="simulation-detail-item">
+              <span class="simulation-detail-label">Ratio appliqué</span>
+              <span class="simulation-detail-value simulation-detail-value--blue">
+                {{ (selectedPack?.maxRatioOnSalary || 0) * 100 | number:'1.0-0' }}%
+              </span>
+            </div>
+            <div *ngIf="minGuarantorAmount && minGuarantorAmount > 0" class="simulation-detail-item">
+              <span class="simulation-detail-label">Minimum garant exigé</span>
+              <span class="simulation-detail-value" style="color:#7C3AED;">
+                {{ minGuarantorAmount | number:'1.0-0' }} DT
+              </span>
+            </div>
+            <!-- Badge garant suffisant -->
+            <div class="simulation-detail-item simulation-detail-item--full"
+                 style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:8px 14px;display:flex;align-items:center;gap:8px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.5">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+              <span style="color:#166534;font-size:13px;font-weight:500;">
+                Garant suffisant — Montant accordable calculé avec succès
+              </span>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- ★ Banner garant insuffisant ──────────────────────────────── -->
+      <ng-container *ngIf="selectedPack && !isLoadingAmount && guarantorAmount && guarantorAmount > 0 && !isGuarantorSufficient">
+        <div class="simulation-banner slide-in" style="border-color:#FECACA;background:#FEF2F2;">
+          <div class="simulation-banner-main">
+            <div class="simulation-banner-icon" style="background:#FEE2E2;">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+            </div>
+            <div>
+              <span class="simulation-banner-label" style="color:#991B1B;">Montant garant insuffisant</span>
+              <span class="simulation-banner-amount" style="color:#DC2626;font-size:20px;">
+                Demande bloquée
+              </span>
+              <span class="simulation-banner-formula" style="color:#B91C1C;">
+                Votre garant : {{ guarantorAmount | number:'1.0-0' }} DT
+                — Minimum requis : {{ minGuarantorAmount | number:'1.0-0' }} DT
+              </span>
+            </div>
+          </div>
+          <div class="simulation-details">
+            <div class="simulation-detail-item simulation-detail-item--full"
+                 style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 14px;">
+              <p style="color:#991B1B;font-size:13px;margin:0;">
+                <strong>Pour ce pack, le garant doit justifier d'au moins {{ minGuarantorAmount | number:'1.0-0' }} DT.</strong><br>
+                <span style="font-size:12px;color:#B91C1C;">
+                  Augmentez le montant de votre garant ou choisissez un autre pack.
+                </span>
+              </p>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- Banner avertissement générique -->
+      <div *ngIf="selectedPack && !isLoadingAmount && previewWarning && (!guarantorAmount || guarantorAmount <= 0)"
+           class="warn-banner" style="margin-bottom:20px;">
+        <div class="warn-banner-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </div>
+        <div><p class="warn-title">Attention</p><p class="warn-sub">{{ previewWarning }}</p></div>
+      </div>
+
+      <!-- ── FORMULAIRE CRÉATION ────────────────────────────────────── -->
+      <div *ngIf="selectedPack && packForm" class="content-card slide-in">
+        <div class="content-card-header">
+          <div class="content-card-header-left">
+            <div class="modal-icon modal-icon--blue">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+              </svg>
+            </div>
+            <div>
+              <h2 class="content-card-title">{{ selectedPack.name }}</h2>
+              <p class="content-card-subtitle">Remplissez les informations requises ci-dessous</p>
+            </div>
+          </div>
+        </div>
+        <div class="content-card-body">
+          <form [formGroup]="projectForm" (ngSubmit)="submitProject()">
+
+            <div class="fields-grid">
+              <div *ngFor="let field of packForm?.fields" class="field-group">
+                <label class="field-label">{{ field.label }}</label>
+                <input type="text" class="field-input"
+                       [formControlName]="field.fieldKey"
+                       [placeholder]="field.label">
+              </div>
+            </div>
+
+            <!-- Documents requis PAR LE PACK -->
+            <div *ngIf="packForm?.documents?.length > 0" class="docs-zone">
+              <div class="docs-zone-header">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                </svg>
+                <span>Documents requis par le pack ({{ packForm.documents.length }})</span>
+              </div>
+              <div class="docs-list">
+                <div *ngFor="let doc of packForm.documents; let i = index" class="doc-row">
+                  <div class="doc-row-left">
+                    <div class="doc-icon">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                      </svg>
+                    </div>
+                    <span class="doc-name">{{ doc }}</span>
+                  </div>
+                  <div class="doc-row-right">
+                    <label class="file-upload-btn">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/>
+                        <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/>
+                      </svg>
+                      Choisir
+                      <input type="file" (change)="onFileChange($event, i)" class="file-input-hidden">
+                    </label>
+                    <span *ngIf="getFileName(i)" class="file-ok">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                      {{ getFileName(i) }}
+                    </span>
+                    <span *ngIf="!getFileName(i)" class="file-empty">Aucun fichier</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- JUSTIFICATIF GARANT — OBLIGATOIRE — index 999 -->
+            <div class="docs-zone" style="margin-top:16px;border-color:#7C3AED20;">
+              <div class="docs-zone-header" style="background:#F5F3FF;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+                </svg>
+                <!-- ★ MODIFIÉ : label plus générique -->
+                <span style="color:#7C3AED;font-weight:500;">
+                  Justificatif du garant
+                  <span style="color:#DC2626;"> *</span>
+                </span>
+              </div>
+              <div class="docs-list">
+                <div class="doc-row">
+                  <div class="doc-row-left">
+                    <div class="doc-icon" style="background:#EDE9FE;">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <!-- ★ MODIFIÉ : labels selon type sélectionné -->
+                      <span class="doc-name" style="color:#5B21B6;">
+                        {{ guarantorDocType === 'SALARY_SLIP'          ? 'Fiche de paie du garant'
+                         : guarantorDocType === 'TAX_DECLARATION'      ? 'Déclaration fiscale du garant'
+                         : guarantorDocType === 'BANK_STATEMENT'       ? 'Relevé bancaire du garant (3 mois)'
+                         : guarantorDocType === 'PROPERTY_VALUATION'   ? 'Estimation du bien immobilier'
+                         : guarantorDocType === 'BUSINESS_PLAN'        ? 'Bilan d\'entreprise du garant'
+                         :                                               'Justificatif du garant' }}
+                      </span>
+                      <small style="display:block;font-size:11px;color:#7C3AED;margin-top:2px;">
+                        Visible côté admin pour vérification
+                      </small>
+                    </div>
+                  </div>
+                  <div class="doc-row-right">
+                    <label class="file-upload-btn" style="border-color:#7C3AED;color:#7C3AED;">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/>
+                        <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/>
+                      </svg>
+                      Choisir
+                      <input type="file" (change)="onFileChange($event, 999)" class="file-input-hidden">
+                    </label>
+                    <span *ngIf="getFileName(999)" class="file-ok">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                      {{ getFileName(999) }}
+                    </span>
+                    <span *ngIf="!getFileName(999)" class="file-empty" style="color:#DC2626;">Obligatoire</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="nav-footer">
+              <button type="button" class="btn-ghost" (click)="goToMyRequests()">Annuler</button>
+              <button type="submit" class="btn-primary-pill"
+                      [disabled]="isSubmitting || hasDuplicate || isCheckingDuplicate || !isGuarantorSufficient">
+                <span *ngIf="isSubmitting" class="spinner spinner--sm spinner--white"></span>
+                <svg *ngIf="!isSubmitting" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <line x1="22" y1="2" x2="11" y2="13"/>
+                  <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                </svg>
+                {{ isSubmitting ? 'Envoi en cours…' : 'Soumettre la demande' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+    </ng-container>
+
+    <!-- ══ MODE ÉDITION / VISUALISATION ══════════════════════════════════ -->
+    <ng-container *ngIf="isEditMode || isViewMode">
+
+      <!-- Meta strip -->
+      <div *ngIf="selectedProject" class="meta-strip">
+        <div class="meta-item">
+          <span class="col-label">Pack</span>
+          <span class="col-value">{{ selectedPack?.name || '—' }}</span>
+        </div>
+        <div class="meta-item" *ngIf="selectedProject?.requestDate">
+          <span class="col-label">Soumis le</span>
+          <span class="col-value">{{ selectedProject.requestDate | date:'dd/MM/yyyy' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="col-label">Statut</span>
+          <span class="status-badge"
+                [class.status-badge--approved]="selectedProject?.status === 'APPROVED'"
+                [class.status-badge--pending]="selectedProject?.status === 'PENDING'"
+                [class.status-badge--rejected]="selectedProject?.status === 'REJECTED'">
+            {{ selectedProject?.status }}
+          </span>
+        </div>
+        <!-- ★ MODIFIÉ : maxAmount à la place de calculatedMaxAmount -->
+        <div class="meta-item" *ngIf="maxAmount !== null && maxAmount > 0">
+          <span class="col-label">Montant max accordable</span>
+          <span class="col-value" style="color:#16A34A;font-weight:600;">{{ maxAmount | number:'1.0-2' }} DT</span>
+        </div>
+        <!-- ★ MODIFIÉ : guarantorAmount à la place de guarantorSalary -->
+        <div class="meta-item" *ngIf="guarantorAmount">
+          <span class="col-label">Montant garant</span>
+          <span class="col-value">{{ guarantorAmount | number:'1.0-0' }} DT</span>
+        </div>
+        <div class="meta-item" *ngIf="selectedDuration">
+          <span class="col-label">Durée souhaitée</span>
+          <span class="col-value">{{ selectedDuration }} mois</span>
+        </div>
+      </div>
+
+      <div *ngIf="!packForm" class="state-center" style="padding:48px 0;">
+        <div class="spinner"></div>
+        <p class="state-text">Chargement du formulaire…</p>
+      </div>
+
+      <ng-container *ngIf="packForm">
+        <div class="content-card">
+          <div class="content-card-header"
+               [class.content-card-header--amber]="isEditMode">
+            <div class="content-card-header-left">
+              <div class="modal-icon"
+                   [class.modal-icon--amber]="isEditMode"
+                   [class.modal-icon--blue]="isViewMode">
+                <svg *ngIf="isEditMode" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2">
+                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                </svg>
+                <svg *ngIf="isViewMode" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </div>
+              <div>
+                <h2 class="content-card-title">{{ isEditMode ? 'Modifier les informations' : 'Détails de la demande' }}</h2>
+                <p class="content-card-subtitle">{{ selectedPack?.name }}</p>
+              </div>
+            </div>
+          </div>
+          <div class="content-card-body">
+
+            <!-- ── ÉDITION ── -->
+            <form *ngIf="isEditMode" [formGroup]="projectForm" (ngSubmit)="submitProject()">
+              <div class="fields-grid" style="margin-bottom:16px;">
+
+                <!-- ★ MODIFIÉ : champ montant garant en mode édition -->
+                <div class="field-group">
+                  <label class="field-label">Montant du garant (DT)</label>
+                  <input type="number" class="field-input" min="0" step="100"
+                         placeholder="Ex : 20 000 DT"
+                         [(ngModel)]="guarantorAmount"
+                         [ngModelOptions]="{standalone:true}"
+                         (ngModelChange)="onGuarantorAmountChange()">
+                  <small *ngIf="minGuarantorAmount && minGuarantorAmount > 0"
+                         style="color:#7C3AED;font-size:11px;margin-top:3px;display:block;">
+                    Minimum requis : {{ minGuarantorAmount | number:'1.0-0' }} DT
+                  </small>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label">Durée de remboursement</label>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                    <button *ngFor="let d of availableDurations" type="button"
+                            class="duration-btn"
+                            [class.duration-btn--active]="selectedDuration === d.months"
+                            (click)="onDurationChange(d.months)">
+                      <span class="duration-btn-months">{{ d.label }}</span>
+                      <span class="duration-btn-rate">{{ d.rate }}%</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ★ Aperçu maxAmount en mode édition -->
+              <div *ngIf="maxAmount && maxAmount > 0 && isGuarantorSufficient"
+                   style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:10px 14px;margin-bottom:16px;display:flex;align-items:center;gap:10px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2">
+                  <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                </svg>
+                <span style="color:#166534;font-size:13px;font-weight:500;">
+                  Montant max accordable : <strong>{{ maxAmount | number:'1.0-2' }} DT</strong>
+                  <span style="font-weight:400;color:#16A34A;">
+                    ({{ guarantorAmount | number:'1.0-0' }} DT × {{ (selectedPack?.maxRatioOnSalary || 0) * 100 | number:'1.0-0' }}%)
+                  </span>
+                </span>
+              </div>
+
+              <div class="fields-grid">
+                <div *ngFor="let field of packForm?.fields" class="field-group">
+                  <label class="field-label">{{ field.label }}</label>
+                  <input type="text" class="field-input"
+                         [formControlName]="field.fieldKey"
+                         [placeholder]="field.label">
+                </div>
+              </div>
+
+              <div *ngIf="packForm?.documents?.length > 0" class="docs-zone">
+                <div class="docs-zone-header">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                  </svg>
+                  <span>Documents</span>
+                </div>
+                <div class="docs-list">
+                  <div *ngFor="let doc of packForm.documents; let i = index" class="doc-row">
+                    <div class="doc-row-left">
+                      <div class="doc-icon">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                          <polyline points="14 2 14 8 20 8"/>
+                        </svg>
+                      </div>
+                      <span class="doc-name">{{ doc }}</span>
+                    </div>
+                    <div class="doc-row-right">
+                      <ng-container *ngIf="hasExistingDoc(i) && !getFileName(i)">
+                        <span class="file-ok" style="display:flex;align-items:center;gap:6px;">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                          {{ getDisplayFileName(i) }}
+                        </span>
+                        <button type="button" class="btn-action btn-action--blue"
+                                style="margin-left:8px;" (click)="downloadDoc(getExistingDoc(i))">Télécharger</button>
+                      </ng-container>
+                      <span *ngIf="getFileName(i)" class="file-ok">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                        {{ getFileName(i) }}
+                      </span>
+                      <span *ngIf="!hasExistingDoc(i) && !getFileName(i)" class="file-empty">Aucun fichier</span>
+                      <label class="file-upload-btn" style="margin-left:8px;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                          <polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/>
+                          <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/>
+                        </svg>
+                        {{ hasExistingDoc(i) ? 'Remplacer' : 'Choisir' }}
+                        <input type="file" (change)="onFileChange($event, i)" class="file-input-hidden">
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="nav-footer">
+                <button type="button" class="btn-ghost" (click)="goToMyRequests()">Annuler</button>
+                <button type="submit" class="btn-amber"
+                        [disabled]="isSubmitting || !isGuarantorSufficient">
+                  <span *ngIf="isSubmitting" class="spinner spinner--sm spinner--white"></span>
+                  <svg *ngIf="!isSubmitting" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  {{ isSubmitting ? 'Mise à jour…' : 'Enregistrer les modifications' }}
+                </button>
+              </div>
+            </form>
+
+            <!-- ── VISUALISATION ── -->
+            <div *ngIf="isViewMode">
+              <div class="view-grid">
+                <div *ngFor="let field of packForm?.fields" class="view-cell">
+                  <span class="col-label">{{ field.label }}</span>
+                  <span class="col-value">{{ projectForm.get(field.fieldKey)?.value || '—' }}</span>
+                </div>
+              </div>
+
+              <!-- Tous les documents (docs pack + justificatif garant) -->
+              <div *ngIf="documents.length > 0" class="docs-zone">
+                <div class="docs-zone-header">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D6AE5" stroke-width="2">
+                    <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+                  </svg>
+                  <span>Documents uploadés ({{ documents.length }})</span>
+                </div>
+                <div class="docs-list">
+                  <div *ngFor="let doc of documents; let i = index" class="doc-row">
+                    <div class="doc-row-left">
+                      <div class="doc-icon"
+                           [style.background]="i === (packForm?.documents?.length || 0) ? '#EDE9FE' : '#EFF6FF'">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                             [attr.stroke]="i === (packForm?.documents?.length || 0) ? '#7C3AED' : '#1D6AE5'" stroke-width="2">
+                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                          <polyline points="14 2 14 8 20 8"/>
+                        </svg>
+                      </div>
+                      <div>
+                        <span class="doc-type"
+                              [style.color]="i === (packForm?.documents?.length || 0) ? '#7C3AED' : ''">
+                          {{ doc.documentType }}
+                          <!-- ★ MODIFIÉ : label "Garant" plus générique -->
+                          <span *ngIf="i === (packForm?.documents?.length || 0)"
+                                style="font-size:10px;background:#EDE9FE;color:#7C3AED;padding:1px 6px;border-radius:4px;margin-left:4px;">
+                            Justificatif Garant
+                          </span>
+                        </span>
+                        <span class="doc-filename">{{ doc.filePath?.split('/').pop() }}</span>
+                      </div>
+                    </div>
+                    <button class="btn-action btn-action--blue"
+                            (click)="downloadDoc(doc); $event.preventDefault()">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <polyline points="8 17 12 21 16 17"/><line x1="12" y1="12" x2="12" y2="21"/>
+                        <path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.36"/>
+                      </svg>
+                      Télécharger
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div *ngIf="documents.length === 0" class="state-center" style="padding:32px 0;">
+                <div class="empty-icon">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#BEC8D9" stroke-width="1.5">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                  </svg>
+                </div>
+                <p class="state-text">Aucun document uploadé</p>
+              </div>
+
+              <div class="nav-footer" style="margin-top:8px;">
+                <button class="btn-ghost" (click)="goToMyRequests()">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polyline points="15 18 9 12 15 6"/>
+                  </svg>
+                  Retour à mes demandes
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </ng-container>
+    </ng-container>
+
+  </ng-container>
+</div>
