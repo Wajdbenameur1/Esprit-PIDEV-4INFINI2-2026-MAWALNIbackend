@@ -6,6 +6,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.FinancialInsight;
 import tn.esprit.backendmawalni.service.FinancialInsightService;
+import tn.esprit.backendmawalni.dto.FinancialInsightDTO;
+import tn.esprit.backendmawalni.repository.FinancialInsightRepository;
 
 import java.util.List;
 
@@ -15,11 +17,12 @@ import java.util.List;
 public class FinancialInsightController {
 
     private final FinancialInsightService financialInsightService;
+    private final FinancialInsightRepository financialInsightRepository;
 
     // GET ALL
     @GetMapping
-    public ResponseEntity<List<FinancialInsight>> getAllInsights() {
-        return ResponseEntity.ok(financialInsightService.getAllInsights());
+    public List<FinancialInsightDTO> getAllInsights() {
+        return financialInsightRepository.findAllAsDTO();
     }
 
     // GET ONE
@@ -39,7 +42,6 @@ public class FinancialInsightController {
     public ResponseEntity<FinancialInsight> updateInsight(
             @PathVariable Long id,
             @RequestBody FinancialInsight insight) {
-
         FinancialInsight updated = financialInsightService.updateInsight(id, insight);
         return ResponseEntity.ok(updated);
     }
@@ -55,5 +57,10 @@ public class FinancialInsightController {
     @GetMapping("/by-comment/{commentId}")
     public ResponseEntity<FinancialInsight> getInsightByComment(@PathVariable Long commentId) {
         return ResponseEntity.ok(financialInsightService.getInsightByComment(commentId));
+    }
+
+    @GetMapping("/blog/{blogId}")
+    public ResponseEntity<List<FinancialInsight>> getInsightsByBlog(@PathVariable Long blogId) {
+        return ResponseEntity.ok(financialInsightService.getInsightsByBlog(blogId));
     }
 }

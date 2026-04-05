@@ -60,26 +60,32 @@ public class BlogService {
     }
 
     // UPDATE
-
     public Blog updateBlog(Long id, Blog blogDetails) {
         Blog blog = getBlogById(id);
         blog.setBlogTitle(blogDetails.getBlogTitle());
         blog.setBlogContent(blogDetails.getBlogContent());
         blog.setBlogPhoto(blogDetails.getBlogPhoto());
         return blogRepository.save(blog);
+    }
 
-        // DELETE
-
-/*
-    // LIKE un blog
+    // LIKE
     public Blog likeBlog(Long id) {
         Blog blog = getBlogById(id);
         blog.setLikes(blog.getLikes() + 1);
         return blogRepository.save(blog);
-    }*/
     }
+
+    public Blog dislikeBlog(Long id) {
+        Blog blog = getBlogById(id);
+        blog.setDislikes((blog.getDislikes() == null ? 0 : blog.getDislikes()) + 1);
+        return blogRepository.save(blog);
+    }
+
+
 
     public void deleteBlog(Long id) {
         blogRepository.deleteById(id);
     }
+
+
 }

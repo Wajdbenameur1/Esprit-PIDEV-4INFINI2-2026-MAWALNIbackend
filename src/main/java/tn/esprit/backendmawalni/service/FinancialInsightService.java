@@ -84,4 +84,9 @@ public class FinancialInsightService {
         }
         return insight;
     }
+
+    public List<FinancialInsight> getInsightsByBlog(Long blogId) {
+        return financialInsightRepository.findByBlogId(blogId);
+    }
+
 }

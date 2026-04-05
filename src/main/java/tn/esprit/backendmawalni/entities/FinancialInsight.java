@@ -1,8 +1,10 @@
 package tn.esprit.backendmawalni.entities;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
+import tn.esprit.backendmawalni.entities.enums.IndicatorType;
 import tn.esprit.backendmawalni.entities.enums.RelatedTopic;
 
 import java.time.LocalDateTime;
@@ -12,6 +14,7 @@ import java.time.LocalDateTime;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties({"comment", "hibernateLazyInitializer", "handler"})
 
 public class FinancialInsight {
 
@@ -31,7 +34,10 @@ public class FinancialInsight {
 
     private LocalDateTime generatedDate;
 
-    @OneToOne(mappedBy = "financialInsight")
-    @JsonIgnore // <-- ajoute ça
+    @OneToOne(mappedBy = "financialInsight", fetch = FetchType.LAZY)
+    @JsonIgnore
     private Comments comment;
+
+
+
 }
