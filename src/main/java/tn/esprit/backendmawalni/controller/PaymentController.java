@@ -33,7 +33,10 @@ public class PaymentController {
             return new ResponseEntity<>(paymentService.createPayment(dto), HttpStatus.CREATED);
         } catch (RuntimeException e) {
             String msg = e.getMessage() != null ? e.getMessage() : "Erreur";
-            if (msg.contains("existe déjà"))      return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", msg));
+            if (msg.equals("COMMAND_NOT_CONFIRMED"))
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Map.of("error", "Le paiement n'est pas autorisé : la commande n'a pas encore été confirmée par le partenaire."));
+            if (msg.contains("existe déjà"))       return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", msg));
             if (msg.contains("Solde insuffisant")) return ResponseEntity.status(HttpStatus.PAYMENT_REQUIRED).body(Map.of("error", msg));
             if (msg.contains("n'est pas active")) return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", msg));
             return ResponseEntity.badRequest().body(Map.of("error", msg));
