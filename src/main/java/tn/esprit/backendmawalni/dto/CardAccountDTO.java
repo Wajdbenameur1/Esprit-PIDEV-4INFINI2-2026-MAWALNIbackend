@@ -10,45 +10,22 @@ public class CardAccountDTO {
 
     private Long accountId;
 
-    /**
-     * Format imposé : ACC + 10 chiffres
-     * Cohérent avec generateAccountNumber() dans le service
-     * ✅ ACC0000000001  ❌ AB  ❌ acc123  ❌ ACC123
-     */
-    @NotBlank(message = "Le numéro de compte est obligatoire")
     @Pattern(
             regexp = "^MWL[0-9]{13}$",
-            message = "Format invalide — doit commencer par 'MWL' suivi de 13 chiffres (ex: MWL4220261712037)"
+            message = "Format invalide — doit commencer par 'MWL' suivi de 13 chiffres"
     )
     private String accountNumber;
 
-
-    /**
-     * Solde initial peut être 0 (nouveau client sans fonds)
-     * Jamais négatif — impossible d'ouvrir un compte avec une dette
-     * Précision DB : 19 entiers, 2 décimales
-     */
-    @NotNull(message = "Le solde initial est obligatoire")
+    // Pas de @NotNull ici — le solde est optionnel pour les updates
     @DecimalMin(value = "0.00", inclusive = true, message = "Le solde ne peut pas être négatif")
     @Digits(integer = 17, fraction = 2, message = "Le solde doit avoir au maximum 2 décimales")
     private BigDecimal balance;
 
-    /**
-     * Statut obligatoire : ACTIVE | SUSPENDED | CLOSED
-     * Un compte doit avoir un statut défini dès la création
-     */
-    @NotNull(message = "Le statut est obligatoire (ACTIVE, SUSPENDED ou CLOSED)")
     private AccountStatus status;
 
-    // Champs en lecture seule — renvoyés par l'API, jamais envoyés par le client
     private LocalDateTime createdAt;
     private Integer numberOfCards;
 
-    /**
-     * userId : optionnel à la création
-     * La colonne user_id est NOT NULL en DB mais géré côté service
-     * Si fourni, doit être positif
-     */
     @Positive(message = "L'identifiant utilisateur doit être un nombre positif")
     private Long userId;
 
