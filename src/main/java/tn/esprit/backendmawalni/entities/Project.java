@@ -4,17 +4,22 @@ import com.fasterxml.jackson.annotation.JsonBackReference;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Entité Project — Demande de crédit
+ *
+ * maxAmount = guarantorAmount × pack.maxRatioOnSalary
+ */
 @Entity
+@Table(name = "project")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@Builder
 public class Project {
 
     @Id
@@ -22,15 +27,35 @@ public class Project {
     private Long projectId;
 
     @NotBlank(message = "Nom du projet obligatoire")
-    @Size(min = 3, max = 150, message = "Le nom doit contenir entre 3 et 150 caractères")
+    @Size(min = 3, max = 150)
+    @Column(length = 150)
     private String projectName;
 
     @NotBlank(message = "Statut obligatoire")
     @Size(max = 50)
+    @Column(nullable = false, length = 50)
     private String status;
 
-    @PositiveOrZero(message = "Le montant calculé doit être positif")
-    private Double calculatedMaxAmount;
+    /**
+     * ★ NOUVEAU
+     * Montant garant déclaré
+     */
+    @PositiveOrZero(message = "Le montant garant doit être positif")
+    @Column
+    private Double guarantorAmount;
+
+    /**
+     * ★ NOUVEAU
+     * Montant max accordable
+     */
+    @PositiveOrZero(message = "Le montant max doit être positif")
+    @Column
+    private Double maxAmount;
+
+    /**
+     * Ancien champ (compatibilité)
+     */
+
 
     private LocalDateTime requestDate;
     private LocalDateTime decisionDate;
@@ -38,7 +63,8 @@ public class Project {
     @NotNull(message = "Confirmation client obligatoire")
     private Boolean clientConfirmation;
 
-    @Size(max = 500, message = "Le commentaire admin ne doit pas dépasser 500 caractères")
+    @Size(max = 500)
+    @Column(columnDefinition = "TEXT")
     private String adminComment;
 
     @Column(updatable = false)
@@ -47,24 +73,28 @@ public class Project {
     private LocalDateTime updatedAt;
 
     @Lob
-    @Size(max = 5000, message = "Les champs dynamiques sont trop longs")
+    @Size(max = 5000)
     private String dynamicFields;
 
+    /** Relation pack */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "credit_pack_id")
     @NotNull(message = "Pack obligatoire")
     private CreditPack creditPack;
 
+    /** Relation user */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     @JsonBackReference("user-projects")
     @NotNull(message = "Utilisateur obligatoire")
     private User user;
 
+    /** Documents */
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonManagedReference("project-documents")
     private List<Document> documents;
 
+    /** Création */
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
@@ -76,6 +106,7 @@ public class Project {
         }
     }
 
+    /** Update */
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();

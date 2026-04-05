@@ -10,10 +10,7 @@ import tn.esprit.backendmawalni.entities.Document;
 import tn.esprit.backendmawalni.entities.Project;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.DocumentType;
-import tn.esprit.backendmawalni.repository.CreditPackRepository;
-import tn.esprit.backendmawalni.repository.DocumentRepository;
-import tn.esprit.backendmawalni.repository.ProjectRepository;
-import tn.esprit.backendmawalni.repository.UserRepository;
+import tn.esprit.backendmawalni.repository.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,6 +21,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+/**
+ * Service de gestion des demandes de crédit (Project).
+ *
+ * • Nouvelle formule de calcul du montant accordable :
+ *     maxAmount = guarantorAmount × pack.maxRatioOnSalary
+ * • Les champs maxAmount et guarantorAmount sont persistés dans la table project.
+ * • Vérification minGuarantorAmount effectuée avant sauvegarde.
+ */
 @Service
 @RequiredArgsConstructor
 public class ProjectService {
@@ -43,7 +48,7 @@ public class ProjectService {
         }
     }
 
-    // ==================== CREATION ====================
+    // ==================== CRÉATION ====================
     public Project createProject(Long packId, Map<String, Object> dynamicFields,
                                  List<MultipartFile> documents, Long userId) {
 
@@ -53,6 +58,26 @@ public class ProjectService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
+        Double guarantorAmount = extractGuarantorAmount(dynamicFields);
+
+        if (pack.getMinGuarantorAmount() != null && pack.getMinGuarantorAmount() > 0) {
+            if (guarantorAmount == null || guarantorAmount < pack.getMinGuarantorAmount()) {
+                throw new RuntimeException(
+                        String.format(
+                                "Le montant du garant est insuffisant. " +
+                                        "Ce pack exige un garant d'au moins %.0f DT (montant déclaré : %.0f DT).",
+                                pack.getMinGuarantorAmount(),
+                                guarantorAmount != null ? guarantorAmount : 0.0
+                        )
+                );
+            }
+        }
+
+        Double maxAmount = null;
+        if (guarantorAmount != null && guarantorAmount > 0 && pack.getMaxRatioOnSalary() != null) {
+            maxAmount = guarantorAmount * pack.getMaxRatioOnSalary();
+        }
+
         Project project = new Project();
         project.setProjectName(pack.getName() + " Request");
         project.setStatus("PENDING");
@@ -61,15 +86,8 @@ public class ProjectService {
         project.setCreditPack(pack);
         project.setUser(user);
 
-        // ─── Calcul automatique du montant maximum accordable ───
-        // Formule : salaire_user × maxRatioOnSalary_pack × 5
-        if (user.getSalary() != null && user.getSalary() > 0
-                && pack.getMaxRatioOnSalary() != null) {
-            double calculatedMax = user.getSalary() * pack.getMaxRatioOnSalary() * 5;
-            project.setCalculatedMaxAmount(calculatedMax);
-        } else {
-            project.setCalculatedMaxAmount(null);
-        }
+        project.setGuarantorAmount(guarantorAmount);
+        project.setMaxAmount(maxAmount);
 
         project = projectRepository.save(project);
         saveDocuments(documents, pack, project);
@@ -92,19 +110,29 @@ public class ProjectService {
             throw new RuntimeException("Cannot modify accepted or rejected project");
         }
 
-        project.setDynamicFields(toJson(dynamicFields));
-        project.setUpdatedAt(LocalDateTime.now());
-
-        // ─── Recalcul du montant maximum au cas où le salaire a changé ───
-        User user = project.getUser();
         CreditPack pack = project.getCreditPack();
-        if (user.getSalary() != null && user.getSalary() > 0
-                && pack.getMaxRatioOnSalary() != null) {
-            double calculatedMax = user.getSalary() * pack.getMaxRatioOnSalary() * 5;
-            project.setCalculatedMaxAmount(calculatedMax);
-        } else {
-            project.setCalculatedMaxAmount(null);
+        Double guarantorAmount = extractGuarantorAmount(dynamicFields);
+
+        if (pack.getMinGuarantorAmount() != null && pack.getMinGuarantorAmount() > 0) {
+            if (guarantorAmount == null || guarantorAmount < pack.getMinGuarantorAmount()) {
+                throw new RuntimeException(
+                        String.format(
+                                "Le montant du garant est insuffisant. " +
+                                        "Ce pack exige un garant d'au moins %.0f DT.",
+                                pack.getMinGuarantorAmount()
+                        )
+                );
+            }
         }
+
+        Double maxAmount = null;
+        if (guarantorAmount != null && guarantorAmount > 0 && pack.getMaxRatioOnSalary() != null) {
+            maxAmount = guarantorAmount * pack.getMaxRatioOnSalary();
+        }
+
+        project.setDynamicFields(toJson(dynamicFields));
+        project.setGuarantorAmount(guarantorAmount);
+        project.setMaxAmount(maxAmount);
 
         if (documents != null && !documents.isEmpty()) {
             List<Document> oldDocs = documentRepository.findByProject_ProjectId(project.getProjectId());
@@ -115,7 +143,7 @@ public class ProjectService {
         return projectRepository.save(project);
     }
 
-    // ==================== DECISION ADMIN ====================
+    // ==================== DÉCISION ADMIN ====================
     public void applyDecision(Long projectId, String status, String adminComment, Long adminId) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new RuntimeException("Projet introuvable"));
@@ -158,7 +186,6 @@ public class ProjectService {
         return project == null ? null : toDTO(project);
     }
 
-    // ==================== GET BY ID (ADMIN — sans vérification ownership) ====================
     public ProjectResponseDTO getProjectByIdAdmin(Long id) {
         return projectRepository.findById(id)
                 .map(this::toDTO)
@@ -189,6 +216,16 @@ public class ProjectService {
 
         documentRepository.deleteAll(documentRepository.findByProject_ProjectId(id));
         projectRepository.deleteById(id);
+    }
+
+    // ==================== CHECK DOUBLON ====================
+    public boolean hasActiveRequestForPack(Long userId, Long packId) {
+        List<String> rejectedStatuses = List.of("REJECTED", "REFUSED", "REFUSE", "REJETE");
+        List<Project> existing = projectRepository.findByUser_UserIdAndCreditPack_PackId(userId, packId);
+        return existing.stream()
+                .anyMatch(p -> !rejectedStatuses.contains(
+                        (p.getStatus() == null ? "" : p.getStatus().toUpperCase())
+                ));
     }
 
     // ==================== DOCUMENTS ====================
@@ -229,20 +266,34 @@ public class ProjectService {
         }
     }
 
+    // ==================== HELPER : extraction montant garant ====================
+    private Double extractGuarantorAmount(Map<String, Object> dynamicFields) {
+        if (dynamicFields == null) return null;
+        Object raw = dynamicFields.get("guarantorAmount");
+        if (raw == null) return null;
+        try {
+            return Double.parseDouble(raw.toString());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     // ==================== DTO ====================
     private ProjectResponseDTO toDTO(Project project) {
         ProjectResponseDTO dto = new ProjectResponseDTO();
         dto.setProjectId(project.getProjectId());
         dto.setProjectName(project.getProjectName());
         dto.setStatus(project.getStatus());
-        dto.setCalculatedMaxAmount(project.getCalculatedMaxAmount());
+        dto.setDynamicFields(project.getDynamicFields());
+        dto.setAdminComment(project.getAdminComment());
         dto.setRequestDate(project.getRequestDate());
         dto.setDecisionDate(project.getDecisionDate());
         dto.setClientConfirmation(project.getClientConfirmation());
-        dto.setAdminComment(project.getAdminComment());
         dto.setCreatedAt(project.getCreatedAt());
         dto.setUpdatedAt(project.getUpdatedAt());
-        dto.setDynamicFields(project.getDynamicFields());
+
+        dto.setGuarantorAmount(project.getGuarantorAmount());
+        dto.setMaxAmount(project.getMaxAmount());
 
         if (project.getCreditPack() != null) {
             ProjectResponseDTO.CreditPackDTO packDTO = new ProjectResponseDTO.CreditPackDTO();
@@ -250,51 +301,10 @@ public class ProjectService {
             packDTO.setName(project.getCreditPack().getName());
             packDTO.setSector(project.getCreditPack().getSector());
             packDTO.setMaxRatioOnSalary(project.getCreditPack().getMaxRatioOnSalary());
+            packDTO.setMinGuarantorAmount(project.getCreditPack().getMinGuarantorAmount());
             dto.setCreditPack(packDTO);
         }
 
         return dto;
     }
-    // ══════════════════════════════════════════════════════════════════════════
-// SNIPPET À AJOUTER dans ProjectService.java
-// ══════════════════════════════════════════════════════════════════════════
-//
-// Dans les imports, vérifiez que ProjectRepository expose la méthode
-// findByUserIdAndCreditPack_PackId (ou ajoutez-la).
-//
-// Ajoutez cette méthode dans la classe ProjectService :
-
-    /**
-     * Vérifie si l'utilisateur a déjà une demande active (non rejetée) pour un pack donné.
-     *
-     * Logique :
-     *  - REJECTED / REFUSED / REFUSE / REJETE  → demande refusée  → autorisé à re-soumettre
-     *  - Tout autre statut                     → demande active    → bloqué
-     *
-     * @param userId  ID de l'utilisateur
-     * @param packId  ID du pack de crédit
-     * @return true si une demande active existe déjà
-     */
-    public boolean hasActiveRequestForPack(Long userId, Long packId) {
-        // Statuts considérés comme « rejetés » → le client peut re-soumettre
-        List<String> rejectedStatuses = List.of(
-                "REJECTED", "REFUSED", "REFUSE", "REJETE"
-        );
-
-        List<Project> existing = projectRepository
-                .findByUser_UserIdAndCreditPack_PackId(userId, packId);
-
-        // S'il existe au moins un projet dont le statut N'EST PAS rejeté → doublon
-        return existing.stream()
-                .anyMatch(p -> !rejectedStatuses.contains(
-                        (p.getStatus() == null ? "" : p.getStatus().toUpperCase())
-                ));
-    }
-
-// ══════════════════════════════════════════════════════════════════════════
-// MÉTHODE À AJOUTER dans ProjectRepository.java (interface JPA)
-// ══════════════════════════════════════════════════════════════════════════
-
-// List<Project> findByUser_UserIdAndCreditPack_PackId(Long userId, Long packId);
-
 }
