@@ -52,6 +52,12 @@ public class Service {
     @JsonBackReference
     private PartnerEntreprise partnerEntreprise;
 
+    @Column(nullable = false)
+    private Integer stockInitial = 0;
+
+    @Column(length = 100)
+    private String category;
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {

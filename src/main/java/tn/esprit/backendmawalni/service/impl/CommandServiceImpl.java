@@ -6,8 +6,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.backendmawalni.dto.CommandDTO;
 import tn.esprit.backendmawalni.dto.DiscountResponseDTO;
+import tn.esprit.backendmawalni.dto.StockResponseDTO;
 import tn.esprit.backendmawalni.entities.Command;
 import tn.esprit.backendmawalni.entities.LineOrder;
+import tn.esprit.backendmawalni.service.IStockAlertService;
+import tn.esprit.backendmawalni.service.IServiceService;
 import tn.esprit.backendmawalni.entities.enums.CommandStatus;
 import tn.esprit.backendmawalni.repository.CommandRepository;
 import tn.esprit.backendmawalni.repository.LineOrderRepository;
@@ -26,10 +29,12 @@ import java.util.stream.Collectors;
 @Slf4j
 public class CommandServiceImpl implements ICommandService {
 
-    private final CommandRepository  commandRepository;
-    private final UserRepository     userRepository;
-    private final ServiceRepository  serviceRepository;
+    private final CommandRepository   commandRepository;
+    private final UserRepository      userRepository;
+    private final ServiceRepository   serviceRepository;
     private final LineOrderRepository lineOrderRepository;
+    private final IServiceService     iServiceService;
+    private final IStockAlertService  iStockAlertService;
 
     private CommandDTO toDTO(Command c) {
         return CommandDTO.builder()
@@ -87,7 +92,41 @@ public class CommandServiceImpl implements ICommandService {
                 .orElseThrow(() -> new RuntimeException("Command not found: " + id));
 
         if (dto.getAmount() != null) existing.setAmount(dto.getAmount());
-        if (dto.getStatus() != null) existing.setStatus(CommandStatus.valueOf(dto.getStatus()));
+
+        if (dto.getStatus() != null) {
+            tn.esprit.backendmawalni.entities.enums.CommandStatus newStatus =
+                    tn.esprit.backendmawalni.entities.enums.CommandStatus.valueOf(dto.getStatus());
+
+            // ── Vérification stock à la confirmation ──────────────────────────
+            if (newStatus == tn.esprit.backendmawalni.entities.enums.CommandStatus.CONFIRMED) {
+                List<LineOrder> lines = lineOrderRepository.findByCommandCommandId(id);
+                for (LineOrder line : lines) {
+                    StockResponseDTO stock = iServiceService.getStock(line.getService().getServiceId());
+                    if (stock.getStockRestant() < line.getQuantity()) {
+                        throw new IllegalStateException(
+                                "Stock insuffisant pour : " + stock.getServiceName()
+                                + ". Disponible : " + stock.getStockRestant()
+                                + ", demandé : " + line.getQuantity());
+                    }
+                }
+                existing.setStatus(newStatus);
+                Command saved = commandRepository.save(existing);
+
+                // ── Alertes stock après confirmation ──────────────────────────
+                for (LineOrder line : lines) {
+                    StockResponseDTO stock = iServiceService.getStock(line.getService().getServiceId());
+                    tn.esprit.backendmawalni.entities.PartnerEntreprise pe =
+                            line.getService().getPartnerEntreprise();
+                    if (pe != null) {
+                        iStockAlertService.checkAndAlert(stock, pe.getPartnerEntrepriseId(),
+                                pe.getIdentification());
+                    }
+                }
+                return toDTO(saved);
+            }
+
+            existing.setStatus(newStatus);
+        }
 
         return toDTO(commandRepository.save(existing));
     }

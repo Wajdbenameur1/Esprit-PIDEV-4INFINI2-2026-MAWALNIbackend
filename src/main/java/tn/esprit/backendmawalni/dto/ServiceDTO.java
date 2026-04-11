@@ -26,4 +26,6 @@ public class ServiceDTO {
 
     // Boolean (pas boolean) — Lombok @Builder génère .hasImage(value) correctement
     private Boolean       hasImage;
+    private Integer       stockInitial;
+    private String        category;
 }

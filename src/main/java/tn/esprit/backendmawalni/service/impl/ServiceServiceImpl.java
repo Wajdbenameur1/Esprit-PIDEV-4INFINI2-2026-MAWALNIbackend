@@ -3,7 +3,10 @@ package tn.esprit.backendmawalni.service.impl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.multipart.MultipartFile;
+import tn.esprit.backendmawalni.dto.CategoryListDTO;
+import tn.esprit.backendmawalni.dto.RestockRequestDTO;
 import tn.esprit.backendmawalni.dto.ServiceDTO;
+import tn.esprit.backendmawalni.dto.StockResponseDTO;
 import tn.esprit.backendmawalni.entities.PartnerEntreprise;
 import tn.esprit.backendmawalni.entities.Service;
 import tn.esprit.backendmawalni.repository.*;
@@ -40,6 +43,8 @@ public class ServiceServiceImpl implements IServiceService {
                 .partnerSector(s.getPartnerEntreprise() != null
                         ? s.getPartnerEntreprise().getSector() : null)
                 .hasImage(s.getImageData() != null && s.getImageData().length > 0)
+                .stockInitial(s.getStockInitial() != null ? s.getStockInitial() : 0)
+                .category(s.getCategory())
                 .build();
     }
 
@@ -48,6 +53,7 @@ public class ServiceServiceImpl implements IServiceService {
         s.setNameService(dto.getNameService());
         s.setDescription(dto.getDescription());
         s.setPrice(dto.getPrice());
+        if (dto.getCategory() != null) s.setCategory(dto.getCategory());
         return s;
     }
 
@@ -93,21 +99,42 @@ public class ServiceServiceImpl implements IServiceService {
     public ServiceDTO updateService(Long id, ServiceDTO dto) {
         Service existing = serviceRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Service not found: " + id));
-        if (dto.getNameService() != null) existing.setNameService(dto.getNameService());
-        if (dto.getDescription() != null) existing.setDescription(dto.getDescription());
-        if (dto.getPrice()       != null) existing.setPrice(dto.getPrice());
-        return toDTO(serviceRepository.save(existing));
+        // Mise à jour uniquement des champs texte — image_data non incluse dans le packet SQL
+        serviceRepository.updateFieldsOnly(
+                id,
+                dto.getNameService() != null ? dto.getNameService() : existing.getNameService(),
+                dto.getDescription() != null ? dto.getDescription() : existing.getDescription(),
+                dto.getPrice()       != null ? dto.getPrice()       : existing.getPrice(),
+                dto.getCategory()    != null ? dto.getCategory()    : existing.getCategory()
+        );
+        return toDTO(serviceRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Service not found: " + id)));
     }
 
     @Override
     public void deleteService(Long id) {
         Service service = serviceRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Service not found: " + id));
-        lineOrderRepository.findByServiceServiceId(id).forEach(lineOrderRepository::delete);
-        commandRepository.findByServiceServiceId(id).forEach(command -> {
-            paymentRepository.findByCommandId(command.getCommandId()).ifPresent(paymentRepository::delete);
+
+        // 1. Récupérer les commandes liées à ce service
+        List<tn.esprit.backendmawalni.entities.Command> commands =
+                commandRepository.findByServiceServiceId(id);
+
+        // 2. Pour chaque commande : supprimer paiement + TOUTES ses lignes + la commande
+        commands.forEach(command -> {
+            paymentRepository.findByCommandId(command.getCommandId())
+                    .ifPresent(paymentRepository::delete);
+            // Supprimer toutes les LineOrder de la commande (pas seulement celles du service)
+            lineOrderRepository.findByCommandCommandId(command.getCommandId())
+                    .forEach(lineOrderRepository::delete);
             commandRepository.delete(command);
         });
+
+        // 3. Supprimer les LineOrder orphelines liées à ce service (commandes déjà traitées)
+        lineOrderRepository.findByServiceServiceId(id)
+                .forEach(lineOrderRepository::delete);
+
+        // 4. Supprimer le service
         serviceRepository.delete(service);
         log.info("Service supprimé ID={}", id);
     }
@@ -137,5 +164,57 @@ public class ServiceServiceImpl implements IServiceService {
         Service service = serviceRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Service not found: " + id));
         return service.getImageType();
+    }
+
+    // ── Stock ─────────────────────────────────────────────────────────────────
+
+    private StockResponseDTO toStockDTO(Service s) {
+        Integer consomme = lineOrderRepository.sumConsumedStockByServiceId(s.getServiceId());
+        int restant = (s.getStockInitial() != null ? s.getStockInitial() : 0) - consomme;
+        StockResponseDTO dto = new StockResponseDTO();
+        dto.setServiceId(s.getServiceId());
+        dto.setServiceName(s.getNameService());
+        dto.setStockInitial(s.getStockInitial() != null ? s.getStockInitial() : 0);
+        dto.setStockConsomme(consomme);
+        dto.setStockRestant(restant);
+        dto.setLowStock(restant <= 5);
+        return dto;
+    }
+
+    @Override
+    public StockResponseDTO getStock(Long serviceId) {
+        Service s = serviceRepository.findById(serviceId)
+                .orElseThrow(() -> new RuntimeException("Service not found: " + serviceId));
+        return toStockDTO(s);
+    }
+
+    @Override
+    public List<StockResponseDTO> getStockByPartner(Long partnerEntrepriseId) {
+        return serviceRepository.findByPartnerEntrepriseId(partnerEntrepriseId)
+                .stream().map(this::toStockDTO).collect(Collectors.toList());
+    }
+
+    @Override
+    public ServiceDTO restockService(Long serviceId, RestockRequestDTO request) {
+        Service s = serviceRepository.findById(serviceId)
+                .orElseThrow(() -> new RuntimeException("Service not found: " + serviceId));
+        s.setStockInitial((s.getStockInitial() != null ? s.getStockInitial() : 0) + request.getQuantity());
+        log.info("Restock service {} : +{} → stockInitial={}", serviceId, request.getQuantity(), s.getStockInitial());
+        return toDTO(serviceRepository.save(s));
+    }
+
+    // ── Catégorie ─────────────────────────────────────────────────────────────
+
+    @Override
+    public List<ServiceDTO> getServicesByCategory(String category) {
+        if (category == null || category.isBlank()) {
+            return serviceRepository.findAllWithPartner().stream().map(this::toDTO).collect(Collectors.toList());
+        }
+        return serviceRepository.findByCategory(category).stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
+    @Override
+    public CategoryListDTO getAllCategories() {
+        return new CategoryListDTO(serviceRepository.findAllDistinctCategories());
     }
 }
