@@ -21,20 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Service de gestion des demandes de crédit (Project).
- *
- * ── Deux formules selon guarantorType ─────────────────────────────────────
- *
- *  "SALARY" (garant = salaire mensuel)
- *    maxAmount = salaire × pack.maxRatioOnSalary × 5
- *
- *  "ASSET"  (garant = bien : maison, terrain, voiture…)
- *    maxAmount = valeurBien × 80%
- *
- * Le guarantorType est lu depuis les dynamicFields envoyés par le client.
- * ───────────────────────────────────────────────────────────────────────────
- */
 @Service
 @RequiredArgsConstructor
 public class ProjectService {
@@ -44,11 +30,12 @@ public class ProjectService {
     private final UserRepository       userRepository;
     private final DocumentRepository   documentRepository;
     private final ObjectMapper         objectMapper;
+    // ★ Injection du service de notifications
+    private final NotificationService  notificationService;
 
     private static final double SALARY_MULTIPLIER = 5.0;
     private static final double ASSET_RATE        = 0.80;
 
-    // ==================== HELPER JSON ====================
     private String toJson(Map<String, Object> map) {
         try { return objectMapper.writeValueAsString(map); }
         catch (Exception e) { return map.toString(); }
@@ -66,7 +53,6 @@ public class ProjectService {
         Double guarantorAmount = extractGuarantorAmount(dynamicFields);
         String guarantorType   = extractGuarantorType(dynamicFields);
 
-        // ── Vérification minimum garant ──────────────────────────────────────
         if (pack.getMinGuarantorAmount() != null && pack.getMinGuarantorAmount() > 0) {
             if (guarantorAmount == null || guarantorAmount < pack.getMinGuarantorAmount()) {
                 throw new RuntimeException(String.format(
@@ -78,7 +64,6 @@ public class ProjectService {
             }
         }
 
-        // ── Calcul maxAmount selon le type de garant ─────────────────────────
         Double maxAmount = computeMaxAmount(guarantorAmount, guarantorType, pack);
 
         Project project = new Project();
@@ -91,9 +76,16 @@ public class ProjectService {
         project.setGuarantorAmount(guarantorAmount);
         project.setMaxAmount(maxAmount);
 
-
         project = projectRepository.save(project);
         saveDocuments(documents, pack, project);
+
+        // ★ Notifier l'admin qu'une nouvelle demande a été soumise
+        final Long projectId = project.getProjectId();
+        final String clientName = user.getName() != null ? user.getName() : user.getEmail();
+        try {
+            notificationService.notifyAdminNewProject(projectId, clientName, pack.getName());
+        } catch (Exception ignored) { /* ne pas bloquer la création */ }
+
         return project;
     }
 
@@ -130,7 +122,6 @@ public class ProjectService {
         project.setGuarantorAmount(guarantorAmount);
         project.setMaxAmount(maxAmount);
 
-
         if (documents != null && !documents.isEmpty()) {
             documentRepository.deleteAll(
                     documentRepository.findByProject_ProjectId(project.getProjectId())
@@ -142,6 +133,9 @@ public class ProjectService {
     }
 
     // ==================== DÉCISION ADMIN ====================
+    /**
+     * ★ Déclenche une notification au client après la décision.
+     */
     public void applyDecision(Long projectId, String status, String adminComment, Long adminId) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new RuntimeException("Projet introuvable"));
@@ -156,6 +150,20 @@ public class ProjectService {
         project.setAdminComment(adminComment != null ? adminComment.trim() : null);
         project.setDecisionDate(LocalDateTime.now());
         projectRepository.save(project);
+
+        // ★ Envoyer la notification au client
+        Long clientId = project.getUser() != null ? project.getUser().getUserId() : null;
+        String packName = project.getCreditPack() != null ? project.getCreditPack().getName() : "Crédit";
+
+        if (clientId != null) {
+            try {
+                if ("APPROVED".equals(status)) {
+                    notificationService.notifyProjectApproved(clientId, projectId, packName);
+                } else {
+                    notificationService.notifyProjectRejected(clientId, projectId, packName, adminComment);
+                }
+            } catch (Exception ignored) { /* ne pas bloquer la décision */ }
+        }
     }
 
     // ==================== GETTERS ====================
@@ -208,19 +216,11 @@ public class ProjectService {
     }
 
     // ==================== CALCUL MONTANT MAX ====================
-    /**
-     * Applique la formule selon le type de garant.
-     *
-     * SALARY : salaire × pack.maxRatioOnSalary × 5
-     * ASSET  : valeurBien × 80%
-     */
     private Double computeMaxAmount(Double guarantorAmount, String guarantorType, CreditPack pack) {
         if (guarantorAmount == null || guarantorAmount <= 0) return null;
-
         if ("ASSET".equalsIgnoreCase(guarantorType)) {
             return guarantorAmount * ASSET_RATE;
         } else {
-            // SALARY (défaut)
             if (pack.getMaxRatioOnSalary() == null) return null;
             return guarantorAmount * pack.getMaxRatioOnSalary() * SALARY_MULTIPLIER;
         }
@@ -297,10 +297,7 @@ public class ProjectService {
         dto.setUpdatedAt(project.getUpdatedAt());
         dto.setGuarantorAmount(project.getGuarantorAmount());
         dto.setMaxAmount(project.getMaxAmount());
-        dto.setCalculatedMaxAmount(
-
-                         project.getMaxAmount()
-        );
+        dto.setCalculatedMaxAmount(project.getMaxAmount());
 
         if (project.getCreditPack() != null) {
             ProjectResponseDTO.CreditPackDTO packDTO = new ProjectResponseDTO.CreditPackDTO();
