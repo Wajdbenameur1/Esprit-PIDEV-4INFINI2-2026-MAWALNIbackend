@@ -109,9 +109,9 @@ public class PaymentServiceImpl implements IPaymentService {
             throw new RuntimeException("La carte n'est pas active (statut: " + card.getStatus() + ").");
         }
 
-        // ── Génération automatique de la taxe (19% TVA) ───────────────────────
+        // ── Génération automatique de la taxe (7% TVA) ────────────────────────
         double baseAmount = parseOrZero(dto.getAmount());
-        double taxAmount  = Math.round(baseAmount * 0.19 * 100.0) / 100.0;
+        double taxAmount  = Math.round(baseAmount * 0.07 * 100.0) / 100.0;
         String taxStr     = String.format(java.util.Locale.US, "%.2f", taxAmount);
         double ttcAmount  = Math.round((baseAmount + taxAmount) * 100.0) / 100.0;
         BigDecimal ttc    = BigDecimal.valueOf(ttcAmount);
