@@ -117,8 +117,12 @@ public class ExpensesService {
     }
 
     // ─── GET BY PROJECT ───
+    public List<Expenses> getExpenses(Long projectId) {
+        return expensesRepository.findByProject_ProjectId(projectId);
+
+    }
     public List<Expenses> getByProject(Project project) {
-        return expensesRepository.findByProject(project);
+        return expensesRepository.findByProject_ProjectId(project.getProjectId());
     }
 
     // ─── MAPPER ───
