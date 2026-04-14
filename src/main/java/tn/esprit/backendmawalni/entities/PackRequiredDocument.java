@@ -18,7 +18,7 @@ public class PackRequiredDocument {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotNull(message = "Type de document requis obligatoire")
+    @NotNull(message = "Required document type is mandatory")
     @Enumerated(EnumType.STRING)
     private DocumentType documentType;
 

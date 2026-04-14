@@ -31,7 +31,7 @@ public class ExpensesService {
                 .collect(Collectors.toList());
     }
 
-    // ─── GET ALL (entités brutes — gardé pour compatibilité interne) ───
+    // ─── GET ALL (raw entities — kept for internal compatibility) ───
     public List<Expenses> getAll() {
         return expensesRepository.findAll();
     }
@@ -43,7 +43,7 @@ public class ExpensesService {
                 .orElse(null);
     }
 
-    // ─── GET BY ID (entité) ───
+    // ─── GET BY ID (entity) ───
     public Expenses getById(Long id) {
         return expensesRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Expense not found with id: " + id));
@@ -92,12 +92,12 @@ public class ExpensesService {
         return toDTO(expensesRepository.save(expense));
     }
 
-    // ─── CREATE (entité brute — gardé pour compatibilité) ───
+    // ─── CREATE (raw entity — kept for compatibility) ───
     public Expenses create(Expenses expense) {
         return expensesRepository.save(expense);
     }
 
-    // ─── UPDATE (entité brute) ───
+    // ─── UPDATE (raw entity) ───
     public Expenses update(Long id, Expenses expenseDetails) {
         Expenses expense = getById(id);
         expense.setCategory(expenseDetails.getCategory());

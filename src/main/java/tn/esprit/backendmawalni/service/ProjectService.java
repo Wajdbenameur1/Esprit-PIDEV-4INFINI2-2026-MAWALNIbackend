@@ -41,7 +41,7 @@ public class ProjectService {
         catch (Exception e) { return map.toString(); }
     }
 
-    // ==================== CRÉATION ====================
+    // ==================== CREATION ====================
     public Project createProject(Long packId, Map<String, Object> dynamicFields,
                                  List<MultipartFile> documents, Long userId) {
 
@@ -56,8 +56,8 @@ public class ProjectService {
         if (pack.getMinGuarantorAmount() != null && pack.getMinGuarantorAmount() > 0) {
             if (guarantorAmount == null || guarantorAmount < pack.getMinGuarantorAmount()) {
                 throw new RuntimeException(String.format(
-                        "Le montant du garant est insuffisant. " +
-                                "Ce pack exige un garant d'au moins %.0f DT (déclaré : %.0f DT).",
+                        "Guarantor amount is insufficient. " +
+                                "This pack requires a guarantor of at least %.0f DT (declared: %.0f DT).",
                         pack.getMinGuarantorAmount(),
                         guarantorAmount != null ? guarantorAmount : 0.0
                 ));
@@ -79,17 +79,17 @@ public class ProjectService {
         project = projectRepository.save(project);
         saveDocuments(documents, pack, project);
 
-        // ★ Notifier l'admin qu'une nouvelle demande a été soumise
+        // ★ Notify admin that a new request has been submitted
         final Long projectId = project.getProjectId();
         final String clientName = user.getName() != null ? user.getName() : user.getEmail();
         try {
             notificationService.notifyAdminNewProject(projectId, clientName, pack.getName());
-        } catch (Exception ignored) { /* ne pas bloquer la création */ }
+        } catch (Exception ignored) { /* do not block creation */ }
 
         return project;
     }
 
-    // ==================== MISE À JOUR ====================
+    // ==================== UPDATE ====================
     public Project updateProject(Long id, Map<String, Object> dynamicFields,
                                  List<MultipartFile> documents, Long userId) {
 
@@ -110,7 +110,7 @@ public class ProjectService {
         if (pack.getMinGuarantorAmount() != null && pack.getMinGuarantorAmount() > 0) {
             if (guarantorAmount == null || guarantorAmount < pack.getMinGuarantorAmount()) {
                 throw new RuntimeException(String.format(
-                        "Montant garant insuffisant. Minimum requis : %.0f DT.",
+                        "Insufficient guarantor amount. Minimum required: %.0f DT.",
                         pack.getMinGuarantorAmount()
                 ));
             }
@@ -132,28 +132,28 @@ public class ProjectService {
         return projectRepository.save(project);
     }
 
-    // ==================== DÉCISION ADMIN ====================
+    // ==================== ADMIN DECISION ====================
     /**
-     * ★ Déclenche une notification au client après la décision.
+     * ★ Triggers a notification to the client after the decision.
      */
     public void applyDecision(Long projectId, String status, String adminComment, Long adminId) {
         Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new RuntimeException("Projet introuvable"));
+                .orElseThrow(() -> new RuntimeException("Project not found"));
 
         String current = project.getStatus();
         if (!current.equals("DRAFT") && !current.equals("PENDING"))
-            throw new RuntimeException("Ce projet a déjà été traité (" + current + ")");
+            throw new RuntimeException("This project has already been processed (" + current + ")");
         if (!status.equals("APPROVED") && !status.equals("REJECTED"))
-            throw new RuntimeException("Statut invalide : " + status);
+            throw new RuntimeException("Invalid status: " + status);
 
         project.setStatus(status);
         project.setAdminComment(adminComment != null ? adminComment.trim() : null);
         project.setDecisionDate(LocalDateTime.now());
         projectRepository.save(project);
 
-        // ★ Envoyer la notification au client
+        // ★ Send notification to the client
         Long clientId = project.getUser() != null ? project.getUser().getUserId() : null;
-        String packName = project.getCreditPack() != null ? project.getCreditPack().getName() : "Crédit";
+        String packName = project.getCreditPack() != null ? project.getCreditPack().getName() : "Credit";
 
         if (clientId != null) {
             try {
@@ -162,7 +162,7 @@ public class ProjectService {
                 } else {
                     notificationService.notifyProjectRejected(clientId, projectId, packName, adminComment);
                 }
-            } catch (Exception ignored) { /* ne pas bloquer la décision */ }
+            } catch (Exception ignored) { /* do not block the decision */ }
         }
     }
 
@@ -201,7 +201,7 @@ public class ProjectService {
         if (project == null) throw new RuntimeException("Project not found");
         String status = project.getStatus();
         if (status.equals("APPROVED") || status.equals("REJECTED"))
-            throw new RuntimeException("Impossible de supprimer une demande acceptée ou rejetée");
+            throw new RuntimeException("Cannot delete an approved or rejected request");
         documentRepository.deleteAll(documentRepository.findByProject_ProjectId(id));
         projectRepository.deleteById(id);
     }
@@ -236,8 +236,8 @@ public class ProjectService {
 
         if (documents.size() != requiredTypes.size()) {
             throw new RuntimeException(
-                    "Nombre de documents incorrect : attendu " + requiredTypes.size() +
-                            ", reçu " + documents.size()
+                    "Incorrect number of documents: expected " + requiredTypes.size() +
+                            ", received " + documents.size()
             );
         }
 
@@ -263,7 +263,7 @@ public class ProjectService {
             doc.setUser(project.getUser());
             documentRepository.save(doc);
         } catch (IOException e) {
-            throw new RuntimeException("Erreur lors de l'enregistrement du document", e);
+            throw new RuntimeException("Error saving document", e);
         }
     }
 

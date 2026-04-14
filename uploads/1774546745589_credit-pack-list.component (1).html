@@ -1,26 +1,26 @@
 <div class="admin-container">
   <div class="page-header">
     <div class="header-content">
-      <h1 class="page-title">Gestion des Credit Packs</h1>
-      <p class="page-subtitle">{{ packs.length }} pack(s) disponible(s)</p>
+      <h1 class="page-title">Credit Pack Management</h1>
+      <p class="page-subtitle">{{ packs.length }} pack(s) available</p>
     </div>
     <button class="btn-create" routerLink="/admin/credit-pack">
-      <span class="btn-icon">+</span> Nouveau Pack
+      <span class="btn-icon">+</span> New Pack
     </button>
   </div>
 
   <!-- Loading -->
   <div *ngIf="isLoading" class="loading-state">
     <div class="spinner"></div>
-    <p>Chargement des packs...</p>
+    <p>Loading packs...</p>
   </div>
 
   <!-- Empty state -->
   <div *ngIf="!isLoading && packs.length === 0" class="empty-state">
     <div class="empty-icon">📦</div>
-    <h3>Aucun pack créé</h3>
-    <p>Commencez par créer votre premier credit pack.</p>
-    <button class="btn-create" routerLink="/admin/credit-pack">Créer un pack</button>
+    <h3>No packs created</h3>
+    <p>Start by creating your first credit pack.</p>
+    <button class="btn-create" routerLink="/admin/credit-pack">Create a pack</button>
   </div>
 
   <!-- Table -->
@@ -29,9 +29,9 @@
       <thead>
         <tr>
           <th>#</th>
-          <th>Nom</th>
-          <th>Secteur</th>
-          <th>Ratio max / Salaire</th>
+          <th>Name</th>
+          <th>Sector</th>
+          <th>Max Ratio / Salary</th>
           <th>Description</th>
           <th>Actions</th>
         </tr>
@@ -48,13 +48,13 @@
           </td>
           <td class="td-desc">{{ pack.description | slice:0:60 }}{{ pack.description?.length > 60 ? '...' : '' }}</td>
           <td class="td-actions">
-            <button class="btn-view" (click)="viewPack(pack)" title="Voir détails">
+            <button class="btn-view" (click)="viewPack(pack)" title="View details">
               👁
             </button>
-            <button class="btn-edit" (click)="editPack(pack)" title="Modifier">
+            <button class="btn-edit" (click)="editPack(pack)" title="Edit">
               ✏️
             </button>
-            <button class="btn-delete" (click)="confirmDelete(pack)" title="Supprimer">
+            <button class="btn-delete" (click)="confirmDelete(pack)" title="Delete">
               🗑
             </button>
           </td>
@@ -66,17 +66,17 @@
   <!-- Error -->
   <div *ngIf="errorMessage" class="alert-error">{{ errorMessage }}</div>
 
-  <!-- Modal confirmation suppression -->
+  <!-- Delete confirmation modal -->
   <div class="modal-overlay" *ngIf="packToDelete" (click)="cancelDelete()">
     <div class="modal-box" (click)="$event.stopPropagation()">
       <div class="modal-icon">⚠️</div>
-      <h3>Confirmer la suppression</h3>
-      <p>Voulez-vous vraiment supprimer le pack <strong>{{ packToDelete?.name }}</strong> ?<br>
-         Cette action est irréversible.</p>
+      <h3>Confirm deletion</h3>
+      <p>Are you sure you want to delete the pack <strong>{{ packToDelete?.name }}</strong>?<br>
+         This action is irreversible.</p>
       <div class="modal-actions">
-        <button class="btn-cancel" (click)="cancelDelete()">Annuler</button>
+        <button class="btn-cancel" (click)="cancelDelete()">Cancel</button>
         <button class="btn-confirm-delete" (click)="deletePack()" [disabled]="isDeleting">
-          {{ isDeleting ? 'Suppression...' : 'Supprimer' }}
+          {{ isDeleting ? 'Deleting...' : 'Delete' }}
         </button>
       </div>
     </div>

@@ -19,7 +19,7 @@ public class FinancialSnapshotController {
     private final FinancialSnapshotService service;
 
     /**
-     * Rapport temps réel — aucune sauvegarde
+     * Real-time report — no save
      * GET /api/financial/projects/{id}/live
      */
     @GetMapping("/projects/{id}/live")
@@ -33,7 +33,7 @@ public class FinancialSnapshotController {
     }
 
     /**
-     * Calculer + sauvegarder dans FinancialSnapshot
+     * Compute + save in FinancialSnapshot
      * POST /api/financial/projects/{id}/snapshot
      */
     @PostMapping("/projects/{id}/snapshot")
@@ -49,7 +49,7 @@ public class FinancialSnapshotController {
     }
 
     /**
-     * Historique snapshots bruts (entité FinancialSnapshot)
+     * Raw snapshot history (FinancialSnapshot entity)
      * GET /api/financial/projects/{id}/history
      */
     @GetMapping("/projects/{id}/history")
@@ -58,7 +58,7 @@ public class FinancialSnapshotController {
     }
 
     /**
-     * Historique snapshots enrichis (avec tous les KPIs recalculés)
+     * Enriched snapshot history (with all KPIs recomputed)
      * GET /api/financial/projects/{id}/history/enriched
      */
     @GetMapping("/projects/{id}/history/enriched")

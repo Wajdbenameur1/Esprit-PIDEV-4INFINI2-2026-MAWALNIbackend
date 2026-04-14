@@ -18,22 +18,22 @@ import java.util.List;
  *  SERVICE CENTRAL DE NOTIFICATIONS
  * ════════════════════════════════════════════════════════════════
  *
- *  Ce service est GÉNÉRIQUE — utilisable par tous les modules.
+ *  This service is GENERIC — usable by all modules.
  *
- *  Appels typiques depuis les autres services :
+ *  Typical calls from other services:
  *
- *  // Décision crédit pack
+ *  // Credit pack decision
  *  notificationService.notifyProjectApproved(userId, projectId, "Pack Immobilier");
- *  notificationService.notifyProjectRejected(userId, projectId, "Pack Auto", "Dossier incomplet");
+ *  notificationService.notifyProjectRejected(userId, projectId, "Pack Auto", "Incomplete file");
  *
- *  // Nouveau pack (broadcast)
+ *  // New pack (broadcast)
  *  notificationService.notifyNewCreditPack(packId, "Pack Artisan");
  *
  *  // Microloan
  *  notificationService.notifyMicroloanApproved(userId, microloanId);
  *
- *  // Générique
- *  notificationService.send(userId, NotificationType.INFO, "Titre", "Message", "/client/...");
+ *  // Generic
+ *  notificationService.send(userId, NotificationType.INFO, "Title", "Message", "/client/...");
  */
 @Service
 @RequiredArgsConstructor
@@ -43,53 +43,53 @@ public class NotificationService {
     private final UserRepository         userRepo;
 
     // ═════════════════════════════════════════════════════════════════════
-    //  API PUBLIQUE — Méthodes spécialisées appelées par les autres services
+    //  PUBLIC API — Specialized methods called by other services
     // ═════════════════════════════════════════════════════════════════════
 
-    /** Demande de crédit APPROUVÉE → notifier le client */
+    /** Credit request APPROVED → notify the client */
     public void notifyProjectApproved(Long userId, Long projectId, String packName) {
         send(
                 userId,
                 NotificationType.PROJECT_APPROVED,
-                "✅ Demande approuvée",
-                "Votre demande de crédit \"" + packName + "\" a été approuvée. Consultez les détails.",
+                "✅ Request approved",
+                "Your credit request \"" + packName + "\" has been approved. Check the details.",
                 "/client/credit-pack-client?view=" + projectId,
                 projectId, "PROJECT"
         );
     }
 
-    /** Demande de crédit REJETÉE → notifier le client */
+    /** Credit request REJECTED → notify the client */
     public void notifyProjectRejected(Long userId, Long projectId, String packName, String adminComment) {
-        String msg = "Votre demande de crédit \"" + packName + "\" a été rejetée.";
+        String msg = "Your credit request \"" + packName + "\" has been rejected.";
         if (adminComment != null && !adminComment.isBlank()) {
-            msg += " Motif : " + adminComment;
+            msg += " Reason: " + adminComment;
         }
         send(
                 userId,
                 NotificationType.PROJECT_REJECTED,
-                "❌ Demande rejetée",
+                "❌ Request rejected",
                 msg,
                 "/client/credit-pack-client?view=" + projectId,
                 projectId, "PROJECT"
         );
     }
 
-    /** Nouvelle demande soumise → notifier l'admin */
+    /** New request submitted → notify admin */
     public void notifyAdminNewProject(Long projectId, String clientName, String packName) {
-        // Notifier tous les admins
+        // Notify all admins
         userRepo.findAll().stream()
                 .filter(u -> u.getRole() != null && "ADMIN".equalsIgnoreCase(u.getRole().name()))
                 .forEach(admin -> send(
                         admin.getUserId(),
                         NotificationType.NEW_PROJECT_SUBMITTED,
-                        "📋 Nouvelle demande",
-                        clientName + " a soumis une demande pour le pack \"" + packName + "\".",
+                        "📋 New request",
+                        clientName + " submitted a request for pack \"" + packName + "\".",
                         "/admin/projects",
                         projectId, "PROJECT"
                 ));
     }
 
-    /** Nouveau pack créé → notifier TOUS les clients */
+    /** New pack created → notify ALL clients */
     @Transactional
     public void notifyAllClientsNewPack(Long packId, String packName, String sector) {
         List<User> clients = userRepo.findAll().stream()
@@ -100,16 +100,16 @@ public class NotificationService {
             send(
                     client.getUserId(),
                     NotificationType.NEW_CREDIT_PACK,
-                    "🆕 Nouveau pack disponible",
-                    "Un nouveau pack de crédit est disponible : \"" + packName
-                            + "\"" + (sector != null ? " (secteur : " + sector + ")" : "") + ".",
+                    "🆕 New pack available",
+                    "A new credit pack is available: \"" + packName
+                            + "\"" + (sector != null ? " (sector: " + sector + ")" : "") + ".",
                     "/client/credit-pack-client",
                     packId, "PACK"
             );
         }
     }
 
-    /** Pack mis à jour → notifier les clients concernés */
+    /** Pack updated → notify concerned clients */
     public void notifyPackUpdated(Long packId, String packName) {
         List<User> clients = userRepo.findAll().stream()
                 .filter(u -> u.getRole() != null && "CLIENTS".equalsIgnoreCase(u.getRole().name()))
@@ -119,95 +119,95 @@ public class NotificationService {
             send(
                     client.getUserId(),
                     NotificationType.PACK_UPDATED,
-                    "🔄 Pack mis à jour",
-                    "Le pack \"" + packName + "\" a été mis à jour. Découvrez les nouvelles conditions.",
+                    "🔄 Pack updated",
+                    "The pack \"" + packName + "\" has been updated. Discover the new conditions.",
                     "/client/credit-pack-client",
                     packId, "PACK"
             );
         }
     }
 
-    /** Microloan approuvé */
+    /** Microloan approved */
     public void notifyMicroloanApproved(Long userId, Long microloanId) {
         send(
                 userId,
                 NotificationType.MICROLOAN_APPROVED,
-                "✅ Microloan approuvé",
-                "Votre demande de microloan a été approuvée. Consultez les détails.",
+                "✅ Microloan approved",
+                "Your microloan request has been approved. Check the details.",
                 "/client/microloans/" + microloanId + "/plan",
                 microloanId, "MICROLOAN"
         );
     }
 
-    /** Microloan rejeté */
+    /** Microloan rejected */
     public void notifyMicroloanRejected(Long userId, Long microloanId, String reason) {
-        String msg = "Votre demande de microloan a été rejetée.";
-        if (reason != null && !reason.isBlank()) msg += " Motif : " + reason;
+        String msg = "Your microloan request has been rejected.";
+        if (reason != null && !reason.isBlank()) msg += " Reason: " + reason;
         send(
                 userId,
                 NotificationType.MICROLOAN_REJECTED,
-                "❌ Microloan rejeté",
+                "❌ Microloan rejected",
                 msg,
                 "/client/microloans",
                 microloanId, "MICROLOAN"
         );
     }
 
-    /** Rapport financier généré */
+    /** Financial report generated */
     public void notifySnapshotGenerated(Long userId, Long projectId, String projectName) {
         send(
                 userId,
                 NotificationType.SNAPSHOT_GENERATED,
-                "📊 Rapport financier disponible",
-                "Un rapport financier a été généré pour le projet \"" + projectName + "\".",
+                "📊 Financial report available",
+                "A financial report has been generated for project \"" + projectName + "\".",
                 "/client/financial-dashboard?projectId=" + projectId,
                 projectId, "PROJECT"
         );
     }
 
-    /** Notification générique INFO */
+    /** Generic INFO notification */
     public void notifyInfo(Long userId, String title, String message, String redirectUrl) {
         send(userId, NotificationType.INFO, title, message, redirectUrl, null, null);
     }
 
     // ═════════════════════════════════════════════════════════════════════
-    //  GESTION DES NOTIFICATIONS
+    //  NOTIFICATION MANAGEMENT
     // ═════════════════════════════════════════════════════════════════════
 
-    /** Toutes les notifications d'un user */
+    /** All notifications for a user */
     public List<Notification> getAll(Long userId) {
         return notifRepo.findByUser_UserIdOrderByCreatedAtDesc(userId);
     }
 
-    /** Notifications non lues d'un user */
+    /** Unread notifications for a user */
     public List<Notification> getUnread(Long userId) {
         return notifRepo.findByUser_UserIdAndReadFalseOrderByCreatedAtDesc(userId);
     }
 
-    /** Nombre de non lues */
+    /** Unread count */
     public long countUnread(Long userId) {
         return notifRepo.countByUser_UserIdAndReadFalse(userId);
     }
 
-    /** Marquer une notification comme lue */
+    /** Mark a notification as read */
     @Transactional
     public void markRead(Long notifId, Long userId) {
         notifRepo.markReadById(notifId, userId);
     }
 
-    /** Marquer toutes comme lues */
+    /** Mark all as read */
     @Transactional
     public void markAllRead(Long userId) {
         notifRepo.markAllReadByUser(userId);
     }
 
     // ═════════════════════════════════════════════════════════════════════
-    //  MÉTHODE INTERNE DE CRÉATION
+    //  INTERNAL CREATION METHOD
     // ═════════════════════════════════════════════════════════════════════
 
     /**
-     * Crée et sauvegarde une notification.
-     * Appelée par toutes les méthodes publiques.
+     * Creates and saves a notification.
+     * Called by all public methods.
      */
     @Transactional
     public Notification send(Long userId, NotificationType type,
@@ -235,10 +235,10 @@ public class NotificationService {
     }
 
     // ═════════════════════════════════════════════════════════════════════
-    //  NETTOYAGE AUTOMATIQUE
+    //  AUTOMATIC CLEANUP
     // ═════════════════════════════════════════════════════════════════════
 
-    /** Supprime les notifs lues de plus de 30 jours — tourne chaque nuit à 2h */
+    /** Deletes read notifications older than 30 days — runs every night at 2am */
     @Scheduled(cron = "0 0 2 * * *")
     @Transactional
     public void cleanOldNotifications() {

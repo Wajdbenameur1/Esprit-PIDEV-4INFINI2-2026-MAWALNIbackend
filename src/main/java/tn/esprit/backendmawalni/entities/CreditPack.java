@@ -9,11 +9,11 @@ import lombok.*;
 import java.util.List;
 
 /**
- * Entité CreditPack — Pack de crédit configurable par l'admin.
+ * CreditPack entity — Credit pack configurable by admin.
  *
  * maxAmount = guarantorAmount × maxRatioOnSalary
  *
- * minGuarantorAmount : montant minimum que le garant doit justifier.
+ * minGuarantorAmount: minimum amount the guarantor must justify.
  */
 @Entity
 @Table(name = "credit_pack")
@@ -27,53 +27,53 @@ public class CreditPack {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long packId;
 
-    /** Nom du pack */
-    @NotBlank(message = "Le nom du pack est obligatoire")
-    @Size(min = 3, max = 100, message = "Le nom doit contenir entre 3 et 100 caractères")
+    /** Pack name */
+    @NotBlank(message = "Pack name is required")
+    @Size(min = 3, max = 100, message = "Name must be between 3 and 100 characters")
     @Column(nullable = false, unique = true, length = 100)
     private String name;
 
-    /** Secteur */
-    @NotBlank(message = "Le secteur est obligatoire")
-    @Size(min = 3, max = 100, message = "Le secteur doit contenir entre 3 et 100 caractères")
+    /** Sector */
+    @NotBlank(message = "Sector is required")
+    @Size(min = 3, max = 100, message = "Sector must be between 3 and 100 characters")
     @Column(length = 100)
     private String sector;
 
     /** Description */
-    @NotBlank(message = "La description est obligatoire")
-    @Size(min = 10, max = 500, message = "La description doit contenir entre 10 et 500 caractères")
+    @NotBlank(message = "Description is required")
+    @Size(min = 10, max = 500, message = "Description must be between 10 and 500 characters")
     @Column(length = 500)
     private String description;
 
     /**
-     * Ratio max (0 → 1)
+     * Max ratio (0 → 1)
      * maxAmount = guarantorAmount × maxRatioOnSalary
      */
-    @NotNull(message = "Le ratio maximum est obligatoire")
-    @Positive(message = "Le ratio doit être positif")
-    @DecimalMax(value = "1.0", message = "Le ratio ne peut pas dépasser 1 (100%)")
+    @NotNull(message = "Maximum ratio is required")
+    @Positive(message = "Ratio must be positive")
+    @DecimalMax(value = "1.0", message = "Ratio cannot exceed 1 (100%)")
     @Column(nullable = false)
     private Double maxRatioOnSalary;
 
     /**
-     * ★ NOUVEAU
-     * Montant minimum du garant
-     * (0 ou null = pas de restriction)
+     * ★ NEW
+     * Minimum guarantor amount
+     * (0 or null = no restriction)
      */
     @Column
     private Double minGuarantorAmount;
 
-    /** Champs dynamiques */
+    /** Dynamic fields */
     @OneToMany(mappedBy = "creditPack", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonManagedReference("creditpack-fields")
     private List<PackFieldDefinition> fields;
 
-    /** Documents requis */
+    /** Required documents */
     @OneToMany(mappedBy = "creditPack", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonManagedReference("creditpack-required-docs")
     private List<PackRequiredDocument> documents;
 
-    /** Créateur du pack */
+    /** Pack creator */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     @JsonBackReference("user-creditpacks")
