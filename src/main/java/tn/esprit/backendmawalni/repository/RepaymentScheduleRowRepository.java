@@ -22,4 +22,8 @@ public interface RepaymentScheduleRowRepository extends JpaRepository<RepaymentS
     /** All overdue rows (for recurring daily penalty increase) */
     @Query("SELECT r FROM RepaymentScheduleRow r WHERE r.dueDate < :today")
     List<RepaymentScheduleRow> findAllOverdue(LocalDate today);
+
+    /** Rows due in exactly N days (for reminders) */
+    @Query("SELECT r FROM RepaymentScheduleRow r WHERE r.dueDate = :targetDate")
+    List<RepaymentScheduleRow> findByDueDate(LocalDate targetDate);
 }

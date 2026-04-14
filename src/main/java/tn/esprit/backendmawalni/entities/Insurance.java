@@ -41,6 +41,18 @@ public class Insurance {
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private InsuranceStatus status;
+
+    /** Client requested cancellation before end date */
+    @Column(columnDefinition = "boolean default false")
+    private boolean cancellationRequested = false;
+
+    /** Client requested renewal at end date */
+    @Column(columnDefinition = "boolean default false")
+    private boolean renewalRequested = false;
+
+    /** Admin alert sent (7 days before end) */
+    @Column(columnDefinition = "boolean default false")
+    private boolean expiryAlertSent = false;
     @OneToOne(mappedBy = "insurance")
     private Microloan microloan;
     @ManyToOne

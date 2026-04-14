@@ -266,6 +266,226 @@ public class MicroloanService {
                 .stream().map(this::toScheduleDto).collect(Collectors.toList());
     }
 
+    // ── GET payment info for a specific instalment (with real-time penalty) ──
+    public java.util.Map<String, Object> getInstalmentPaymentInfo(Long loanId, int month) {
+        Microloan loan = microloanRepository.findById(loanId)
+                .orElseThrow(() -> new RuntimeException("Microloan not found: " + loanId));
+
+        RepaymentScheduleRow row = scheduleRepository.findByMicroloanOrderByMonthAsc(loan)
+                .stream().filter(r -> r.getMonth() == month).findFirst()
+                .orElseThrow(() -> new RuntimeException("Instalment not found: month " + month));
+
+        // Real-time penalty calculation
+        double penalty = 0.0;
+        boolean overdue = false;
+        if (row.getDueDate() != null && java.time.LocalDate.now().isAfter(row.getDueDate())) {
+            overdue = true;
+            long monthsOverdue = Math.max(1,
+                    java.time.temporal.ChronoUnit.MONTHS.between(row.getDueDate(), java.time.LocalDate.now()));
+            penalty = Math.round(row.getTotal() * 0.0125 * monthsOverdue * 100.0) / 100.0;
+            // Use backend stored penalty if larger (scheduler may have set it)
+            penalty = Math.max(penalty, row.getPenaltyAmount() != null ? row.getPenaltyAmount() : 0.0);
+        }
+
+        double total = Math.round((row.getTotal() + penalty) * 100.0) / 100.0;
+
+        java.util.Map<String, Object> info = new java.util.LinkedHashMap<>();
+        info.put("loanId",    loanId);
+        info.put("month",     month);
+        info.put("principal", row.getPrincipal());
+        info.put("interest",  row.getInterest());
+        info.put("baseAmount",row.getTotal());
+        info.put("penalty",   penalty);
+        info.put("total",     total);
+        info.put("balance",   row.getBalance());
+        info.put("dueDate",   row.getDueDate() != null ? row.getDueDate().toString() : "");
+        info.put("overdue",   overdue);
+        return info;
+    }
+
+    // ── GET recommended repayment plans with profile-based success probability ──
+    public java.util.List<java.util.Map<String, Object>> getRecommendedPlans(Long loanId) {
+        Microloan loan = microloanRepository.findById(loanId)
+                .orElseThrow(() -> new RuntimeException("Microloan not found: " + loanId));
+
+        double salary     = loan.getUser() != null && loan.getUser().getSalary() != null
+                            ? loan.getUser().getSalary() : 0;
+        double amount     = loan.getAmount();
+        double rate       = loan.getInterestRate() / 100.0 / 12.0;
+        int    n          = loan.getDurationMonths();
+        double maxMonthly = salary * 0.4;
+
+        // Calculate monthly payment for CONSTANT_ANNUITY
+        double annuityPayment = rate > 0 ? amount * rate / (1 - Math.pow(1 + rate, -n)) : amount / n;
+        double debtRatio      = salary > 0 ? annuityPayment / salary : 1.0;
+
+        java.util.List<java.util.Map<String, Object>> plans = new java.util.ArrayList<>();
+
+        // 1. CONSTANT_ANNUITY
+        double totalInterestAnnuity = r2(annuityPayment * n - amount);
+        int successAnnuity = calcSuccess(debtRatio, salary, amount, "CONSTANT_ANNUITY");
+        plans.add(buildPlan("CONSTANT_ANNUITY", "Constant Annuities",
+                "Fixed monthly payment throughout the entire duration. Easy to budget.",
+                java.util.List.of("Predictable fixed payment", "Easy to plan your budget", "Most common choice"),
+                r2(annuityPayment), totalInterestAnnuity, r2(amount + totalInterestAnnuity),
+                successAnnuity, annuityPayment <= maxMonthly ? "RECOMMENDED" : "POSSIBLE"));
+
+        // 2. CONSTANT_PRINCIPAL
+        double firstPayment = r2(amount / n + amount * rate);
+        double lastPayment  = r2(amount / n + (amount / n) * rate);
+        double totalInterestCP = r2(amount * rate * (n + 1) / 2.0);
+        int successCP = calcSuccess(firstPayment / (salary > 0 ? salary : 1), salary, amount, "CONSTANT_PRINCIPAL");
+        plans.add(buildPlan("CONSTANT_PRINCIPAL", "Constant Principal",
+                "Fixed principal each month, decreasing total payment over time. Pay less interest overall.",
+                java.util.List.of("Lower total interest cost", "Payments decrease over time", "Good if income may grow"),
+                firstPayment, totalInterestCP, r2(amount + totalInterestCP),
+                successCP, totalInterestCP < totalInterestAnnuity ? "RECOMMENDED" : "POSSIBLE"));
+
+        // 3. IN_FINE
+        double monthlyInterestInFine = r2(amount * rate);
+        double totalInterestInFine   = r2(monthlyInterestInFine * n);
+        int successInFine = calcSuccess(monthlyInterestInFine / (salary > 0 ? salary : 1), salary, amount, "IN_FINE");
+        plans.add(buildPlan("IN_FINE", "In Fine (Bullet)",
+                "Pay only interest monthly, then the full principal at the last instalment.",
+                java.util.List.of("Very low monthly payments", "Ideal if you expect a lump sum", "Higher total interest"),
+                monthlyInterestInFine, totalInterestInFine, r2(amount + totalInterestInFine),
+                successInFine, "ADVANCED"));
+
+        // 4. DEFERRED
+        double deferredPayment = r2(amount * rate / (1 - Math.pow(1 + rate, -(n - 3))));
+        double totalInterestDeferred = r2(amount * rate * 3 + deferredPayment * (n - 3) - amount);
+        int successDeferred = calcSuccess(deferredPayment / (salary > 0 ? salary : 1), salary, amount, "DEFERRED");
+        plans.add(buildPlan("DEFERRED", "Deferred Repayment",
+                "No repayment during a grace period (3 months), then standard schedule resumes.",
+                java.util.List.of("3-month grace period", "Time to stabilize finances", "Slightly higher total cost"),
+                deferredPayment, totalInterestDeferred, r2(amount + totalInterestDeferred),
+                successDeferred, "POSSIBLE"));
+
+        // 5. EARLY_REPAYMENT
+        int successEarly = Math.min(95, successAnnuity + 5);
+        plans.add(buildPlan("EARLY_REPAYMENT", "Early Repayment",
+                "Standard annuity schedule with the option to partially or fully repay early without penalty.",
+                java.util.List.of("Flexibility to repay early", "No early repayment penalty", "Save on interest if you repay early"),
+                r2(annuityPayment), totalInterestAnnuity, r2(amount + totalInterestAnnuity),
+                successEarly, "FLEXIBLE"));
+
+        // Sort by success probability descending
+        plans.sort((a, b) -> Integer.compare((int) b.get("successProbability"), (int) a.get("successProbability")));
+        return plans;
+    }
+
+    private int calcSuccess(double debtRatio, double salary, double amount, String method) {
+        int base = 70;
+        // Debt ratio impact
+        if (debtRatio < 0.25) base += 20;
+        else if (debtRatio < 0.35) base += 10;
+        else if (debtRatio > 0.45) base -= 15;
+        // Salary level
+        if (salary > 3000) base += 5;
+        else if (salary < 1000) base -= 10;
+        // Amount vs salary ratio
+        double amountRatio = salary > 0 ? amount / (salary * 12) : 2;
+        if (amountRatio < 1) base += 5;
+        else if (amountRatio > 3) base -= 10;
+        // Method bonus
+        if ("CONSTANT_ANNUITY".equals(method) || "EARLY_REPAYMENT".equals(method)) base += 3;
+        if ("IN_FINE".equals(method)) base -= 5;
+        return Math.max(30, Math.min(98, base));
+    }
+
+    private java.util.Map<String, Object> buildPlan(String method, String name, String description,
+                                                      java.util.List<String> advantages,
+                                                      double monthlyPayment, double totalInterest,
+                                                      double totalCost, int successProbability, String tag) {
+        java.util.Map<String, Object> plan = new java.util.LinkedHashMap<>();
+        plan.put("method",              method);
+        plan.put("name",                name);
+        plan.put("description",         description);
+        plan.put("advantages",          advantages);
+        plan.put("monthlyPayment",      monthlyPayment);
+        plan.put("totalInterest",       totalInterest);
+        plan.put("totalCost",           totalCost);
+        plan.put("successProbability",  successProbability);
+        plan.put("tag",                 tag);
+        return plan;
+    }
+    public List<RepaymentScheduleRowDTO> calculateSchedule(Long loanId, String repaymentMethod) {
+        Microloan loan = microloanRepository.findById(loanId)
+                .orElseThrow(() -> new RuntimeException("Microloan not found: " + loanId));
+
+        double C = loan.getAmount();
+        double i = loan.getInterestRate() / 100.0 / 12.0;
+        int    n = loan.getDurationMonths();
+        java.time.LocalDate startDate = loan.getRequestDate() != null ? loan.getRequestDate() : java.time.LocalDate.now();
+
+        java.util.List<RepaymentScheduleRowDTO> rows = new java.util.ArrayList<>();
+        double balance = C;
+
+        if ("CONSTANT_ANNUITY".equals(repaymentMethod) || "EARLY_REPAYMENT".equals(repaymentMethod)) {
+            double M = i > 0 ? C * i / (1 - Math.pow(1 + i, -n)) : C / n;
+            for (int m = 1; m <= n; m++) {
+                double interest  = r2(balance * i);
+                double principal = r2(Math.min(M - interest, balance));
+                balance = r2(Math.max(0, balance - principal));
+                rows.add(buildRow(m, principal, interest, startDate));
+            }
+        } else if ("CONSTANT_PRINCIPAL".equals(repaymentMethod)) {
+            double principal = r2(C / n);
+            for (int m = 1; m <= n; m++) {
+                double interest = r2(balance * i);
+                double p = m == n ? r2(balance) : principal;
+                balance = r2(Math.max(0, balance - p));
+                rows.add(buildRow(m, p, interest, startDate));
+            }
+        } else if ("IN_FINE".equals(repaymentMethod)) {
+            for (int m = 1; m <= n; m++) {
+                double interest  = r2(C * i);
+                double principal = m == n ? C : 0;
+                if (m == n) balance = 0;
+                rows.add(buildRow(m, principal, interest, startDate));
+            }
+        } else if ("DEFERRED".equals(repaymentMethod)) {
+            int grace = Math.min(3, n - 1);
+            int rem   = n - grace;
+            double M  = rem > 0 && i > 0 ? balance * i / (1 - Math.pow(1 + i, -rem)) : balance / (rem > 0 ? rem : 1);
+            for (int m = 1; m <= n; m++) {
+                if (m <= grace) {
+                    double interest = r2(balance * i);
+                    rows.add(buildRow(m, 0, interest, startDate));
+                } else {
+                    double interest  = r2(balance * i);
+                    double principal = r2(Math.min(M - interest, balance));
+                    balance = r2(Math.max(0, balance - principal));
+                    rows.add(buildRow(m, principal, interest, startDate));
+                }
+            }
+        } else {
+            double M = r2(C / n);
+            for (int m = 1; m <= n; m++) {
+                double p = m == n ? r2(balance) : M;
+                balance = r2(Math.max(0, balance - p));
+                rows.add(buildRow(m, p, 0, startDate));
+            }
+        }
+        return rows;
+    }
+
+    private RepaymentScheduleRowDTO buildRow(int month, double principal, double interest,
+                                              java.time.LocalDate startDate) {
+        RepaymentScheduleRowDTO dto = new RepaymentScheduleRowDTO();
+        dto.setMonth(month);
+        dto.setPrincipal(principal);
+        dto.setInterest(interest);
+        dto.setTotal(r2(principal + interest));
+        dto.setBalance(0.0); // will be set by caller if needed
+        dto.setDueDate(startDate.plusMonths(month));
+        dto.setPenaltyAmount(0.0);
+        dto.setOverdue(false);
+        return dto;
+    }
+
+    private static double r2(double n) { return Math.round(n * 100.0) / 100.0; }
+
     // ── Check whether a plan exists ───────────────────────────────────────────
     public boolean hasSavedPlan(Long loanId) {
         return microloanRepository.findById(loanId)
