@@ -1,5 +1,7 @@
 package tn.esprit.backendmawalni.entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -11,7 +13,7 @@ import java.util.List;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Data
+
 public class Blog {
 
     @Id
@@ -23,16 +25,24 @@ public class Blog {
     @Column(length = 5000)
     private String blogContent;
 
+    @Column(columnDefinition = "LONGTEXT")
     private String blogPhoto;
+
 
     private LocalDateTime creationDate;
 
     private Integer likes = 0;
+    private Integer dislikes = 0;
+
 
     @OneToMany(mappedBy = "blog", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JsonIgnoreProperties({"blog"})
     private List<Comments> comments;
+
 
     @ManyToOne
     @JoinColumn(name = "user_id")
+    @JsonIgnore  // ← ajoute ça
+
     private User user;
 }

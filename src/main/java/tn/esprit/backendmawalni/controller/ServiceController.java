@@ -6,6 +6,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import tn.esprit.backendmawalni.dto.CategoryListDTO;
 import tn.esprit.backendmawalni.dto.ServiceDTO;
 import tn.esprit.backendmawalni.service.IServiceService;
 
@@ -55,6 +56,17 @@ public class ServiceController {
         return ResponseEntity.ok(serviceService.searchServicesByName(name));
     }
 
+    @GetMapping("/filter")
+    public ResponseEntity<List<ServiceDTO>> filterByCategory(
+            @RequestParam(required = false) String category) {
+        return ResponseEntity.ok(serviceService.getServicesByCategory(category));
+    }
+
+    @GetMapping("/categories")
+    public ResponseEntity<CategoryListDTO> getAllCategories() {
+        return ResponseEntity.ok(serviceService.getAllCategories());
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<ServiceDTO> updateService(
             @PathVariable Long id,
@@ -80,9 +92,9 @@ public class ServiceController {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "Le fichier doit être une image (JPG, PNG, WEBP)."));
         }
-        if (file.getSize() > 5 * 1024 * 1024) {
+        if (file.getSize() > 900 * 1024) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("error", "L'image ne doit pas dépasser 5 MB."));
+                    .body(Map.of("error", "L'image ne doit pas dépasser 900 KB. Veuillez compresser l'image avant l'envoi."));
         }
 
         ServiceDTO updated = serviceService.uploadImage(id, file);

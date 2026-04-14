@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.CommandDTO;
+import tn.esprit.backendmawalni.dto.DiscountResponseDTO;
 import tn.esprit.backendmawalni.service.ICommandService;
 
 import java.util.List;
@@ -59,6 +60,27 @@ public class CommandController {
     @GetMapping("/{id}/discount-info")
     public ResponseEntity<CommandDTO> getDiscountInfo(@PathVariable Long id) {
         return ResponseEntity.ok(commandService.getDiscountInfo(id));
+    }
+
+    // ── Options de remise ─────────────────────────────────────────────────────
+    @GetMapping("/{id}/discount-options")
+    public ResponseEntity<?> getDiscountOptions(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(commandService.getDiscountOptions(id));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // ── Appliquer la remise choisie ───────────────────────────────────────────
+    @PostMapping("/{id}/apply-discount")
+    public ResponseEntity<?> applyDiscount(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        try {
+            String option = body.get("option");
+            return ResponseEntity.ok(commandService.applyDiscount(id, option));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     // ── Calcul promo/remise AVANT création ────────────────────────────────────

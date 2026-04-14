@@ -29,7 +29,10 @@ public class PaymentServiceImpl implements IPaymentService {
 
     // ─── Mapping Entity → DTO ────────────────────────────────────────────────
     private PaymentDTO toDTO(Payment p) {
-        String totalAmount = calcTotal(p.getAmount(), p.getTax(), p.getFeeProvider());
+        // totalAmount = HT + TVA (19%)
+        double ht  = parseOrZero(p.getAmount());
+        double tax = parseOrZero(p.getTax());
+        String totalAmount = String.format(java.util.Locale.US, "%.2f", ht + tax);
 
         // Masquer le numéro de carte : afficher seulement les 4 derniers chiffres
         String cardNumber = null;
@@ -85,6 +88,15 @@ public class PaymentServiceImpl implements IPaymentService {
             });
         }
 
+        // ── Vérification que la commande est confirmée par le partner ─────────
+        if (dto.getCommandId() != null) {
+            tn.esprit.backendmawalni.entities.Command command = commandRepository.findById(dto.getCommandId())
+                    .orElseThrow(() -> new RuntimeException("Commande introuvable: " + dto.getCommandId()));
+            if (command.getStatus() != tn.esprit.backendmawalni.entities.enums.CommandStatus.CONFIRMED) {
+                throw new RuntimeException("COMMAND_NOT_CONFIRMED");
+            }
+        }
+
         // ── Résolution SupplierCard (obligatoire) ─────────────────────────────
         if (dto.getSupplierCardId() == null) {
             throw new RuntimeException("La carte fournisseur est obligatoire pour effectuer un paiement.");
@@ -97,21 +109,25 @@ public class PaymentServiceImpl implements IPaymentService {
             throw new RuntimeException("La carte n'est pas active (statut: " + card.getStatus() + ").");
         }
 
-        // ── Vérification solde suffisant ──────────────────────────────────────
-        double totalAmount = parseOrZero(calcTotal(dto.getAmount(), dto.getTax(), dto.getFeeProvider()));
-        BigDecimal total   = BigDecimal.valueOf(totalAmount);
+        // ── Génération automatique de la taxe (7% TVA) ────────────────────────
+        double baseAmount = parseOrZero(dto.getAmount());
+        double taxAmount  = Math.round(baseAmount * 0.07 * 100.0) / 100.0;
+        String taxStr     = String.format(java.util.Locale.US, "%.2f", taxAmount);
+        double ttcAmount  = Math.round((baseAmount + taxAmount) * 100.0) / 100.0;
+        BigDecimal ttc    = BigDecimal.valueOf(ttcAmount);
 
-        if (card.getBalance().compareTo(total) < 0) {
+        // ── Vérification solde suffisant (sur le TTC) ─────────────────────────
+        if (card.getBalance().compareTo(ttc) < 0) {
             throw new RuntimeException(
                     "Solde insuffisant sur la carte. Solde disponible: " + card.getBalance() + " TND, "
-                            + "montant requis: " + total + " TND."
+                            + "montant TTC requis: " + ttc + " TND."
             );
         }
 
-        // ── Déduction du solde de la carte ────────────────────────────────────
-        card.setBalance(card.getBalance().subtract(total));
-        supplierCardRepository.save(card);
-        log.info("Solde carte {} débité de {} TND. Nouveau solde: {}", card.getCardNumber(), total, card.getBalance());
+        // ── Déduction du solde TTC de la carte ────────────────────────────────
+        card.setBalance(card.getBalance().subtract(ttc));
+        SupplierCard savedCard = supplierCardRepository.save(card);
+        log.info("Solde carte {} débité de {} TND (TTC). Nouveau solde: {}", savedCard.getCardNumber(), ttc, savedCard.getBalance());
 
         // ── Création de l'entité paiement ─────────────────────────────────────
         Payment entity = new Payment();
@@ -119,12 +135,10 @@ public class PaymentServiceImpl implements IPaymentService {
         entity.setCurrency(dto.getCurrency() != null ? dto.getCurrency() : "TND");
         entity.setTransactionId(dto.getTransactionId());
         entity.setFeeProvider(emptyToNull(dto.getFeeProvider()));
-        entity.setTax(emptyToNull(dto.getTax()));
-        entity.setStatus(dto.getStatus() != null
-                ? PaymentStatus.valueOf(dto.getStatus())
-                : PaymentStatus.PENDING);
+        entity.setTax(taxStr);   // taxe auto 19%
+        entity.setStatus(PaymentStatus.SUCCESS);
         entity.setCreatedAt(LocalDateTime.now());
-        entity.setSupplierCard(card);
+        entity.setSupplierCard(savedCard);
 
         if (dto.getCommandId() != null) {
             entity.setCommand(commandRepository.findById(dto.getCommandId())
@@ -133,6 +147,16 @@ public class PaymentServiceImpl implements IPaymentService {
 
         Payment saved = paymentRepository.save(entity);
         log.info("Paiement créé ID={}", saved.getPaymentId());
+
+        // ── Mettre la commande en PAID ────────────────────────────────────────
+        if (dto.getCommandId() != null) {
+            commandRepository.findById(dto.getCommandId()).ifPresent(cmd -> {
+                cmd.setStatus(tn.esprit.backendmawalni.entities.enums.CommandStatus.PAID);
+                commandRepository.save(cmd);
+                log.info("Commande {} passée en PAID", cmd.getCommandId());
+            });
+        }
+
         return toDTO(saved);
     }
 

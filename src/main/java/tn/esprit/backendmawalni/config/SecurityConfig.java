@@ -46,46 +46,48 @@ public class SecurityConfig implements WebMvcConfigurer {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
+
+                        // ── CORS preflight ────────────────────────────────
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                        // Auth
+                        // ── Auth publique ─────────────────────────────────
                         .requestMatchers("/api/auth/**").permitAll()
 
-                        // Public APIs
+                        // ── APIs publiques ────────────────────────────────
                         .requestMatchers("/api/expenses/**").permitAll()
                         .requestMatchers("/api/revenues/**").permitAll()
                         .requestMatchers("/api/risk/**").permitAll()
+                        .requestMatchers("/api/blogs/**").permitAll()
+                        .requestMatchers("/api/comments/**").permitAll()
+                        .requestMatchers("/api/financial-insights/**").permitAll()
                         .requestMatchers("/api/public/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/actuator/**").permitAll()
-
-                        // Services publics — catalogue et images
                         .requestMatchers(HttpMethod.GET, "/api/services").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/services/*/image").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/services/search").permitAll()
-
-                        // Admin
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
-
-                        // Autres endpoints auth
-                        .requestMatchers(
-                                "/api/auth/google",
-                                "/api/auth/google-register",
-                                "/uploads/**"
-                        ).permitAll()
-
-                        // Paymee callbacks
+                        .requestMatchers("/api/auth/google", "/api/auth/google-register", "/uploads/**").permitAll()
                         .requestMatchers("/client/payment/callback/**").permitAll()
                         .requestMatchers("/api/payment/paymee/webhook").permitAll()
 
+                        // ── Admin uniquement ──────────────────────────────
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
-                        // ← AJOUTER CES LIGNES
+                        // ── Endpoints protégés (JWT requis) ───────────────
+                        // ★ NOTIFICATIONS — déclaré EXPLICITEMENT avant anyRequest()
+                        //   Sans cette ligne, Spring Security peut retourner 403
+                        //   même quand le token est valide (ambiguïté d'ordre)
+                        .requestMatchers("/api/notifications/**").authenticated()
+
+                        .requestMatchers("/api/financial/**").authenticated()
                         .requestMatchers("/api/users/**").authenticated()
                         .requestMatchers("/api/card-accounts/**").authenticated()
                         .requestMatchers("/api/supplier-cards/**").authenticated()
                         .requestMatchers("/api/transactions/**").authenticated()
+                        .requestMatchers("/api/credit-packs/**").authenticated()
+                        .requestMatchers("/api/projects/**").authenticated()
 
-                        // Tout le reste nécessite une authentification
+                        // ── Tout le reste : JWT requis ────────────────────
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
@@ -103,6 +105,7 @@ public class SecurityConfig implements WebMvcConfigurer {
         configuration.setAllowedOrigins(List.of(
                 "http://localhost:4200",
                 "http://127.0.0.1:4200",
+                "http://localhost:57023",
                 "http://localhost:8082",
                 "https://unobjectivized-nonnaval-adam.ngrok-free.dev/client/payment/callback"
         ));

@@ -117,4 +117,18 @@ public class CardAccountController {
         List<CardAccountDTO> accounts = accountService.getAccountsWithBalanceGreaterThan(amount);
         return ResponseEntity.ok(ApiResponse.success(accounts));
     }
+    @PatchMapping("/{id}/recharge")
+    public ResponseEntity<ApiResponse<CardAccountDTO>> rechargeAccount(
+            @PathVariable Long id,
+            @RequestParam BigDecimal amount) {
+        log.info("REST request to recharge account ID: {} with amount: {}", id, amount);
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error("Le montant doit être positif"));
+        }
+        CardAccountDTO result = accountService.creditFromTransaction(id, amount);
+        return ResponseEntity.ok(ApiResponse.success(result,
+                "Compte rechargé de " + amount + " DT avec succès"));
+    }
+
 }

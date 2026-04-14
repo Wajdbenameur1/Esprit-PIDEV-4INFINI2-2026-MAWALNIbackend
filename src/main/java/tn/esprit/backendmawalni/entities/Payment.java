@@ -40,16 +40,8 @@ public class Payment {
 
     private LocalDateTime createdAt;
 
-    @Pattern(
-            regexp = "^(\\d+(\\.\\d{1,2})?)?$",
-            message = "La taxe doit être un nombre valide (ex: 15.00)"
-    )
     private String tax;
 
-    @Pattern(
-            regexp = "^(\\d+(\\.\\d{1,2})?)?$",
-            message = "Les frais fournisseur doivent être un nombre valide (ex: 25.00)"
-    )
     private String feeProvider;
 
     @NotNull(message = "La commande est obligatoire")
