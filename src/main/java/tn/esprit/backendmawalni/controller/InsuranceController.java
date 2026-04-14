@@ -107,19 +107,71 @@ public class InsuranceController {
     }
     // ── Ajouter dans InsuranceController.java ────────────────────────────────────
 
-    // PATCH /api/insurances/{id}/cancel — Client annule sa police
+    // ── PATCH cancel (client request) ────────────────────────────────────────
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<?> cancelInsurance(@PathVariable Long id) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String email = auth != null ? auth.getName() : null;
         try {
-            InsuranceResponseDTO updated = insuranceService.cancelByClient(id, email);
+            InsuranceResponseDTO updated = insuranceService.requestCancellation(id, email);
             return ResponseEntity.ok(updated);
         } catch (IllegalStateException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         } catch (Exception ex) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", ex.getMessage()));
+            return ResponseEntity.status(500).body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── PATCH renewal request (client) ────────────────────────────────────────
+    @PatchMapping("/{id}/request-renewal")
+    public ResponseEntity<?> requestRenewal(@PathVariable Long id) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String email = auth != null ? auth.getName() : null;
+        try {
+            return ResponseEntity.ok(insuranceService.requestRenewal(id, email));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── PATCH admin approve/refuse cancellation ───────────────────────────────
+    @PatchMapping("/{id}/approve-cancellation")
+    public ResponseEntity<?> approveCancellation(@PathVariable Long id) {
+        try { return ResponseEntity.ok(insuranceService.approveCancellation(id)); }
+        catch (Exception ex) { return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage())); }
+    }
+
+    @PatchMapping("/{id}/refuse-cancellation")
+    public ResponseEntity<?> refuseCancellation(@PathVariable Long id) {
+        try { return ResponseEntity.ok(insuranceService.refuseCancellation(id)); }
+        catch (Exception ex) { return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage())); }
+    }
+
+    // ── PATCH admin approve/refuse renewal ────────────────────────────────────
+    @PatchMapping("/{id}/approve-renewal")
+    public ResponseEntity<?> approveRenewal(@PathVariable Long id) {
+        try { return ResponseEntity.ok(insuranceService.approveRenewal(id)); }
+        catch (Exception ex) { return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage())); }
+    }
+
+    @PatchMapping("/{id}/refuse-renewal")
+    public ResponseEntity<?> refuseRenewal(@PathVariable Long id) {
+        try { return ResponseEntity.ok(insuranceService.refuseRenewal(id)); }
+        catch (Exception ex) { return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage())); }
+    }
+
+    // ── POST admin send expiry alert email ────────────────────────────────────
+    @PostMapping("/{id}/send-expiry-alert")
+    public ResponseEntity<?> sendExpiryAlert(@PathVariable Long id) {
+        try {
+            InsuranceResponseDTO ins = insuranceService.getById(id);
+            // Get user info for email
+            insuranceService.markAlertSent(id);
+            // Send email via service
+            insuranceService.sendExpiryAlertEmail(id);
+            return ResponseEntity.ok(Map.of("message", "Expiry alert sent to client."));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }
     }
 }

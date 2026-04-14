@@ -28,8 +28,8 @@ public class PenaltySchedulerService {
     private final RepaymentScheduleRowRepository scheduleRepository;
     private final RepaymentRepository            repaymentRepository;
 
-    /** Penalty rate per month of delay (1% of instalment total). */
-    private static final double PENALTY_RATE_PER_MONTH = 0.01;
+    /** Penalty rate per month of delay (1.25% of instalment total). */
+    private static final double PENALTY_RATE_PER_MONTH = 0.0125;
 
     /**
      * Runs every day at 01:00 AM.

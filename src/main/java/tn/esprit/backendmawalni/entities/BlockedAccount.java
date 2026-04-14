@@ -4,7 +4,9 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import tn.esprit.backendmawalni.entities.enums.BlockedAccountProductType;
 import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
+import tn.esprit.backendmawalni.entities.enums.InterestCalculationMode;
 
 import java.time.LocalDateTime;
 @Entity
@@ -31,6 +33,17 @@ public class BlockedAccount {
 
     @Enumerated(EnumType.STRING)
     private BlockedAccountStatus status;
+
+    @Enumerated(EnumType.STRING)
+    private BlockedAccountProductType productType;
+
+    @Enumerated(EnumType.STRING)
+    private InterestCalculationMode interestCalculationMode;
+
+    private Double baseTmm;
+    private Double penaltyRate;
+    private Integer elapsedYearsAtWithdrawal;
+    private Double refundedAmount;
 
     // Many BlockedAccounts -> One User
     @ManyToOne

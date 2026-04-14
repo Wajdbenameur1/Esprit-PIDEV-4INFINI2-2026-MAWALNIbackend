@@ -15,6 +15,8 @@ import tn.esprit.backendmawalni.dto.RepaymentScheduleRowDTO;
 import tn.esprit.backendmawalni.dto.SaveRepaymentPlanDTO;
 import tn.esprit.backendmawalni.service.MicroloanContractService;
 import tn.esprit.backendmawalni.service.MicroloanService;
+import tn.esprit.backendmawalni.service.RepaymentReminderScheduler;
+import tn.esprit.backendmawalni.service.TmmService;
 
 import java.util.List;
 import java.util.Map;
@@ -26,6 +28,36 @@ public class MicroloanController {
 
     private final MicroloanService         microloanService;
     private final MicroloanContractService contractService;
+    private final TmmService               tmmService;
+    private final RepaymentReminderScheduler reminderScheduler;
+
+    // ── POST /api/microloans/test-reminders (admin only — for testing) ────────
+    @PostMapping("/test-reminders")
+    public ResponseEntity<?> testReminders() {
+        try {
+            reminderScheduler.runDailyReminders();
+            return ResponseEntity.ok(Map.of("message", "Reminder emails triggered successfully. Check logs and inboxes."));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(Map.of("message", "Error: " + e.getMessage()));
+        }
+    }
+
+    // ── GET /api/microloans/tmm ───────────────────────────────────────────────
+    @GetMapping("/tmm")
+    public ResponseEntity<?> getCurrentTmm() {
+        try {
+            Double tmm = tmmService.getCurrentTmm();
+            return ResponseEntity.ok(Map.of("tmm", tmm, "source", "live"));
+        } catch (Exception e) {
+            Double cached = tmmService.getCachedTmm();
+            if (cached != null) {
+                return ResponseEntity.ok(Map.of("tmm", cached, "source", "cached"));
+            }
+            // Fallback: last known TMM tunisien (BCT publishes ~8% range)
+            return ResponseEntity.ok(Map.of("tmm", 8.0, "source", "fallback",
+                    "warning", "Live fetch failed — using fallback value. Please verify manually."));
+        }
+    }
 
     @GetMapping
     public ResponseEntity<List<MicroloanResponseDTO>> getAllMicroloans() {
@@ -178,6 +210,39 @@ public class MicroloanController {
     @GetMapping("/{id}/repayment-plan/exists")
     public ResponseEntity<Map<String, Boolean>> hasPlan(@PathVariable Long id) {
         return ResponseEntity.ok(Map.of("exists", microloanService.hasSavedPlan(id)));
+    }
+
+    // ── GET recommended plans with success probability ────────────────────────
+    @GetMapping("/{id}/recommended-plans")
+    public ResponseEntity<?> getRecommendedPlans(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(microloanService.getRecommendedPlans(id));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── GET payment info for a specific instalment (penalty calculated server-side) ──
+    @GetMapping("/{id}/instalment/{month}/payment-info")
+    public ResponseEntity<?> getInstalmentPaymentInfo(@PathVariable Long id,
+                                                       @PathVariable int month) {
+        try {
+            return ResponseEntity.ok(microloanService.getInstalmentPaymentInfo(id, month));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── POST calculate schedule server-side ───────────────────────────────────
+    @PostMapping("/{id}/calculate-schedule")
+    public ResponseEntity<?> calculateSchedule(@PathVariable Long id,
+                                                @RequestBody Map<String, String> body) {
+        try {
+            String method = body.getOrDefault("repaymentMethod", "CONSTANT_ANNUITY");
+            return ResponseEntity.ok(microloanService.calculateSchedule(id, method));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════════

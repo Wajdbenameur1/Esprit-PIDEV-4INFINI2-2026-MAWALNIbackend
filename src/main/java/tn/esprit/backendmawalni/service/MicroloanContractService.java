@@ -292,7 +292,7 @@ public class MicroloanContractService {
 
         doc.add(new Paragraph(
                 "All payments shall be made in Tunisian Dinar (TND) on or before the due date " +
-                        "of each instalment. Late payments may incur a penalty of 2% per month on the " +
+                        "of each instalment. Late payments incur a penalty of 1.25% per month on the " +
                         "overdue amount. Payments shall be directed to the Lender's designated account.")
                 .setFont(regular).setFontSize(9.5f).setFontColor(DARK)
                 .setMarginTop(6).setFixedLeading(14));

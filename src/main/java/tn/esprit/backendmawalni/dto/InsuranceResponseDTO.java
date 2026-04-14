@@ -18,4 +18,7 @@ public class InsuranceResponseDTO {
     private InsuranceStatus status;
     private Long microloanId;
     private Long userId;
+    private boolean cancellationRequested;
+    private boolean renewalRequested;
+    private boolean expiryAlertSent;
 }
