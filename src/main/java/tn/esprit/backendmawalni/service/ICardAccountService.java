@@ -16,6 +16,10 @@ public interface ICardAccountService {
     CardAccountDTO updateAccount(Long id, CardAccountDTO accountDTO);
     void deleteAccount(Long id);
 
+    // ── Photo de référence (face ID) ──────────────────────────────────────────
+    void uploadPhoto(Long accountId, String base64Photo);
+    byte[] getPhoto(Long accountId);
+
     // ── Requêtes métier ───────────────────────────────────────────────────────
     List<CardAccountDTO> getAccountsByUser(Long userId);
     List<CardAccountDTO> getAccountsByStatus(AccountStatus status);
@@ -24,8 +28,6 @@ public interface ICardAccountService {
     BigDecimal getTotalBalanceByUser(Long userId);
 
     // ── Opérations virtuelles (débitées via transactions) ─────────────────────
-    // Le solde est mis à jour automatiquement lors d'une AccountTransaction
-    // Pas de dépôt/retrait espèces — carte virtuelle uniquement
     CardAccountDTO creditFromTransaction(Long accountId, BigDecimal amount);
     CardAccountDTO debitFromTransaction(Long accountId, BigDecimal amount);
 }
