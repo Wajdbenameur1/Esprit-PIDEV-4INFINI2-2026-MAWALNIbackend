@@ -3,6 +3,7 @@ package tn.esprit.backendmawalni.service;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.dto.BlockedAccountRequestDTO;
 import tn.esprit.backendmawalni.dto.BlockedAccountResponseDTO;
+//import tn.esprit.backendmawalni.dto.BlockedAccountYearDetailDTO;
 import tn.esprit.backendmawalni.entities.BlockedAccount;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.BlockedAccountProductType;
@@ -12,6 +13,7 @@ import tn.esprit.backendmawalni.repository.BlockedAccountRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -36,6 +38,7 @@ public class BlockedAccountService {
     private BlockedAccountResponseDTO toDTO(BlockedAccount ba) {
         try {
             Double finalAmount = calculateFinalAmount(ba);
+            boolean maturityReached = isMaturityReached(ba);
 
             return BlockedAccountResponseDTO.builder()
                     .blockedAccountId(ba.getBlockedAccountId())
@@ -58,6 +61,9 @@ public class BlockedAccountService {
                     .penaltyRate(ba.getPenaltyRate())
                     .refundedAmount(ba.getRefundedAmount())
                     .elapsedYears(ba.getElapsedYearsAtWithdrawal())
+                    .accountDisplayType(getAccountDisplayType(ba))
+                    .maturityReached(maturityReached)
+                    //.yearlyDetails(buildYearlyDetails(ba))
                     .build();
 
         } catch (Exception e) {
@@ -72,26 +78,103 @@ public class BlockedAccountService {
         return durationMonths != null && durationMonths < 36;
     }
 
+    private boolean isMaturityReached(BlockedAccount ba) {
+        return ba != null
+                && ba.getEndDate() != null
+                && !LocalDateTime.now().isBefore(ba.getEndDate());
+    }
+
+    private String getAccountDisplayType(BlockedAccount ba) {
+        if (ba == null || ba.getDurationMonths() == null) {
+            return "UNKNOWN";
+        }
+        return ba.getDurationMonths() >= 36 ? "COMPTE_BLOQUE" : "COMPTE_EPARGNE";
+    }
+
+    /*private List<BlockedAccountYearDetailDTO> buildYearlyDetails(BlockedAccount ba) {
+        List<BlockedAccountYearDetailDTO> details = new ArrayList<>();
+
+        if (ba == null || ba.getAmount() == null || ba.getDurationMonths() == null || ba.getInterestRate() == null) {
+            return details;
+        }
+
+        if (ba.getProductType() != BlockedAccountProductType.COMPTE_BLOQUE_LONG_TERME) {
+            return details;
+        }
+
+        if (ba.getStatus() == BlockedAccountStatus.PENDING || ba.getStatus() == BlockedAccountStatus.REJECTED) {
+            return details;
+        }
+
+        int years = ba.getDurationMonths() / 12;
+        double factor = 1 + (ba.getInterestRate() / 100.0);
+        double currentAmount = ba.getAmount();
+
+        for (int year = 1; year <= years; year++) {
+            double before = currentAmount;
+            double factorPower = Math.pow(factor, year);
+            currentAmount = currentAmount * factorPower;
+
+            details.add(BlockedAccountYearDetailDTO.builder()
+                    .yearNumber(year)
+                    .amountBeforeYear(roundAmount(before))
+                    .appliedRate(roundAmount(ba.getInterestRate()))
+                    .factorPower(roundAmount(factorPower))
+                    .amountAfterYear(roundAmount(currentAmount))
+                    .build());
+        }
+
+        return details;
+    }*/
+
     private Double calculateFinalAmount(BlockedAccount ba) {
         if (ba == null || ba.getAmount() == null || ba.getDurationMonths() == null) {
             return 0.0;
         }
 
         if (ba.getStatus() == BlockedAccountStatus.WITHDRAWN_EARLY && ba.getRefundedAmount() != null) {
-            return ba.getRefundedAmount();
+            return roundAmount(ba.getRefundedAmount());
         }
 
         if (ba.getInterestRate() == null || ba.getProductType() == null) {
-            return ba.getAmount();
+            return roundAmount(ba.getAmount());
         }
 
+        if (ba.getStatus() == BlockedAccountStatus.PENDING_PAYMENT || ba.getStatus() == BlockedAccountStatus.REJECTED) {
+            return roundAmount(ba.getAmount());
+        }
+
+        // compte épargne < 3 ans
         if (ba.getProductType() == BlockedAccountProductType.EPARGNE_FIXE) {
-            return ba.getAmount()
+            double result = ba.getAmount()
                     + (ba.getAmount() * (ba.getInterestRate() / 100.0) * ba.getDurationMonths() / 12.0);
+            return roundAmount(result);
         }
 
-        double years = ba.getDurationMonths() / 12.0;
-        return ba.getAmount() * Math.pow(1 + (ba.getInterestRate() / 100.0), years);
+        // compte bloqué >= 3 ans
+        int years = ba.getDurationMonths() / 12;
+        int remainingMonths = ba.getDurationMonths() % 12;
+
+        double factor = 1 + (ba.getInterestRate() / 100.0);
+        double currentAmount = ba.getAmount();
+
+        for (int year = 1; year <= years; year++) {
+            currentAmount *= Math.pow(factor, year);
+        }
+
+        if (remainingMonths > 0) {
+            double fraction = remainingMonths / 12.0;
+            currentAmount *= Math.pow(factor, (years + 1) * fraction);
+        }
+
+        return roundAmount(currentAmount);
+    }
+
+    private Double roundAmount(Double value) {
+        if (value == null) {
+            return 0.0;
+        }
+        return Math.round(value * 100.0) / 100.0;
     }
 
     private Double calculateInterestRateFromTmm(Double tmm) {
@@ -128,11 +211,15 @@ public class BlockedAccountService {
             ba.setProductType(BlockedAccountProductType.EPARGNE_FIXE);
             ba.setInterestCalculationMode(InterestCalculationMode.FIXED_SIMPLE);
             ba.setPenaltyRate(0.0);
-            ba.setBaseTmm(null);
 
             if (ba.getStatus() == BlockedAccountStatus.ACTIVE) {
-                ba.setInterestRate(FIXED_SAVINGS_RATE);
+                Double currentTmm = tmmService.getCurrentTmm();
+                Double appliedRate = calculateInterestRateFromTmm(currentTmm);
+
+                ba.setBaseTmm(currentTmm);
+                ba.setInterestRate(appliedRate);
             } else {
+                ba.setBaseTmm(null);
                 ba.setInterestRate(null);
             }
         } else {
@@ -140,7 +227,13 @@ public class BlockedAccountService {
             ba.setInterestCalculationMode(InterestCalculationMode.TMM_COMPOUND);
             ba.setPenaltyRate(LONG_TERM_PENALTY_RATE);
 
-            if (ba.getStatus() != BlockedAccountStatus.ACTIVE) {
+            if (ba.getStatus() == BlockedAccountStatus.ACTIVE) {
+                Double currentTmm = tmmService.getCurrentTmm();
+                Double appliedRate = calculateInterestRateFromTmm(currentTmm);
+
+                ba.setBaseTmm(currentTmm);
+                ba.setInterestRate(appliedRate);
+            } else {
                 ba.setInterestRate(null);
                 ba.setBaseTmm(null);
             }
@@ -186,7 +279,7 @@ public class BlockedAccountService {
         }
 
         ba.setRib(generateUniqueRib());
-        ba.setStatus(BlockedAccountStatus.PENDING);
+        ba.setStatus(BlockedAccountStatus.PENDING_PAYMENT);
         ba.setRefundedAmount(null);
         ba.setElapsedYearsAtWithdrawal(null);
 
@@ -212,7 +305,7 @@ public class BlockedAccountService {
         }
 
         ba.setRib(generateUniqueRib());
-        ba.setStatus(BlockedAccountStatus.PENDING);
+        ba.setStatus(BlockedAccountStatus.PENDING_PAYMENT);
         ba.setRefundedAmount(null);
         ba.setElapsedYearsAtWithdrawal(null);
 
@@ -279,7 +372,7 @@ public class BlockedAccountService {
         }
 
         if (ba.getStatus() == null) {
-            ba.setStatus(BlockedAccountStatus.PENDING);
+            ba.setStatus(BlockedAccountStatus.PENDING_PAYMENT);
         }
 
         if (ba.getRib() == null || ba.getRib().isBlank()) {
@@ -313,19 +406,19 @@ public class BlockedAccountService {
                     throw new IllegalStateException("Duration is required before activation");
                 }
 
+                Double currentTmm = tmmService.getCurrentTmm();
+                System.out.println("CURRENT TMM = " + currentTmm);
+
+                Double appliedRate = calculateInterestRateFromTmm(currentTmm);
+                System.out.println("APPLIED RATE = " + appliedRate);
+
                 if (isShortTerm(ba.getDurationMonths())) {
                     ba.setProductType(BlockedAccountProductType.EPARGNE_FIXE);
                     ba.setInterestCalculationMode(InterestCalculationMode.FIXED_SIMPLE);
-                    ba.setInterestRate(FIXED_SAVINGS_RATE);
-                    ba.setBaseTmm(null);
+                    ba.setBaseTmm(currentTmm);
+                    ba.setInterestRate(appliedRate);
                     ba.setPenaltyRate(0.0);
                 } else {
-                    Double currentTmm = tmmService.getCurrentTmm();
-                    System.out.println("CURRENT TMM = " + currentTmm);
-
-                    Double appliedRate = calculateInterestRateFromTmm(currentTmm);
-                    System.out.println("APPLIED RATE = " + appliedRate);
-
                     ba.setProductType(BlockedAccountProductType.COMPTE_BLOQUE_LONG_TERME);
                     ba.setInterestCalculationMode(InterestCalculationMode.TMM_COMPOUND);
                     ba.setBaseTmm(currentTmm);
@@ -351,7 +444,6 @@ public class BlockedAccountService {
 
             ba.setStatus(status);
             return toDTO(blockedAccountRepository.saveAndFlush(ba));
-
         } catch (Exception e) {
             System.out.println("=== ERROR IN updateStatus() ===");
             e.printStackTrace();

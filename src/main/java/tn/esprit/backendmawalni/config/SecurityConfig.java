@@ -84,6 +84,10 @@ public class SecurityConfig implements WebMvcConfigurer {
 
                         // Tout le reste nécessite une authentification
                         .anyRequest().authenticated()
+
+
+
+
                 )
 
                 // Configuration de la gestion des sessions : STATELESS pour JWT
