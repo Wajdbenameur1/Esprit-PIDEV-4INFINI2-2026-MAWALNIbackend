@@ -21,5 +21,6 @@ public class SaveRepaymentPlanDTO {
         private Double  interest;
         private Double  total;
         private Double  balance;
+        private Double  insurancePremium;
     }
 }

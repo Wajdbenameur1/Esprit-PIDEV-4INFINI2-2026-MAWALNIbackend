@@ -1,90 +1,55 @@
 package tn.esprit.backendmawalni.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.*;
 
 /**
- * BO3 / DSO3 — Repayment Plan Recommendation Service
- *
- * Reproduit la logique de scoring du notebook Python (cells 226-232).
- * Chaque méthode retourne un score [0-100] basé sur le profil financier du client.
- * Le top-3 est retourné avec probabilité de succès et durée suggérée.
+ * DSO3 — Repayment Plan Recommendation Service
+ * Delegates to the FastAPI ML microservice (bo3_model.joblib).
+ * Falls back to rule-based scoring if the service is unavailable.
  */
 @Service
 public class PlanRecommendationService {
 
-    // ── Constantes ─────────────────────────────────────────────────────────────
+    @Value("${ml.service.url:http://localhost:8000}")
+    private String mlServiceUrl;
 
-    private static final Map<String, int[]> DURATION_RANGES = Map.of(
-            "CONSTANT_ANNUITY",   new int[]{12, 36},
-            "CONSTANT_PRINCIPAL", new int[]{12, 30},
-            "DEFERRED",           new int[]{18, 48},
-            "IN_FINE",            new int[]{12, 36},
-            "EARLY_REPAYMENT",    new int[]{6,  24}
-    );
+    private final HttpClient  httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5)).build();
+    private final ObjectMapper mapper = new ObjectMapper();
 
-    private static final Map<String, String> PLAN_LABELS = Map.of(
-            "CONSTANT_ANNUITY",   "Constant Annuities",
-            "CONSTANT_PRINCIPAL", "Constant Principal",
-            "DEFERRED",           "Deferred Repayment",
-            "IN_FINE",            "In Fine (Bullet)",
-            "EARLY_REPAYMENT",    "Early Repayment"
-    );
-
-    private static final Map<String, String[]> PLAN_ADVANTAGES = Map.of(
-            "CONSTANT_ANNUITY", new String[]{
-                    "Fixed monthly payment throughout the loan",
-                    "Ideal for salaried employees with stable income",
-                    "Easy to plan your monthly budget"
-            },
-            "CONSTANT_PRINCIPAL", new String[]{
-                    "Interest amount decreases every month",
-                    "Lower total cost over the loan duration",
-                    "Best for profiles with strong repayment capacity"
-            },
-            "DEFERRED", new String[]{
-                    "No repayment during the grace period",
-                    "Time to stabilize your finances",
-                    "Ideal for projects in the startup phase"
-            },
-            "IN_FINE", new String[]{
-                    "Reduced monthly payments (interest only)",
-                    "Full principal repaid at the end",
-                    "Suitable for irregular or seasonal income"
-            },
-            "EARLY_REPAYMENT", new String[]{
-                    "Option to repay early without penalty",
-                    "Maximum flexibility for financially strong profiles",
-                    "Reduces total cost if repaid ahead of schedule"
-            }
-    );
-
-    // ── DTO interne ──────────────────────────────────────────────────────────────
+    // ── DTOs ──────────────────────────────────────────────────────────────────
 
     public static class ClientProfile {
-        public double salary;
-        public double avgCashFlow;
-        public double minCashFlow;
-        public double maxCashFlow;
-        public double cashFlowStability;
-        public double avgDebtRatio;
-        public double loanAmount;
-        public double familyBurden;       // nb_enfants + maritalStatus(MARRIED=1)
-        public double guarantorRatio;     // guarantor_amount / max_amount
-        public int    durationMonths;
-        public boolean isOwner;           // housing_status == OWNER
+        public double  salary;
+        public double  avgCashFlow;
+        public double  minCashFlow;
+        public double  maxCashFlow;
+        public double  cashFlowStability;
+        public double  avgDebtRatio;
+        public double  loanAmount;
+        public double  familyBurden;
+        public double  guarantorRatio;
+        public int     durationMonths;
+        public boolean isOwner;
         public boolean isMarried;
     }
 
     public static class PlanRecommendation {
-        public String  method;
-        public String  label;
-        public double  score;
-        public double  successProbability;
-        public int     suggestedDuration;
-        public int     rank;
-        public String  rankLabel;
+        public String   method;
+        public String   label;
+        public double   score;
+        public double   successProbability;
+        public int      rank;
+        public String   rankLabel;
         public String[] advantages;
     }
 
@@ -94,229 +59,199 @@ public class PlanRecommendationService {
         public String                   profileSummary;
     }
 
-    // ── API publique ─────────────────────────────────────────────────────────────
+    // ── Public API ────────────────────────────────────────────────────────────
 
     public RecommendationResult recommend(ClientProfile p) {
-        List<String> methods = List.of(
-                "CONSTANT_ANNUITY", "CONSTANT_PRINCIPAL",
-                "DEFERRED", "IN_FINE", "EARLY_REPAYMENT"
-        );
-
-        double dscrApprox = computeDscr(p);
-        double loanToSalary = p.salary > 0 ? p.loanAmount / (p.salary * 12) : 99;
-
-        List<PlanRecommendation> scored = new ArrayList<>();
-        for (String method : methods) {
-            double score = switch (method) {
-                case "CONSTANT_ANNUITY"   -> scoreConstantAnnuity(p, dscrApprox, loanToSalary);
-                case "CONSTANT_PRINCIPAL" -> scoreConstantPrincipal(p, dscrApprox);
-                case "DEFERRED"           -> scoreDeferred(p, dscrApprox);
-                case "IN_FINE"            -> scoreInFine(p, dscrApprox);
-                case "EARLY_REPAYMENT"    -> scoreEarlyRepayment(p, dscrApprox, loanToSalary);
-                default -> 0;
-            };
-            PlanRecommendation rec = new PlanRecommendation();
-            rec.method = method;
-            rec.label  = PLAN_LABELS.get(method);
-            rec.score  = Math.round(score * 10.0) / 10.0;
-            rec.suggestedDuration = suggestDuration(method, p);
-            rec.advantages = PLAN_ADVANTAGES.get(method);
-            scored.add(rec);
+        try {
+            return callFastApi(p);
+        } catch (Exception e) {
+            System.err.println("[PlanRecommendation] FastAPI call failed: " + e.getMessage() + " — using rule-based fallback.");
+            return recommendRuleBased(p);
         }
+    }
 
-        scored.sort((a, b) -> Double.compare(b.score, a.score));
+    // ── FastAPI call ──────────────────────────────────────────────────────────
 
-        // Normaliser en probabilités (softmax simplifié)
-        double sum = scored.stream().mapToDouble(r -> r.score).sum();
-        if (sum == 0) sum = 1;
+    @SuppressWarnings("unchecked")
+    private RecommendationResult callFastApi(ClientProfile p) throws Exception {
+        double loanToSalary = p.salary > 0 ? p.loanAmount / p.salary : 99.0;
+        double loanToAnnual = p.salary > 0 ? p.loanAmount / (p.salary * 12 + 1) : 99.0;
+        double monthly      = p.loanAmount / Math.max(1, p.durationMonths);
+        double income       = p.salary + Math.max(0, p.avgCashFlow);
+        double dscr         = monthly > 0 ? Math.round(income / monthly * 100.0) / 100.0 : 10.0;
 
-        String[] rankLabels = {"Recommended", "Good choice", "Alternative", "Possible", "Less suitable"};
-        for (int i = 0; i < scored.size(); i++) {
-            PlanRecommendation r = scored.get(i);
-            r.rank              = i + 1;
-            r.rankLabel         = i < rankLabels.length ? rankLabels[i] : "";
-            r.successProbability = Math.round((r.score / sum) * 100 * 10.0) / 10.0;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("salary",               p.salary);
+        body.put("avg_cash_flow",        p.avgCashFlow);
+        body.put("min_cash_flow",        p.minCashFlow);
+        body.put("max_cash_flow",        p.maxCashFlow);
+        body.put("cash_flow_stability",  p.cashFlowStability);
+        body.put("avg_debt_ratio",       p.avgDebtRatio);
+        body.put("loan_amount",          p.loanAmount);
+        body.put("loan_to_salary_ratio", loanToSalary);
+        body.put("loan_to_annual_salary",loanToAnnual);
+        body.put("dscr_approx",          dscr);
+        body.put("family_burden",        p.familyBurden);
+        body.put("guarantor_ratio",      p.guarantorRatio);
+        body.put("duration_months",      p.durationMonths);
+        body.put("is_owner",             p.isOwner);
+        body.put("is_married",           p.isMarried);
+
+        String json = mapper.writeValueAsString(body);
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(mlServiceUrl + "/recommend-plan"))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() != 200)
+            throw new RuntimeException("FastAPI returned HTTP " + resp.statusCode());
+
+        Map<String, Object> result = mapper.readValue(resp.body(), Map.class);
+        return parseResult(result);
+    }
+
+    @SuppressWarnings("unchecked")
+    private RecommendationResult parseResult(Map<String, Object> result) {
+        RecommendationResult out = new RecommendationResult();
+        out.bestMethod     = (String) result.getOrDefault("bestMethod", "CONSTANT_ANNUITY");
+        out.profileSummary = (String) result.getOrDefault("profileSummary", "");
+
+        List<Map<String, Object>> rawPlans = (List<Map<String, Object>>) result.get("plans");
+        out.plans = new ArrayList<>();
+        if (rawPlans != null) {
+            for (Map<String, Object> rp : rawPlans) {
+                PlanRecommendation pr = new PlanRecommendation();
+                pr.method             = (String) rp.get("method");
+                pr.label              = (String) rp.get("label");
+                pr.score              = toDouble(rp.get("score"));
+                pr.successProbability = toDouble(rp.get("successProbability"));
+                pr.rank               = toInt(rp.get("rank"));
+                pr.rankLabel          = (String) rp.getOrDefault("rankLabel", "");
+                List<String> advList  = (List<String>) rp.get("advantages");
+                pr.advantages         = advList != null ? advList.toArray(new String[0]) : new String[0];
+                out.plans.add(pr);
+            }
+        }
+        return out;
+    }
+
+    // ── Rule-based fallback ───────────────────────────────────────────────────
+
+    private static final Map<String, String> PLAN_LABELS = Map.of(
+            "CONSTANT_ANNUITY",   "Constant Annuities",
+            "CONSTANT_PRINCIPAL", "Constant Principal",
+            "DEFERRED",           "Deferred Repayment",
+            "IN_FINE",            "In Fine (Bullet)",
+            "EARLY_REPAYMENT",    "Early Repayment"
+    );
+    private static final Map<String, String[]> PLAN_ADVANTAGES = Map.of(
+            "CONSTANT_ANNUITY",   new String[]{"Fixed monthly payment", "Easy to budget", "Most common choice"},
+            "CONSTANT_PRINCIPAL", new String[]{"Lower total interest", "Payments decrease over time", "Good if income may grow"},
+            "DEFERRED",           new String[]{"3-month grace period", "Time to stabilize finances", "Slightly higher total cost"},
+            "IN_FINE",            new String[]{"Very low monthly payments", "Ideal if you expect a lump sum", "Higher total interest"},
+            "EARLY_REPAYMENT",    new String[]{"Flexibility to repay early", "No early repayment penalty", "Save on interest"}
+    );
+    private static final String[] RANK_LABELS = {"Recommended", "Good choice", "Alternative", "Possible", "Less suitable"};
+
+    private RecommendationResult recommendRuleBased(ClientProfile p) {
+        double loanToAnnual = p.salary > 0 ? p.loanAmount / (p.salary * 12 + 1) : 99;
+        double monthly      = p.loanAmount / Math.max(1, p.durationMonths);
+        double income       = p.salary + Math.max(0, p.avgCashFlow);
+        double dscr         = monthly > 0 ? income / monthly : 10.0;
+
+        Map<String, Double> scores = new LinkedHashMap<>();
+        scores.put("CONSTANT_ANNUITY",   scoreCA(p, dscr, loanToAnnual));
+        scores.put("CONSTANT_PRINCIPAL", scoreCP(p, dscr));
+        scores.put("DEFERRED",           scoreDeferred(p, dscr));
+        scores.put("IN_FINE",            scoreInFine(p, dscr));
+        scores.put("EARLY_REPAYMENT",    scoreEarly(p, dscr, loanToAnnual));
+
+        scores.replaceAll((k, v) -> Math.max(5.0, v));
+        double sum = scores.values().stream().mapToDouble(Double::doubleValue).sum();
+
+        List<Map.Entry<String, Double>> sorted = new ArrayList<>(scores.entrySet());
+        sorted.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+
+        List<PlanRecommendation> plans = new ArrayList<>();
+        for (int i = 0; i < sorted.size(); i++) {
+            String method = sorted.get(i).getKey();
+            double pct    = Math.max(1.0, Math.round(sorted.get(i).getValue() / sum * 1000.0) / 10.0);
+            PlanRecommendation pr = new PlanRecommendation();
+            pr.method             = method;
+            pr.label              = PLAN_LABELS.getOrDefault(method, method);
+            pr.score              = pct;
+            pr.successProbability = pct;
+            pr.rank               = i + 1;
+            pr.rankLabel          = i < RANK_LABELS.length ? RANK_LABELS[i] : "";
+            pr.advantages         = PLAN_ADVANTAGES.getOrDefault(method, new String[]{});
+            plans.add(pr);
         }
 
         RecommendationResult result = new RecommendationResult();
-        result.plans         = scored;  // all 5 plans
-        result.bestMethod    = scored.get(0).method;
-        result.profileSummary = buildProfileSummary(p, dscrApprox);
+        result.plans          = plans;
+        result.bestMethod     = plans.isEmpty() ? "CONSTANT_ANNUITY" : plans.get(0).method;
+        result.profileSummary = dscr < 1.5 ? "Profile under financial pressure — deferred repayment recommended"
+                : dscr > 4 || p.isOwner ? "Strong profile — constant principal advisable"
+                : "Balanced profile — constant annuities recommended";
         return result;
     }
 
-    // ── Scoring functions (from BO3 notebook cell 226) ───────────────────────────
-
-    private double scoreConstantAnnuity(ClientProfile p, double dscr, double loanToAnnual) {
-        double s = 0;
-
-        // Salaire dans la plage intermédiaire (max 25)
-        s += Math.min(25, (p.salary / 6000.0) * 25);
-
-        // CF positif et stable mais pas excessif (max 20)
-        if (p.avgCashFlow >= 500 && p.avgCashFlow <= 4000) {
-            s += 20 * (p.avgCashFlow / 4000.0);
-        } else if (p.avgCashFlow > 4000) {
-            s += 10; // bon mais trop fort pour CA
-        } else if (p.avgCashFlow < 0) {
-            s -= 15; // CF négatif pénalise CA
-        }
-
-        // DSCR intermédiaire 1-4 (max 25)
-        if (dscr >= 1 && dscr <= 4) {
-            s += 25;
-        } else if (dscr > 4) {
-            s += 10; // fort DSCR -> plutôt CP
-        } else if (dscr < 1) {
-            s -= 10;
-        }
-
-        // Pas propriétaire → favorise CA (max 15)
-        if (!p.isOwner) s += 15;
-        else s += 5;
-
-        // Dette modérée (max 15)
-        if (p.avgDebtRatio >= 0.2 && p.avgDebtRatio <= 0.5) {
-            s += 15;
-        } else if (p.avgDebtRatio > 0.5) {
-            s -= 5;
-        }
-
-        return Math.max(0, Math.min(100, s));
+    private double scoreCA(ClientProfile p, double dscr, double lta) {
+        double s = Math.min(25, p.salary / 6000.0 * 25);
+        if (p.avgCashFlow >= 500 && p.avgCashFlow <= 4000) s += 20 * (p.avgCashFlow / 4000.0);
+        else if (p.avgCashFlow > 4000) s += 10;
+        else if (p.avgCashFlow < 0) s -= 15;
+        if (dscr >= 1 && dscr <= 4) s += 25; else if (dscr > 4) s += 10; else s -= 10;
+        if (!p.isOwner) s += 15; else s += 5;
+        if (p.avgDebtRatio >= 0.2 && p.avgDebtRatio <= 0.5) s += 15; else if (p.avgDebtRatio > 0.5) s -= 5;
+        return Math.max(1, Math.min(100, s));
     }
-
-    private double scoreConstantPrincipal(ClientProfile p, double dscr) {
-        double s = 0;
-
-        // Salaire élevé (max 25)
-        s += Math.min(25, (p.salary / 8000.0) * 25);
-
-        // CF très positif (max 25)
-        if (p.avgCashFlow > 4000) s += 25;
-        else if (p.avgCashFlow > 2000) s += 15;
-        else if (p.avgCashFlow > 0) s += 8;
-
-        // DSCR fort > 4 (max 25)
-        if (dscr > 4) s += 25;
-        else if (dscr >= 2) s += 12;
-
-        // Propriétaire → favorise CP (max 15)
+    private double scoreCP(ClientProfile p, double dscr) {
+        double s = Math.min(25, p.salary / 8000.0 * 25);
+        if (p.avgCashFlow > 4000) s += 25; else if (p.avgCashFlow > 2000) s += 15; else if (p.avgCashFlow > 0) s += 8;
+        if (dscr > 4) s += 25; else if (dscr >= 2) s += 12;
         if (p.isOwner) s += 15;
-
-        // Dette faible (max 10)
-        if (p.avgDebtRatio < 0.3) s += 10;
-        else if (p.avgDebtRatio < 0.5) s += 5;
-
-        return Math.max(0, Math.min(100, s));
+        if (p.avgDebtRatio < 0.3) s += 10; else if (p.avgDebtRatio < 0.5) s += 5;
+        return Math.max(1, Math.min(100, s));
     }
-
     private double scoreDeferred(ClientProfile p, double dscr) {
         double s = 0;
-
-        // CF négatif → signal fort DEFERRED (max 35)
-        if (p.avgCashFlow < 0) s += 35;
-        else if (p.avgCashFlow < 500) s += 20;
-
-        // minCF négatif → autre signal (max 20)
+        if (p.avgCashFlow < 0) s += 35; else if (p.avgCashFlow < 500) s += 20;
         if (p.minCashFlow < 0) s += 20;
-
-        // DSCR faible < 1.5 (max 20)
-        if (dscr < 1.5) s += 20;
-        else if (dscr < 2.5) s += 10;
-
-        // Charge familiale élevée (max 15)
+        if (dscr < 1.5) s += 20; else if (dscr < 2.5) s += 10;
         s += Math.min(15, p.familyBurden * 5);
-
-        // Dette élevée (max 10)
-        if (p.avgDebtRatio > 0.6) s += 10;
-        else if (p.avgDebtRatio > 0.4) s += 5;
-
-        return Math.max(0, Math.min(100, s));
+        if (p.avgDebtRatio > 0.6) s += 10; else if (p.avgDebtRatio > 0.4) s += 5;
+        return Math.max(1, Math.min(100, s));
     }
-
     private double scoreInFine(ClientProfile p, double dscr) {
-        double s = 0;
-
-        // Forte variance de CF (saisonnier) → signal IN_FINE (max 30)
-        double cfVariance = p.maxCashFlow - p.minCashFlow;
-        if (cfVariance > 5000) s += 30;
-        else if (cfVariance > 2000) s += 20;
-
-        // CF max élevé (max 25)
-        if (p.maxCashFlow > 8000) s += 25;
-        else if (p.maxCashFlow > 4000) s += 15;
-
-        // Garant fort (max 20)
+        double s = 0, cfVar = p.maxCashFlow - p.minCashFlow;
+        if (cfVar > 5000) s += 30; else if (cfVar > 2000) s += 20;
+        if (p.maxCashFlow > 8000) s += 25; else if (p.maxCashFlow > 4000) s += 15;
         s += Math.min(20, p.guarantorRatio * 20);
-
-        // DSCR modéré (max 15)
         if (dscr >= 1.5 && dscr <= 3.5) s += 15;
-
-        // Pénalité si CF moyen négatif
         if (p.avgCashFlow < 0) s -= 10;
-
-        return Math.max(0, Math.min(100, s));
+        return Math.max(1, Math.min(100, s));
     }
-
-    private double scoreEarlyRepayment(ClientProfile p, double dscr, double loanToAnnual) {
+    private double scoreEarly(ClientProfile p, double dscr, double lta) {
         double s = 0;
-
-        // Prêt < 15% du revenu annuel (max 35)
-        if (loanToAnnual < 0.15) s += 35;
-        else if (loanToAnnual < 0.25) s += 20;
-
-        // Surplus mensuel élevé (max 30)
+        if (lta < 0.15) s += 35; else if (lta < 0.25) s += 20;
         double surplus = p.avgCashFlow - (p.loanAmount / Math.max(1, p.durationMonths));
-        if (surplus > 3000) s += 30;
-        else if (surplus > 1000) s += 15;
-
-        // DSCR très fort (max 20)
-        if (dscr > 5) s += 20;
-        else if (dscr > 3) s += 10;
-
-        // Dette faible (max 15)
+        if (surplus > 3000) s += 30; else if (surplus > 1000) s += 15;
+        if (dscr > 5) s += 20; else if (dscr > 3) s += 10;
         if (p.avgDebtRatio < 0.2) s += 15;
-
-        return Math.max(0, Math.min(100, s));
+        return Math.max(1, Math.min(100, s));
     }
 
-    // ── Duration suggester (from BO3 notebook cell 228) ───────────────────────
-
-    private int suggestDuration(String method, ClientProfile p) {
-        int[] range = DURATION_RANGES.getOrDefault(method, new int[]{12, 36});
-        int lo = range[0], hi = range[1];
-
-        double pressure = 0;
-        if (p.avgCashFlow < 0)   pressure += 0.35;
-        if (p.minCashFlow < 0)   pressure += 0.25;
-        pressure += Math.min(0.20, (p.loanAmount / (p.salary * 12 + 1)) / 20.0);
-        pressure += Math.min(0.20, p.familyBurden / 8.0);
-        pressure = Math.min(pressure, 1.0);
-
-        double raw = lo + pressure * (hi - lo);
-        int duration = (int) Math.round(raw / 6.0) * 6;
-        return Math.max(lo, Math.min(hi, duration));
+    // ── Helpers ───────────────────────────────────────────────────────────────
+    private double toDouble(Object v) {
+        if (v instanceof Number) return ((Number) v).doubleValue();
+        return 0.0;
     }
-
-    // ── DSCR helper ───────────────────────────────────────────────────────────
-
-    private double computeDscr(ClientProfile p) {
-        if (p.durationMonths <= 0) return 0;
-        double monthlyInstalment = p.loanAmount / p.durationMonths;
-        double monthlyIncome = p.salary + Math.max(0, p.avgCashFlow);
-        if (monthlyInstalment == 0) return 10;
-        return Math.round((monthlyIncome / monthlyInstalment) * 100) / 100.0;
-    }
-
-    // ── Profile summary for UI ─────────────────────────────────────────────────
-
-    private String buildProfileSummary(ClientProfile p, double dscr) {
-        if (p.avgCashFlow < 0 || dscr < 1.5)
-            return "Profile under financial pressure — deferred repayment recommended";
-        if (dscr > 4 || p.isOwner)
-            return "Strong profile — constant principal or early repayment plan advisable";
-        if (p.maxCashFlow - p.minCashFlow > 5000)
-            return "Irregular or seasonal income — In Fine plan may be suitable";
-        return "Balanced profile — constant annuities recommended";
+    private int toInt(Object v) {
+        if (v instanceof Number) return ((Number) v).intValue();
+        return 0;
     }
 }

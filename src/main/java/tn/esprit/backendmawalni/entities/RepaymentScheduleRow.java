@@ -45,6 +45,14 @@ public class RepaymentScheduleRow {
     @Column(nullable = false, columnDefinition = "double default 0")
     private Double penaltyAmount = 0.0;
 
+    /** Monthly insurance premium included in this instalment (0 if no insurance). */
+    @Column(nullable = false, columnDefinition = "double default 0")
+    private Double insurancePremium = 0.0;
+
+    /** Insurance early cancellation penalty charged on this instalment (0 if none). */
+    @Column(nullable = false, columnDefinition = "double default 0")
+    private Double cancellationPenaltyCharge = 0.0;
+
     /** Due date for this instalment (set when the repayment plan is confirmed). */
     private java.time.LocalDate dueDate;
 }

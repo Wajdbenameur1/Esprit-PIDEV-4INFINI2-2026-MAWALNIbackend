@@ -154,6 +154,25 @@
             <artifactId>twilio</artifactId>
             <version>9.3.0</version>
         </dependency>
+        <!-- JPMML Evaluator — required to run PMML models (Maven Central) -->
+        <dependency>
+            <groupId>org.jpmml</groupId>
+            <artifactId>pmml-evaluator-metro</artifactId>
+            <version>1.7.7</version>
+        </dependency>
+
+        <!-- Jakarta XML Bind (replaces javax.xml.bind for Java 17+) -->
+        <dependency>
+            <groupId>jakarta.xml.bind</groupId>
+            <artifactId>jakarta.xml.bind-api</artifactId>
+            <version>4.0.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.sun.xml.bind</groupId>
+            <artifactId>jaxb-impl</artifactId>
+            <version>4.0.3</version>
+            <scope>runtime</scope>
+        </dependency>
 
 
 

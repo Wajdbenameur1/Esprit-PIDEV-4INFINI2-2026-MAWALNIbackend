@@ -53,6 +53,14 @@ public class Insurance {
     /** Admin alert sent (7 days before end) */
     @Column(columnDefinition = "boolean default false")
     private boolean expiryAlertSent = false;
+
+    /** Early cancellation penalty amount (calculated at cancellation request time) */
+    @Column(columnDefinition = "double default 0")
+    private Double cancellationPenalty = 0.0;
+
+    /** Premiums already paid and forfeited upon early cancellation */
+    @Column(columnDefinition = "double default 0")
+    private Double paidPremiumsLost = 0.0;
     @OneToOne(mappedBy = "insurance")
     private Microloan microloan;
     @ManyToOne

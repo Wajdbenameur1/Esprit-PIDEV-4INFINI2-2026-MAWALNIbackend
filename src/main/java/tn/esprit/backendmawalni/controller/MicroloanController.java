@@ -17,6 +17,9 @@ import tn.esprit.backendmawalni.service.MicroloanContractService;
 import tn.esprit.backendmawalni.service.MicroloanService;
 import tn.esprit.backendmawalni.service.RepaymentReminderScheduler;
 import tn.esprit.backendmawalni.service.TmmService;
+import tn.esprit.backendmawalni.service.InsurancePricingService;
+import tn.esprit.backendmawalni.entities.User;
+import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.util.List;
 import java.util.Map;
@@ -30,6 +33,8 @@ public class MicroloanController {
     private final MicroloanContractService contractService;
     private final TmmService               tmmService;
     private final RepaymentReminderScheduler reminderScheduler;
+    private final InsurancePricingService  insurancePricingService;
+    private final UserRepository           userRepository;
 
     // ── POST /api/microloans/test-reminders (admin only — for testing) ────────
     @PostMapping("/test-reminders")
@@ -79,7 +84,7 @@ public class MicroloanController {
         return ResponseEntity.ok(microloanService.getById(id));
     }
 
-    // Méthode principale utilisée par Angular pour soumettre une demande
+    // Main endpoint used by Angular to submit a loan request
     @PostMapping("/request")
     public ResponseEntity<?> submitRequest(@RequestBody MicroloanRequestDTO dto) {
         try {
@@ -102,7 +107,7 @@ public class MicroloanController {
     }
 
     // ══════════════════════════════════════════════════════════════════════════
-    // CLIENT — Modifier son propre microloan (seulement si PENDING)
+    // CLIENT — Update own microloan (only if PENDING)
     // ══════════════════════════════════════════════════════════════════════════
     @PutMapping("/{id}/my")
     public ResponseEntity<?> updateMyLoan(@PathVariable Long id,
@@ -116,7 +121,7 @@ public class MicroloanController {
             MicroloanResponseDTO updated = microloanService.updateMyLoan(id, dto, email);
             return ResponseEntity.ok(updated);
         } catch (IllegalStateException ex) {
-            // Loan n'est pas PENDING
+            // Loan is not PENDING
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("message", ex.getMessage()));
         } catch (IllegalArgumentException ex) {
@@ -128,7 +133,7 @@ public class MicroloanController {
     }
 
     // ══════════════════════════════════════════════════════════════════════════
-    // CLIENT — Supprimer son propre microloan (seulement si PENDING)
+    // CLIENT — Delete own microloan (only if PENDING)
     // ══════════════════════════════════════════════════════════════════════════
     @DeleteMapping("/{id}/my")
     public ResponseEntity<?> deleteMyLoan(@PathVariable Long id) {
@@ -141,7 +146,7 @@ public class MicroloanController {
             microloanService.deleteMyLoan(id, email);
             return ResponseEntity.noContent().build();
         } catch (IllegalStateException ex) {
-            // Loan n'est pas PENDING
+            // Loan is not PENDING
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("message", ex.getMessage()));
         } catch (Exception ex) {
@@ -156,6 +161,55 @@ public class MicroloanController {
             Double mdtRate       = Double.parseDouble(body.get("mdtRate").toString());
             Integer durationMonths = Integer.parseInt(body.get("durationMonths").toString());
             return ResponseEntity.ok(microloanService.approveLoan(id, mdtRate, durationMonths));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // GET /api/microloans/{id}/loan-context — returns existing loan info for admin approve modal
+    @GetMapping("/{id}/loan-context")
+    public ResponseEntity<?> getLoanContext(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(microloanService.getLoanContext(id));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // GET /api/microloans/{id}/insurance-pricing — estimates premium rate via DSO4 model
+    @GetMapping("/{id}/insurance-pricing")
+    public ResponseEntity<?> getInsurancePricing(@PathVariable Long id) {
+        try {
+            String email = currentEmail();
+            User user = email != null
+                    ? userRepository.findByEmail(email).orElse(null)
+                    : null;
+
+            var loan = microloanService.getById(id);
+
+            InsurancePricingService.InsuranceProfile profile = new InsurancePricingService.InsuranceProfile();
+            profile.loanAmount     = loan.getAmount();
+            profile.durationMonths = loan.getDurationMonths() != null ? loan.getDurationMonths() : 12;
+            profile.interestRate   = loan.getInterestRate() != null ? loan.getInterestRate() : 10.0;
+
+            if (user != null) {
+                profile.salary           = user.getSalary() != null ? user.getSalary() : 0;
+                profile.isMarried        = user.getMaritalStatus() != null
+                        && user.getMaritalStatus().name().equals("MARRIED");
+                profile.numberOfChildren = user.getNumberOfChildren() != null ? user.getNumberOfChildren() : 0;
+                profile.isOwner          = user.getHousingStatus() != null
+                        && user.getHousingStatus().name().equals("OWNER");
+                // Default age 35 (no birthDate field on User)
+                profile.age = 35;
+            } else {
+                profile.salary = 0; profile.age = 35;
+            }
+            profile.avgDebtRatio = profile.salary > 0
+                    ? (profile.loanAmount / profile.durationMonths) / profile.salary
+                    : 0.35;
+
+            InsurancePricingService.PricingResult result = insurancePricingService.price(profile);
+            return ResponseEntity.ok(result);
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }
@@ -236,10 +290,16 @@ public class MicroloanController {
     // ── POST calculate schedule server-side ───────────────────────────────────
     @PostMapping("/{id}/calculate-schedule")
     public ResponseEntity<?> calculateSchedule(@PathVariable Long id,
-                                                @RequestBody Map<String, String> body) {
+                                                @RequestBody Map<String, Object> body) {
         try {
-            String method = body.getOrDefault("repaymentMethod", "CONSTANT_ANNUITY");
-            return ResponseEntity.ok(microloanService.calculateSchedule(id, method));
+            String method = body.getOrDefault("repaymentMethod", "CONSTANT_ANNUITY").toString();
+            // Optional insurance premium override — passed by frontend after insurance is created
+            Double insurancePremiumOverride = null;
+            if (body.containsKey("insurancePremium")) {
+                Object val = body.get("insurancePremium");
+                if (val != null) insurancePremiumOverride = Double.parseDouble(val.toString());
+            }
+            return ResponseEntity.ok(microloanService.calculateSchedule(id, method, insurancePremiumOverride));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }
