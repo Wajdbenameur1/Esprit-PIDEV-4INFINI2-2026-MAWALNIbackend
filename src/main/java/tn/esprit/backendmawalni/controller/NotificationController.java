@@ -24,7 +24,7 @@ public class NotificationController {
     private final NotificationService notifService;
     private final UserRepository      userRepository;
 
-    // ── GET toutes les notifications ──────────────────────────────────────
+    // ── GET all notifications ──────────────────────────────────────────────
     @GetMapping
     public ResponseEntity<List<NotificationDTO>> getAll(
             @AuthenticationPrincipal UserDetails userDetails) {
@@ -37,7 +37,7 @@ public class NotificationController {
         );
     }
 
-    // ── GET non lues ──────────────────────────────────────────────────────
+    // ── GET unread ────────────────────────────────────────────────────────
     @GetMapping("/unread")
     public ResponseEntity<List<NotificationDTO>> getUnread(
             @AuthenticationPrincipal UserDetails userDetails) {
@@ -50,7 +50,7 @@ public class NotificationController {
         );
     }
 
-    // ── GET compteur non lues ─────────────────────────────────────────────
+    // ── GET unread count ──────────────────────────────────────────────────
     @GetMapping("/count")
     public ResponseEntity<Map<String, Long>> countUnread(
             @AuthenticationPrincipal UserDetails userDetails) {
@@ -59,7 +59,7 @@ public class NotificationController {
         return ResponseEntity.ok(Map.of("count", notifService.countUnread(userId)));
     }
 
-    // ── PUT marquer une comme lue ─────────────────────────────────────────
+    // ── PUT mark one as read ──────────────────────────────────────────────
     @PutMapping("/{id}/read")
     public ResponseEntity<Void> markRead(
             @PathVariable Long id,
@@ -70,7 +70,7 @@ public class NotificationController {
         return ResponseEntity.ok().build();
     }
 
-    // ── PUT tout marquer comme lu ─────────────────────────────────────────
+    // ── PUT mark all as read ──────────────────────────────────────────────
     @PutMapping("/read-all")
     public ResponseEntity<Void> markAllRead(
             @AuthenticationPrincipal UserDetails userDetails) {
@@ -80,7 +80,7 @@ public class NotificationController {
         return ResponseEntity.ok().build();
     }
 
-    // ─── Helper : résoudre l'userId depuis le token JWT ───────────────────
+    // ─── Helper: resolve userId from JWT token ────────────────────────────
     private Long resolveUserId(UserDetails userDetails) {
         if (userDetails == null) return null;
         return userRepository.findByEmail(userDetails.getUsername())
@@ -88,7 +88,7 @@ public class NotificationController {
                 .orElse(null);
     }
 
-    // ─── Conversion Notification → DTO (sans User imbriqué) ──────────────
+    // ─── Convert Notification → DTO (without nested User) ────────────────
     private NotificationDTO toDTO(Notification n) {
         NotificationDTO dto = new NotificationDTO();
         dto.setNotificationId(n.getNotificationId());
@@ -100,7 +100,7 @@ public class NotificationController {
         dto.setCreatedAt(n.getCreatedAt());
         dto.setEntityId(n.getEntityId());
         dto.setEntityType(n.getEntityType());
-        // Juste l'userId — pas l'entité User complète
+        // Just the userId — not the full User entity
         if (n.getUser() != null) {
             dto.setUserId(n.getUser().getUserId());
         }

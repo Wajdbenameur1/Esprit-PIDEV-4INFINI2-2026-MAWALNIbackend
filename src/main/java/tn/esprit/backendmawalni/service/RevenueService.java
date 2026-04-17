@@ -30,7 +30,7 @@ public class RevenueService {
                 .collect(Collectors.toList());
     }
 
-    // ─── GET ALL (entités) ───
+    // ─── GET ALL (entities) ───
     public List<Revenue> getAll() {
         return revenueRepository.findAll();
     }
@@ -42,7 +42,7 @@ public class RevenueService {
                 .orElse(null);
     }
 
-    // ─── GET BY ID (entité) ───
+    // ─── GET BY ID (entity) ───
     public Revenue getById(Long id) {
         return revenueRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Revenue not found with id: " + id));
@@ -91,12 +91,12 @@ public class RevenueService {
         return toDTO(revenueRepository.save(revenue));
     }
 
-    // ─── CREATE (entité brute) ───
+    // ─── CREATE (raw entity) ───
     public Revenue create(Revenue revenue) {
         return revenueRepository.save(revenue);
     }
 
-    // ─── UPDATE (entité brute) ───
+    // ─── UPDATE (raw entity) ───
     public Revenue update(Long id, Revenue revenueDetails) {
         Revenue revenue = getById(id);
         revenue.setSource(revenueDetails.getSource());

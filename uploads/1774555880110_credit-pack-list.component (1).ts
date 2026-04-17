@@ -27,18 +27,17 @@ export class CreditPackListComponent implements OnInit {
     this.packService.getAllPacks().subscribe({
       next: data => {
         this.packs = data;
-        // ← DEBUG : voir le vrai nom du champ ID dans la console
-        if (data.length > 0) console.log('Clés du premier pack:', Object.keys(data[0]), data[0]);
+        if (data.length > 0) console.log('Pack keys:', Object.keys(data[0]), data[0]);
         this.isLoading = false;
       },
       error: (err) => {
-        this.errorMessage = 'Erreur lors du chargement des packs.';
+        this.errorMessage = 'Error loading packs.';
         this.isLoading = false;
       }
     });
   }
 
-  // Récupère l'ID du pack peu importe le nom du champ (packId ou id)
+  // Retrieve pack ID regardless of field name (packId or id)
   private getId(pack: any): number {
     return pack.packId ?? pack.id;
   }
@@ -64,19 +63,19 @@ export class CreditPackListComponent implements OnInit {
     if (!this.packToDelete) return;
 
     const id = this.getId(this.packToDelete);
-    console.log('Suppression du pack ID:', id);
+    console.log('Deleting pack ID:', id);
 
     this.isDeleting = true;
     this.packService.deletePack(id).subscribe({
       next: () => {
-        // Recharge la liste complète depuis le backend après suppression
+        // Reload full list from backend after deletion
         this.packToDelete = null;
         this.isDeleting = false;
         this.loadPacks();
       },
       error: (err) => {
-        console.error('Erreur suppression:', err);
-        this.errorMessage = `Erreur (${err.status}) : ${err.error?.message || err.statusText}`;
+        console.error('Delete error:', err);
+        this.errorMessage = `Error (${err.status}): ${err.error?.message || err.statusText}`;
         this.isDeleting = false;
         this.packToDelete = null;
       }

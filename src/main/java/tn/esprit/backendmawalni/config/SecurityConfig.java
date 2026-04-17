@@ -69,6 +69,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/auth/google", "/api/auth/google-register", "/uploads/**").permitAll()
                         .requestMatchers("/client/payment/callback/**").permitAll()
                         .requestMatchers("/api/payment/paymee/webhook").permitAll()
+                        .requestMatchers("/ws/**").permitAll()
 
                         // ── Admin uniquement ──────────────────────────────
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

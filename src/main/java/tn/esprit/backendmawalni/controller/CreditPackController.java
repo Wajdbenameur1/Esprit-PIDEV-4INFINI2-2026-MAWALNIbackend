@@ -69,8 +69,8 @@ public class CreditPackController {
                     "formula", "", "minGuarantorAmount", minRequired,
                     "isGuarantorSufficient", false,
                     "warning", isSalary
-                            ? "Veuillez saisir le salaire mensuel du garant."
-                            : "Veuillez saisir la valeur du bien donné en garantie."
+                            ? "Please enter the guarantor's monthly salary."
+                            : "Please enter the value of the asset provided as collateral."
             ));
         }
 
@@ -85,7 +85,7 @@ public class CreditPackController {
                         "guarantorType", "SALARY", "formula", "",
                         "minGuarantorAmount", minRequired,
                         "isGuarantorSufficient", false,
-                        "warning", "Le ratio de ce pack n'est pas configuré."
+                        "warning", "The ratio for this pack is not configured."
                 ));
             }
             maxAmount = guarantorAmount * ratio * SALARY_MULTIPLIER;
@@ -98,7 +98,7 @@ public class CreditPackController {
         String warning = "";
         if (!isGuarantorSufficient) {
             warning = String.format(
-                    "Le montant du garant est insuffisant. Minimum requis : %.0f DT (déclaré : %.0f DT).",
+                    "Guarantor amount is insufficient. Minimum required: %.0f DT (declared: %.0f DT).",
                     minRequired, guarantorAmount
             );
         }
@@ -126,12 +126,12 @@ public class CreditPackController {
         CreditPack saved = packRepo.save(pack);
         saveFieldsAndDocs(saved, dto);
 
-        // ★ Notifier tous les clients qu'un nouveau pack est disponible
+        // ★ Notify all clients that a new pack is available
         try {
             notificationService.notifyAllClientsNewPack(
                     saved.getPackId(), saved.getName(), saved.getSector()
             );
-        } catch (Exception ignored) { /* ne pas bloquer la création */ }
+        } catch (Exception ignored) { /* do not block creation */ }
 
         return ResponseEntity.status(201).body(saved);
     }
@@ -151,7 +151,7 @@ public class CreditPackController {
             docRepo.deleteByPackId(id);
             saveFieldsAndDocs(updated, dto);
 
-            // ★ Notifier les clients que le pack a été mis à jour
+            // ★ Notify clients that the pack has been updated
             try {
                 notificationService.notifyPackUpdated(updated.getPackId(), updated.getName());
             } catch (Exception ignored) {}

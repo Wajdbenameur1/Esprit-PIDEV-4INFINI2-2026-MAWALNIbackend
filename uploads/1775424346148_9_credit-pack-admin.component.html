@@ -1,18 +1,18 @@
 <!-- credit-pack-admin.component.html -->
 
 <div class="container mt-4">
-  <h2>Création Credit Pack (Admin)</h2>
+  <h2>Create Credit Pack (Admin)</h2>
 
   <form [formGroup]="packForm" (ngSubmit)="submitPack()">
 
-    <!-- ══ CHAMPS STATIQUES ═══════════════════════════════════════════════ -->
+    <!-- ══ STATIC FIELDS ══════════════════════════════════════════════════ -->
     <div *ngFor="let field of staticFields" class="mb-3">
       <label class="form-label fw-bold">
         {{ field.label }}
         <span class="text-danger" *ngIf="field.validators?.length">*</span>
       </label>
 
-      <!-- Champ texte normal -->
+      <!-- Text field -->
       <input
         *ngIf="field.type === 'text'"
         type="text"
@@ -35,7 +35,7 @@
         </span>
       </div>
 
-      <!-- ★ NOUVEAU : Montant minimum garant -->
+      <!-- Minimum guarantor amount -->
       <div *ngIf="field.type === 'number'" class="input-group">
         <input
           type="number"
@@ -47,57 +47,57 @@
         <span class="input-group-text">DT</span>
       </div>
 
-      <!-- Hint explicatif -->
+      <!-- Hint -->
       <small *ngIf="getHint(field.key)" class="text-muted d-block mt-1">
         💡 {{ getHint(field.key) }}
       </small>
 
-      <!-- Erreurs de validation -->
+      <!-- Validation errors -->
       <div *ngIf="packForm.get(field.key)?.invalid && packForm.get(field.key)?.touched" class="text-danger mt-1 small">
-        <span *ngIf="packForm.get(field.key)?.errors?.['required']">{{ field.label }} est obligatoire.</span>
+        <span *ngIf="packForm.get(field.key)?.errors?.['required']">{{ field.label }} is required.</span>
         <span *ngIf="packForm.get(field.key)?.errors?.['minlength'] || packForm.get(field.key)?.errors?.['maxlength']">
-          Doit contenir entre
+          Must be between
           {{ packForm.get(field.key)?.errors?.['minlength']?.['requiredLength'] || 0 }}
-          et
+          and
           {{ packForm.get(field.key)?.errors?.['maxlength']?.['requiredLength'] || 0 }}
-          caractères.
+          characters.
         </span>
         <span *ngIf="packForm.get(field.key)?.errors?.['min'] || packForm.get(field.key)?.errors?.['max']">
-          <ng-container *ngIf="field.key === 'maxRatioOnSalary'">Le ratio doit être entre 0 et 1.</ng-container>
-          <ng-container *ngIf="field.key === 'minGuarantorAmount'">Le montant doit être ≥ 0.</ng-container>
+          <ng-container *ngIf="field.key === 'maxRatioOnSalary'">Ratio must be between 0 and 1.</ng-container>
+          <ng-container *ngIf="field.key === 'minGuarantorAmount'">Amount must be ≥ 0.</ng-container>
         </span>
         <span *ngIf="packForm.get('name')?.errors?.['nameTaken']" class="text-danger">
-          Ce nom de pack est déjà utilisé.
+          This pack name is already in use.
         </span>
       </div>
     </div>
 
-    <!-- ══ APERÇU FORMULE ═════════════════════════════════════════════════ -->
+    <!-- ══ FORMULA PREVIEW ════════════════════════════════════════════════ -->
     <div class="alert alert-info d-flex gap-3 align-items-start mb-4" style="font-size:13px;">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0c63e4" stroke-width="2" style="flex-shrink:0;margin-top:1px">
         <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
       </svg>
       <div>
-        <strong>Formule de calcul du montant maximum client :</strong><br>
-        <code>Montant max = Montant garant × {{ (packForm.get('maxRatioOnSalary')?.value * 100 | number:'1.0-0') || '?' }}%</code>
+        <strong>Maximum client amount formula:</strong><br>
+        <code>Max amount = Guarantor amount × {{ (packForm.get('maxRatioOnSalary')?.value * 100 | number:'1.0-0') || '?' }}%</code>
         <span *ngIf="packForm.get('minGuarantorAmount')?.value > 0">
-          &nbsp;— Garant minimum requis : <strong>{{ packForm.get('minGuarantorAmount')?.value | number:'1.0-0' }} DT</strong>
+          &nbsp;— Minimum guarantor required: <strong>{{ packForm.get('minGuarantorAmount')?.value | number:'1.0-0' }} DT</strong>
         </span>
         <br>
         <small class="text-muted">
-          Exemple : garant de 20 000 DT × {{ (packForm.get('maxRatioOnSalary')?.value * 100 | number:'1.0-0') || '?' }}%
-          = <strong>{{ ((packForm.get('maxRatioOnSalary')?.value || 0) * 20000) | number:'1.0-0' }} DT</strong> accordables.
+          Example: guarantor of 20,000 DT × {{ (packForm.get('maxRatioOnSalary')?.value * 100 | number:'1.0-0') || '?' }}%
+          = <strong>{{ ((packForm.get('maxRatioOnSalary')?.value || 0) * 20000) | number:'1.0-0' }} DT</strong> approvable.
         </small>
       </div>
     </div>
 
     <hr class="my-4">
 
-    <!-- ══ CHAMPS DYNAMIQUES CLIENT ═══════════════════════════════════════ -->
-    <h4>Champs à remplir par le client</h4>
+    <!-- ══ DYNAMIC CLIENT FIELDS ══════════════════════════════════════════ -->
+    <h4>Fields to be filled by the client</h4>
     <p class="text-muted small">
-      Le champ <strong>"Montant du garant"</strong> est toujours présent (ajouté automatiquement).
-      Cochez ici les informations supplémentaires à demander au client.
+      The <strong>"Guarantor amount"</strong> field is always present (added automatically).
+      Check here the additional information to request from the client.
     </p>
     <div class="row g-3">
       <div class="col-md-6" *ngFor="let field of basicFields">
@@ -111,11 +111,11 @@
 
     <hr class="my-4">
 
-    <!-- ══ DOCUMENTS REQUIS ═══════════════════════════════════════════════ -->
-    <h4>Documents requis</h4>
+    <!-- ══ REQUIRED DOCUMENTS ════════════════════════════════════════════ -->
+    <h4>Required documents</h4>
     <p class="text-muted small">
-      Le justificatif garant est toujours demandé (ajouté automatiquement).
-      Cochez les documents supplémentaires du dossier client.
+      The guarantor proof is always requested (added automatically).
+      Check the additional documents for the client file.
     </p>
     <div class="row g-3">
       <div class="col-md-6" *ngFor="let doc of documentFields">
@@ -127,18 +127,18 @@
       </div>
     </div>
 
-    <!-- Erreur aucun champ/document -->
+    <!-- No field/document selected error -->
     <div *ngIf="selectedFields.invalid && selectedFields.touched" class="alert alert-danger mt-3">
-      Vous devez sélectionner au moins un champ ou un document.
+      You must select at least one field or document.
     </div>
 
     <hr class="my-4">
 
-    <!-- ══ BOUTON SOUMETTRE ═══════════════════════════════════════════════ -->
+    <!-- ══ SUBMIT BUTTON ══════════════════════════════════════════════════ -->
     <button class="btn btn-primary btn-lg" type="submit"
             [disabled]="packForm.invalid || isSubmitting">
       <span *ngIf="isSubmitting" class="spinner-border spinner-border-sm me-2"></span>
-      {{ isSubmitting ? 'Création en cours...' : 'Créer le pack' }}
+      {{ isSubmitting ? 'Creating...' : 'Create pack' }}
     </button>
   </form>
 

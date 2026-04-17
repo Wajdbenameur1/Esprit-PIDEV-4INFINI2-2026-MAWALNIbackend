@@ -17,32 +17,32 @@ import java.util.stream.Stream;
 
 /**
  * ════════════════════════════════════════════════════════════════════
- *  MOTEUR D'ANALYSE FINANCIÈRE
+ *  FINANCIAL ANALYSIS ENGINE
  * ════════════════════════════════════════════════════════════════════
  *
- *  Sources de données utilisées :
+ *  Data sources used:
  *   • FinancialSnapshot  : totalRevenue, totalExpenses, cashFlow, debtRatio, snapshotDate
  *   • Project.dynamicFields (JSON) : guarantorSalary, calculatedMaxAmount,
- *                                    monthlyPayment, durationMonths (stockés lors du submit)
+ *                                    monthlyPayment, durationMonths (stored at submit)
  *   • Revenue[]  : source, amount, recurring, date
  *   • Expenses[] : category, amount, recurring, date
  *
  * ────────────────────────────────────────────────────────────────────
- *  FORMULES MÉTIER
+ *  BUSINESS FORMULAS
  * ────────────────────────────────────────────────────────────────────
  *
  *  1. cashFlow             = totalRevenue − totalExpenses
- *  2. debtRatio (%)        = (mensualité / revenu_mensuel) × 100          [seuil 33%]
- *  3. coverageRatio        = revenu_mensuel / mensualité                  [objectif ≥ 3×]
- *  4. savingsRate (%)      = (cashFlow / totalRevenue) × 100              [objectif ≥ 20%]
+ *  2. debtRatio (%)        = (monthly payment / monthly revenue) × 100   [threshold 33%]
+ *  3. coverageRatio        = monthly revenue / monthly payment            [target ≥ 3×]
+ *  4. savingsRate (%)      = (cashFlow / totalRevenue) × 100              [target ≥ 20%]
  *  5. expenseRatio (%)     = (totalExpenses / totalRevenue) × 100
- *  6. burnRate             = totalExpenses / nbMoisPériode
- *  7. runway (mois)        = cashFlow / burnRate                          [objectif ≥ 6 mois]
- *  8. remainingCapacity    = (0.33 × revenu_mensuel) − mensualité        [> 0 = marge]
- *  9. guarantorEffort (%)  = (mensualité / salaire_garant) × 100         [seuil 33%]
- * 10. healthScore (0-100)  = score composite pondéré
- * 11. Tableau amortissement: M × [(1+r)^n − (1+r)^k] / [(1+r)^n − 1]
- * 12. Projection 12 mois  : moy_rev − moy_dep − mensualité par mois
+ *  6. burnRate             = totalExpenses / nbMonthsPeriod
+ *  7. runway (months)      = cashFlow / burnRate                          [target ≥ 6 months]
+ *  8. remainingCapacity    = (0.33 × monthly revenue) − monthly payment  [> 0 = margin]
+ *  9. guarantorEffort (%)  = (monthly payment / guarantor salary) × 100  [threshold 33%]
+ * 10. healthScore (0-100)  = weighted composite score
+ * 11. Amortization table   : M × [(1+r)^n − (1+r)^k] / [(1+r)^n − 1]
+ * 12. 12-month projection  : avg_rev − avg_exp − monthly payment per month
  */
 @Service
 @RequiredArgsConstructor
@@ -62,7 +62,7 @@ public class FinancialSnapshotService {
 
         FinancialReportDTO report = buildReport(project, revenues, expenses);
 
-        // Sauvegarder dans l'entité FinancialSnapshot (ses 5 champs calculés)
+        // Save in FinancialSnapshot entity (its 5 computed fields)
         FinancialSnapshot snap = new FinancialSnapshot();
         snap.setTotalRevenue(report.getTotalRevenue());
         snap.setTotalExpenses(report.getTotalExpenses());
@@ -76,7 +76,7 @@ public class FinancialSnapshotService {
         return report;
     }
 
-    // ─── Calcul temps réel (sans sauvegarde) ─────────────────────────────
+    // ─── Real-time computation (no save) ─────────────────────────────────
     public FinancialReportDTO computeLive(Long projectId) {
         Project project = requireProject(projectId);
         return buildReport(
@@ -106,7 +106,7 @@ public class FinancialSnapshotService {
                         dto.setProjectId(snap.getProject().getProjectId());
                         dto.setProjectName(snap.getProject().getProjectName());
                     }
-                    // Recalculer savingsRate et coverageRatio depuis les données stockées
+                    // Recompute savingsRate and coverageRatio from stored data
                     if (snap.getTotalRevenue() != null && snap.getTotalRevenue() > 0) {
                         dto.setSavingsRate(r2((snap.getCashFlow() / snap.getTotalRevenue()) * 100));
                     }
@@ -128,8 +128,8 @@ public class FinancialSnapshotService {
         if (project.getCreditPack() != null) r.setPackName(project.getCreditPack().getName());
         r.setSnapshotDate(LocalDate.now());
 
-        // ── Lire les données financières depuis dynamicFields JSON ─────────
-        // Ces champs sont stockés par ProjectService lors de la soumission :
+        // ── Read financial data from dynamicFields JSON ───────────────────
+        // These fields are stored by ProjectService at submission time:
         // { "guarantorSalary": 2000, "monthlyPayment": 450.5,
         //   "calculatedMaxAmount": 36000, "durationMonths": 24, "annualRate": 8.0, ... }
         Map<String, Object> df = parseDynamicFields(project.getDynamicFields());
@@ -138,7 +138,7 @@ public class FinancialSnapshotService {
         double creditAmount  = getDouble(df, "calculatedMaxAmount");
         double guarantorSal  = getDouble(df, "guarantorSalary");
         int    creditMonths  = getInt(df, "durationMonths", 24);
-        // annualRate stocké en % (ex: 8.0 pour 8%) → convertir en décimal
+        // annualRate stored as % (e.g. 8.0 for 8%) → convert to decimal
         double annualRatePct = getDouble(df, "annualRate");
         double annualRate    = annualRatePct > 1 ? annualRatePct / 100.0 : annualRatePct;
         if (annualRate <= 0) annualRate = guessAnnualRate(creditMonths);
@@ -162,24 +162,24 @@ public class FinancialSnapshotService {
         r.setMonthlyExpenses(r2(monthlyExp));
         r.setPeriodMonths(periodMonths);
 
-        // ── 2. Cash Flow = revenus − dépenses ────────────────────────────
+        // ── 2. Cash Flow = revenues − expenses ───────────────────────────
         double cashFlow = totalRevenue - totalExpenses;
         r.setCashFlow(r2(cashFlow));
 
-        // ── 3. Taux d'endettement = mensualité / rev_mensuel × 100 ───────
+        // ── 3. Debt ratio = monthly payment / monthly revenue × 100 ─────
         double debtRatio = (creditMonthly > 0 && monthlyRev > 0)
                 ? (creditMonthly / monthlyRev) * 100 : 0;
         r.setDebtRatio(r2(debtRatio));
 
-        // ── 4. Couverture mensualité = rev_mensuel / mensualité ───────────
+        // ── 4. Coverage ratio = monthly revenue / monthly payment ────────
         double coverage = creditMonthly > 0 ? monthlyRev / creditMonthly : 0;
         r.setCoverageRatio(r2(coverage));
 
-        // ── 5. Taux d'épargne = cashFlow / totalRevenue × 100 ────────────
+        // ── 5. Savings rate = cashFlow / totalRevenue × 100 ─────────────
         double savingsRate = totalRevenue > 0 ? (cashFlow / totalRevenue) * 100 : 0;
         r.setSavingsRate(r2(savingsRate));
 
-        // ── 6. Ratio dépenses / revenus ───────────────────────────────────
+        // ── 6. Expense / revenue ratio ────────────────────────────────────
         r.setExpenseRatio(r2(totalRevenue > 0 ? (totalExpenses / totalRevenue) * 100 : 0));
 
         // ── 7. Burn rate & Runway ─────────────────────────────────────────
@@ -188,15 +188,15 @@ public class FinancialSnapshotService {
         r.setBurnRate(r2(burnRate));
         r.setRunway(r2(runway));
 
-        // ── 8. Capacité résiduelle = 33%×rev_mensuel − mensualité ────────
+        // ── 8. Remaining capacity = 33%×monthly revenue − monthly payment ─
         r.setRemainingRepaymentCapacity(r2(0.33 * monthlyRev - creditMonthly));
 
-        // ── 9. Taux d'effort garant = mensualité / salaire_garant × 100 ──
+        // ── 9. Guarantor effort rate = monthly payment / guarantor salary × 100 ─
         double guarantorEffort = (creditMonthly > 0 && guarantorSal > 0)
                 ? (creditMonthly / guarantorSal) * 100 : 0;
         r.setGuarantorEffortRate(r2(guarantorEffort));
 
-        // ── 10. Capital restant dû estimé (mois écoulés = 0 par défaut) ──
+        // ── 10. Estimated remaining balance (elapsed months = 0 by default) ─
         r.setEstimatedRemainingBalance(r2(
                 computeRemainingBalance(creditAmount, annualRate, creditMonths, 0)
         ));
@@ -204,10 +204,10 @@ public class FinancialSnapshotService {
         // ── 11. Tableau d'amortissement complet ───────────────────────────
         r.setAmortizationTable(buildAmortTable(creditAmount, annualRate, creditMonths, creditMonthly));
 
-        // ── 12. Score de santé financière 0–100 ───────────────────────────
+        // ── 12. Financial health score 0–100 ─────────────────────────────
         r.setHealthScore(computeHealthScore(debtRatio, savingsRate, coverage, cashFlow));
 
-        // ── 13. Répartition catégories / sources ──────────────────────────
+        // ── 13. Category / source breakdown ──────────────────────────────
         r.setExpensesByCategory(expenses.stream().collect(
                 Collectors.groupingBy(Expenses::getCategory,
                         Collectors.summingDouble(Expenses::getAmount))));
@@ -215,13 +215,13 @@ public class FinancialSnapshotService {
                 Collectors.groupingBy(Revenue::getSource,
                         Collectors.summingDouble(Revenue::getAmount))));
 
-        // ── 14. Évolution mensuelle (historique réel) ─────────────────────
+        // ── 14. Monthly evolution (actual history) ────────────────────────
         r.setMonthlyEvolution(buildMonthlyEvolution(revenues, expenses));
 
         // ── 15. Projection cash flow 12 mois ─────────────────────────────
         r.setCashFlowProjection(buildProjection(monthlyRev, monthlyExp, creditMonthly, 12));
 
-        // ── 16. Récurrence ────────────────────────────────────────────────
+        // ── 16. Recurrence ────────────────────────────────────────────────
         double recExp = expenses.stream()
                 .filter(e -> Boolean.TRUE.equals(e.getRecurring()))
                 .mapToDouble(Expenses::getAmount).sum();
@@ -233,7 +233,7 @@ public class FinancialSnapshotService {
         r.setRecurringExpenseAmount(r2(recExp));
         r.setRecurringRevenueAmount(r2(recRev));
 
-        // ── 17. Coût total et intérêts crédit ────────────────────────────
+        // ── 17. Total credit cost and interest ───────────────────────────
         double totalPaid     = creditMonthly * creditMonths;
         double totalInterest = Math.max(0, totalPaid - creditAmount);
         r.setTotalCreditCost(r2(totalPaid));
@@ -246,7 +246,7 @@ public class FinancialSnapshotService {
         return r;
     }
 
-    // ─── Tableau d'amortissement (annuité constante) ──────────────────────
+    // ─── Amortization table (constant annuity) ───────────────────────────
     private List<FinancialReportDTO.AmortRow> buildAmortTable(
             double principal, double annualRate, int months, double monthly) {
 
@@ -254,11 +254,11 @@ public class FinancialSnapshotService {
         if (principal <= 0 || months <= 0) return rows;
 
         double r = annualRate / 12.0;
-        // Recalculer la mensualité si non fournie
+        // Recompute monthly payment if not provided
         if (monthly <= 0 && r > 0) {
             monthly = principal * (r * Math.pow(1 + r, months)) / (Math.pow(1 + r, months) - 1);
         } else if (monthly <= 0) {
-            monthly = principal / months; // sans intérêts
+            monthly = principal / months; // no interest
         }
 
         double balance = principal;
@@ -278,7 +278,7 @@ public class FinancialSnapshotService {
         return rows;
     }
 
-    // ─── Capital restant dû à l'échéance k ────────────────────────────────
+    // ─── Remaining balance at period k ───────────────────────────────────
     private double computeRemainingBalance(double P, double annualRate, int n, int k) {
         if (P <= 0 || n <= 0) return 0;
         double r = annualRate / 12.0;
@@ -286,7 +286,7 @@ public class FinancialSnapshotService {
         return P * (Math.pow(1 + r, n) - Math.pow(1 + r, k)) / (Math.pow(1 + r, n) - 1);
     }
 
-    // ─── Évolution mensuelle réelle ────────────────────────────────────────
+    // ─── Actual monthly evolution ─────────────────────────────────────────
     private List<FinancialReportDTO.MonthPoint> buildMonthlyEvolution(
             List<Revenue> revenues, List<Expenses> expenses) {
 
@@ -337,7 +337,7 @@ public class FinancialSnapshotService {
         return pts;
     }
 
-    // ─── Score de santé 0–100 (100 = parfait) ────────────────────────────
+    // ─── Health score 0–100 (100 = perfect) ──────────────────────────────
     private int computeHealthScore(double debtRatio, double savingsRate,
                                    double coverage, double cashFlow) {
         int score = 100;
@@ -364,24 +364,24 @@ public class FinancialSnapshotService {
     private List<FinancialReportDTO.Alert> buildAlerts(FinancialReportDTO r) {
         List<FinancialReportDTO.Alert> list = new ArrayList<>();
         if (r.getCashFlow() != null && r.getCashFlow() < 0)
-            list.add(alert("CRITICAL", "Cash flow négatif",
-                    String.format("Déficit de %.0f DT : les dépenses dépassent les revenus.", Math.abs(r.getCashFlow()))));
+            list.add(alert("CRITICAL", "Negative cash flow",
+                    String.format("Deficit of %.0f DT: expenses exceed revenues.", Math.abs(r.getCashFlow()))));
         if (r.getDebtRatio() != null && r.getDebtRatio() > 50)
-            list.add(alert("CRITICAL", "Surendettement",
-                    String.format("Taux d'endettement de %.1f%% — largement au-dessus du seuil bancaire de 33%%.", r.getDebtRatio())));
+            list.add(alert("CRITICAL", "Over-indebtedness",
+                    String.format("Debt ratio of %.1f%% — well above the banking threshold of 33%%.", r.getDebtRatio())));
         else if (r.getDebtRatio() != null && r.getDebtRatio() > 33)
-            list.add(alert("WARNING", "Endettement élevé",
-                    String.format("Taux de %.1f%% dépasse le seuil prudentiel de 33%%.", r.getDebtRatio())));
+            list.add(alert("WARNING", "High debt ratio",
+                    String.format("Ratio of %.1f%% exceeds the prudential threshold of 33%%.", r.getDebtRatio())));
         if (r.getCoverageRatio() != null && r.getCoverageRatio() < 1
                 && r.getCreditMonthlyPayment() != null && r.getCreditMonthlyPayment() > 0)
-            list.add(alert("CRITICAL", "Couverture insuffisante",
-                    "Les revenus mensuels ne couvrent pas la mensualité du crédit."));
+            list.add(alert("CRITICAL", "Insufficient coverage",
+                    "Monthly revenues do not cover the credit monthly payment."));
         if (r.getGuarantorEffortRate() != null && r.getGuarantorEffortRate() > 33)
-            list.add(alert("WARNING", "Taux d'effort garant élevé",
-                    String.format("Le garant consacre %.1f%% de son salaire au remboursement (max : 33%%).", r.getGuarantorEffortRate())));
+            list.add(alert("WARNING", "High guarantor effort rate",
+                    String.format("The guarantor allocates %.1f%% of their salary to repayment (max: 33%%).", r.getGuarantorEffortRate())));
         if (r.getRunway() != null && r.getRunway() < 3 && r.getCashFlow() != null && r.getCashFlow() > 0)
-            list.add(alert("INFO", "Réserve de trésorerie faible",
-                    String.format("%.1f mois de trésorerie disponible. Objectif : ≥ 6 mois.", r.getRunway())));
+            list.add(alert("INFO", "Low cash reserve",
+                    String.format("%.1f months of available cash. Target: ≥ 6 months.", r.getRunway())));
         return list;
     }
 
@@ -402,21 +402,21 @@ public class FinancialSnapshotService {
         double run      = r.getRunway()        != null ? r.getRunway()        : 0;
 
         if (debt > 33)
-            list.add(String.format("Votre taux d'endettement est de %.1f%%. Envisagez d'allonger la durée du crédit ou d'augmenter les revenus.", debt));
+            list.add(String.format("Your debt ratio is %.1f%%. Consider extending the credit term or increasing revenues.", debt));
         if (savings < 10)
-            list.add(String.format("Taux d'épargne de %.1f%% insuffisant. Ciblez 20%% minimum en réduisant les dépenses non essentielles.", savings));
+            list.add(String.format("Savings rate of %.1f%% is insufficient. Target a minimum of 20%% by reducing non-essential expenses.", savings));
         if (cap < 0)
-            list.add("Votre capacité de remboursement est saturée. Évitez tout nouveau crédit dans l'immédiat.");
+            list.add("Your repayment capacity is saturated. Avoid any new credit for now.");
         else if (cap > 0 && r.getCreditMonthlyPayment() != null && r.getCreditMonthlyPayment() > 0)
-            list.add(String.format("Capacité de remboursement résiduelle de %.0f DT/mois. Une marge existe pour d'éventuels projets complémentaires.", cap));
+            list.add(String.format("Remaining repayment capacity of %.0f DT/month. There is room for potential additional projects.", cap));
         if (cf < 0)
-            list.add("Cash flow négatif : analysez en priorité vos postes de dépenses les plus importants.");
+            list.add("Negative cash flow: prioritize reviewing your largest expense categories.");
         if (recExp > 70)
-            list.add(String.format("%.0f%% de vos dépenses sont fixes. Cherchez à diversifier pour plus de flexibilité budgétaire.", recExp));
+            list.add(String.format("%.0f%% of your expenses are fixed. Look to diversify for greater budget flexibility.", recExp));
         if (run < 3 && cf > 0)
-            list.add("Constituez un fonds d'urgence d'au moins 3 à 6 mois de charges pour absorber les imprévus.");
+            list.add("Build an emergency fund of at least 3 to 6 months of expenses to absorb unexpected costs.");
         if (list.isEmpty())
-            list.add("Votre situation financière est saine. Continuez à surveiller vos ratios et à épargner régulièrement.");
+            list.add("Your financial situation is healthy. Keep monitoring your ratios and saving regularly.");
         return list;
     }
 
@@ -425,9 +425,9 @@ public class FinancialSnapshotService {
     // ════════════════════════════════════════════════════════════════════
 
     /**
-     * Parse le JSON stocké dans project.dynamicFields.
-     * Contient : guarantorSalary, monthlyPayment, calculatedMaxAmount,
-     *            durationMonths, annualRate, effortRate, etc.
+     * Parses the JSON stored in project.dynamicFields.
+     * Contains: guarantorSalary, monthlyPayment, calculatedMaxAmount,
+     *           durationMonths, annualRate, effortRate, etc.
      */
     private Map<String, Object> parseDynamicFields(String json) {
         if (json == null || json.isBlank()) return Collections.emptyMap();
@@ -472,7 +472,7 @@ public class FinancialSnapshotService {
                 : (int) Math.max(1, ChronoUnit.MONTHS.between(minDate.get(), LocalDate.now()) + 1);
     }
 
-    /** Taux annuel estimé selon la durée (cohérent avec CreditPackController) */
+    /** Estimated annual rate based on duration (consistent with CreditPackController) */
     private double guessAnnualRate(int months) {
         if (months <= 12) return 0.06;
         if (months <= 24) return 0.08;
@@ -484,6 +484,6 @@ public class FinancialSnapshotService {
 
     private Project requireProject(Long id) {
         return projectRepo.findById(id)
-                .orElseThrow(() -> new RuntimeException("Projet introuvable : " + id));
+                .orElseThrow(() -> new RuntimeException("Project not found: " + id));
     }
 }
