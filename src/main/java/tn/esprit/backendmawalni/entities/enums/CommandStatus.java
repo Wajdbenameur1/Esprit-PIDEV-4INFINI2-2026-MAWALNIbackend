@@ -2,6 +2,7 @@ package tn.esprit.backendmawalni.entities.enums;
 
 public enum CommandStatus {
     PENDING,
-    COMPLETED,
+    CONFIRMED,
+    PAID,
     CANCELLED
 }

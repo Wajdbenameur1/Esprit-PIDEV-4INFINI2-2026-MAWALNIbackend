@@ -2,18 +2,25 @@ package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import tn.esprit.backendmawalni.dto.EarlyWithdrawalAdminResponseDTO;
 import tn.esprit.backendmawalni.dto.EarlyWithdrawalRequestDTO;
 import tn.esprit.backendmawalni.dto.EarlyWithdrawalResponseDTO;
-import tn.esprit.backendmawalni.dto.EarlyWithdrawalAdminResponseDTO;
-import tn.esprit.backendmawalni.entities.*;
+import tn.esprit.backendmawalni.entities.BlockedAccount;
+import tn.esprit.backendmawalni.entities.EarlyWithdrawal;
+import tn.esprit.backendmawalni.entities.Expenses;
+import tn.esprit.backendmawalni.entities.Project;
+import tn.esprit.backendmawalni.entities.Revenue;
+import tn.esprit.backendmawalni.entities.RiskAssessment;
+import tn.esprit.backendmawalni.entities.User;
+import tn.esprit.backendmawalni.entities.enums.BlockedAccountProductType;
 import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
 import tn.esprit.backendmawalni.repository.BlockedAccountRepository;
 import tn.esprit.backendmawalni.repository.EarlyWithdrawalRepository;
 import tn.esprit.backendmawalni.repository.RiskAssessmentRepository;
-import tn.esprit.backendmawalni.service.RevenueService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
@@ -60,67 +67,150 @@ public class EarlyWithdrawalService {
         return repo.findAll().stream().map(this::toAdminDTO).toList();
     }
 
-    // CREATE (OneToOne: blockedAccount can have only one earlyWithdrawal)
+    private boolean isShortTerm(BlockedAccount ba) {
+        return ba.getProductType() == BlockedAccountProductType.EPARGNE_FIXE;
+    }
+
+    private int calculateElapsedYears(LocalDateTime startDate, LocalDateTime withdrawalDate) {
+        if (startDate == null || withdrawalDate == null) {
+            return 0;
+        }
+
+        int years = (int) ChronoUnit.YEARS.between(
+                startDate.toLocalDate(),
+                withdrawalDate.toLocalDate()
+        );
+
+        return Math.max(years, 0);
+    }
+
+    private double calculateShortTermRefund(BlockedAccount ba) {
+        return ba.getAmount() != null ? ba.getAmount() : 0.0;
+    }
+
+    private double calculateLongTermRefund(BlockedAccount ba, int elapsedYears) {
+        if (ba.getAmount() == null) {
+            return 0.0;
+        }
+
+        if (elapsedYears <= 0 || ba.getInterestRate() == null) {
+            return ba.getAmount();
+        }
+
+        double annualRate = ba.getInterestRate() / 100.0;
+        double grossAmount = ba.getAmount() * Math.pow(1 + annualRate, elapsedYears);
+        double earnedInterest = grossAmount - ba.getAmount();
+
+        double penaltyRate = ba.getPenaltyRate() != null ? ba.getPenaltyRate() : 30.0;
+        double netInterest = earnedInterest * (1 - penaltyRate / 100.0);
+
+        return ba.getAmount() + netInterest;
+    }
+
     public EarlyWithdrawalResponseDTO add(Long blockedAccountId, EarlyWithdrawalRequestDTO dto) {
 
         BlockedAccount ba = blockedRepo.findById(blockedAccountId)
                 .orElseThrow(() -> new IllegalArgumentException("BlockedAccount not found"));
 
-
         if (ba.getStatus() != BlockedAccountStatus.ACTIVE) {
             throw new IllegalStateException("Early withdrawal is allowed only for ACTIVE blocked accounts");
         }
 
-        // if already exists -> throw
         EarlyWithdrawal existing = repo.findByBlockedAccount_BlockedAccountId(blockedAccountId);
         if (existing != null) {
             throw new IllegalStateException("EarlyWithdrawal already exists for this BlockedAccount");
         }
 
+        LocalDateTime withdrawalDate = dto.getWithdrawalDate() != null
+                ? dto.getWithdrawalDate()
+                : LocalDateTime.now();
+
+        int elapsedYears = calculateElapsedYears(ba.getStartDate(), withdrawalDate);
+
+        double refundedAmount;
+        double appliedInterestRate;
+
+        if (isShortTerm(ba)) {
+            refundedAmount = calculateShortTermRefund(ba);
+            appliedInterestRate = 0.0;
+        } else {
+            refundedAmount = calculateLongTermRefund(ba, elapsedYears);
+            appliedInterestRate = elapsedYears > 0 && ba.getInterestRate() != null
+                    ? ba.getInterestRate()
+                    : 0.0;
+        }
+
         EarlyWithdrawal ew = new EarlyWithdrawal();
         ew.setBlockedAccount(ba);
-        ew.setRefundedAmount(dto.getRefundedAmount());
-        ew.setAppliedInterestRate(dto.getAppliedInterestRate());
-        ew.setWithdrawalDate(dto.getWithdrawalDate() != null ? dto.getWithdrawalDate() : LocalDateTime.now());
+        ew.setRefundedAmount(refundedAmount);
+        ew.setAppliedInterestRate(appliedInterestRate);
+        ew.setWithdrawalDate(withdrawalDate);
 
         EarlyWithdrawal saved = repo.save(ew);
 
-
+        ba.setRefundedAmount(refundedAmount);
+        ba.setElapsedYearsAtWithdrawal(elapsedYears);
         ba.setStatus(BlockedAccountStatus.WITHDRAWN_EARLY);
         blockedRepo.save(ba);
 
         return toDTO(saved);
     }
 
-    // READ ALL
     public List<EarlyWithdrawalResponseDTO> getAll() {
         return repo.findAll().stream().map(this::toDTO).toList();
     }
 
-    // READ ONE
     public EarlyWithdrawalResponseDTO getById(Long id) {
         return repo.findById(id).map(this::toDTO).orElse(null);
     }
 
-    // READ BY blockedAccount
     public EarlyWithdrawalResponseDTO getByBlockedAccount(Long blockedAccountId) {
         EarlyWithdrawal ew = repo.findByBlockedAccount_BlockedAccountId(blockedAccountId);
         return ew != null ? toDTO(ew) : null;
     }
 
-    // UPDATE
     public EarlyWithdrawalResponseDTO update(Long id, EarlyWithdrawalRequestDTO dto) {
         EarlyWithdrawal ew = repo.findById(id).orElse(null);
         if (ew == null) return null;
 
-        ew.setRefundedAmount(dto.getRefundedAmount());
-        ew.setAppliedInterestRate(dto.getAppliedInterestRate());
-        ew.setWithdrawalDate(dto.getWithdrawalDate() != null ? dto.getWithdrawalDate() : ew.getWithdrawalDate());
+        BlockedAccount ba = ew.getBlockedAccount();
+        if (ba == null) {
+            throw new IllegalStateException("Blocked account not found for this early withdrawal");
+        }
 
-        return toDTO(repo.save(ew));
+        LocalDateTime withdrawalDate = dto.getWithdrawalDate() != null
+                ? dto.getWithdrawalDate()
+                : ew.getWithdrawalDate();
+
+        int elapsedYears = calculateElapsedYears(ba.getStartDate(), withdrawalDate);
+
+        double refundedAmount;
+        double appliedInterestRate;
+
+        if (isShortTerm(ba)) {
+            refundedAmount = calculateShortTermRefund(ba);
+            appliedInterestRate = 0.0;
+        } else {
+            refundedAmount = calculateLongTermRefund(ba, elapsedYears);
+            appliedInterestRate = elapsedYears > 0 && ba.getInterestRate() != null
+                    ? ba.getInterestRate()
+                    : 0.0;
+        }
+
+        ew.setRefundedAmount(refundedAmount);
+        ew.setAppliedInterestRate(appliedInterestRate);
+        ew.setWithdrawalDate(withdrawalDate);
+
+        EarlyWithdrawal updated = repo.save(ew);
+
+        ba.setRefundedAmount(refundedAmount);
+        ba.setElapsedYearsAtWithdrawal(elapsedYears);
+        ba.setStatus(BlockedAccountStatus.WITHDRAWN_EARLY);
+        blockedRepo.save(ba);
+
+        return toDTO(updated);
     }
 
-    // DELETE
     public void delete(Long id) {
         repo.deleteById(id);
     }
@@ -133,7 +223,6 @@ public class EarlyWithdrawalService {
         private final RevenueService revenueService;
         private final ExpensesService expensesService;
 
-        // ─── CALCUL DU RISQUE ───
         public RiskAssessment calculateRisk(Project project) {
             List<Revenue> revenues = revenueService.getByProject(project);
             List<Expenses> expenses = expensesService.getByProject(project);

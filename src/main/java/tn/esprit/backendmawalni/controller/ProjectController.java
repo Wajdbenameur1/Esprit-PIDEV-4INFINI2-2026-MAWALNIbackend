@@ -39,12 +39,21 @@ public class ProjectController {
 
         try {
             User user = userRepository.findByEmail(userDetails.getUsername())
-                    .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+                    .orElseThrow(() -> new RuntimeException("User not found"));
+
+            // ── Uniqueness check: a client can only have one active (non-rejected)
+            //    request per pack ──────────────────────────────────────────────────
+            boolean hasActive = projectService.hasActiveRequestForPack(user.getUserId(), packId);
+            if (hasActive) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(Map.of(
+                                "success", false,
+                                "message", "You already have an active request for this pack. " +
+                                        "You can only submit one request per pack."
+                        ));
+            }
 
             Map<String, Object> dynamicFields = objectMapper.readValue(projectJson, new TypeReference<>() {});
-
-            // ─── Calcul automatique du montant maximum ───
-            // Formule : salaire_utilisateur × maxRatioOnSalary du pack × 5
             dynamicFields.put("__userId", user.getUserId());
 
             Project project = projectService.createProject(packId, dynamicFields, documents, user.getUserId());
@@ -57,7 +66,7 @@ public class ProjectController {
         }
     }
 
-    // ==================== MISE A JOUR ====================
+    // ==================== UPDATE ====================
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> updateProject(
             @PathVariable Long id,
@@ -67,7 +76,7 @@ public class ProjectController {
 
         try {
             User user = userRepository.findByEmail(userDetails.getUsername())
-                    .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+                    .orElseThrow(() -> new RuntimeException("User not found"));
 
             Map<String, Object> dynamicFields = objectMapper.readValue(projectJson, new TypeReference<>() {});
             Project project = projectService.updateProject(id, dynamicFields, documents, user.getUserId());
@@ -84,14 +93,39 @@ public class ProjectController {
     public ResponseEntity<?> getMyProjects(@AuthenticationPrincipal UserDetails userDetails) {
         try {
             User user = userRepository.findByEmail(userDetails.getUsername())
-                    .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+                    .orElseThrow(() -> new RuntimeException("User not found"));
 
             List<ProjectResponseDTO> projects = projectService.getProjectsByUserDTO(user.getUserId());
             return ResponseEntity.ok(Map.of("success", true, "projects", projects));
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("success", false, "message", "Une erreur interne s'est produite"));
+                    .body(Map.of("success", false, "message", "An internal error occurred"));
+        }
+    }
+
+    // ==================== CHECK PACK UNIQUENESS ==================
+    /**
+     * Returns true if the logged-in user already has an active (non-rejected)
+     * request for the given pack. Used by the frontend to disable the "Submit" button.
+     *
+     * GET /api/projects/check-duplicate/{packId}
+     * Response: { "hasDuplicate": true|false }
+     */
+    @GetMapping("/check-duplicate/{packId}")
+    public ResponseEntity<?> checkDuplicate(
+            @PathVariable Long packId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        try {
+            User user = userRepository.findByEmail(userDetails.getUsername())
+                    .orElseThrow(() -> new RuntimeException("User not found"));
+
+            boolean hasActive = projectService.hasActiveRequestForPack(user.getUserId(), packId);
+            return ResponseEntity.ok(Map.of("hasDuplicate", hasActive));
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("success", false, "message", e.getMessage()));
         }
     }
 
@@ -100,12 +134,12 @@ public class ProjectController {
     public ResponseEntity<?> getProjectById(@PathVariable Long id,
                                             @AuthenticationPrincipal UserDetails userDetails) {
         User user = userRepository.findByEmail(userDetails.getUsername())
-                .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         ProjectResponseDTO dto = projectService.getProjectByIdDTO(id, user.getUserId());
         if (dto == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("success", false, "message", "Projet introuvable"));
+                    .body(Map.of("success", false, "message", "Project not found"));
         }
         return ResponseEntity.ok(dto);
     }
@@ -116,10 +150,10 @@ public class ProjectController {
                                            @AuthenticationPrincipal UserDetails userDetails) {
         try {
             User user = userRepository.findByEmail(userDetails.getUsername())
-                    .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+                    .orElseThrow(() -> new RuntimeException("User not found"));
 
             projectService.deleteProject(id, user.getUserId());
-            return ResponseEntity.ok(Map.of("success", true, "message", "Projet supprimé avec succès"));
+            return ResponseEntity.ok(Map.of("success", true, "message", "Project deleted successfully"));
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
@@ -142,18 +176,18 @@ public class ProjectController {
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("success", false, "message", "Erreur interne"));
+                    .body(Map.of("success", false, "message", "Internal error"));
         }
     }
 
-    // ==================== GET BY ID (ADMIN — sans restriction ownership) ====================
+    // ==================== GET BY ID (ADMIN) ====================
     @GetMapping("/admin/{id}")
     public ResponseEntity<?> getProjectByIdAdmin(@PathVariable Long id) {
         try {
             ProjectResponseDTO dto = projectService.getProjectByIdAdmin(id);
             if (dto == null) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                        .body(Map.of("success", false, "message", "Projet introuvable"));
+                        .body(Map.of("success", false, "message", "Project not found"));
             }
             return ResponseEntity.ok(dto);
         } catch (Exception e) {
@@ -163,7 +197,7 @@ public class ProjectController {
         }
     }
 
-    // ==================== DÉCISION ADMIN ====================
+    // ==================== ADMIN DECISION ====================
     @PutMapping("/{id}/decision")
     public ResponseEntity<?> decideProject(
             @PathVariable Long id,
@@ -172,7 +206,7 @@ public class ProjectController {
             @RequestParam Long adminId) {
         try {
             projectService.applyDecision(id, status, adminComment, adminId);
-            return ResponseEntity.ok(Map.of("success", true, "message", "Décision enregistrée"));
+            return ResponseEntity.ok(Map.of("success", true, "message", "Decision recorded"));
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)

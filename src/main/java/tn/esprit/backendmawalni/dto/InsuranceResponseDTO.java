@@ -18,4 +18,10 @@ public class InsuranceResponseDTO {
     private InsuranceStatus status;
     private Long microloanId;
     private Long userId;
+    private boolean cancellationRequested;
+    private boolean renewalRequested;
+    private boolean expiryAlertSent;
+    private Double  cancellationPenalty;
+    private Double  paidPremiumsLost;
+    private String  loanEndDate;   // ISO date of linked loan end (null if no loan)
 }

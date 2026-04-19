@@ -40,34 +40,27 @@ public class Payment {
 
     private LocalDateTime createdAt;
 
-    @Pattern(
-            regexp = "^\\d+(\\.\\d{1,2})?$",
-            message = "La taxe doit être un nombre valide (ex: 15.00)"
-    )
     private String tax;
 
-    @Pattern(
-            regexp = "^\\d+(\\.\\d{1,2})?$",
-            message = "Les frais fournisseur doivent être un nombre valide (ex: 25.00)"
-    )
     private String feeProvider;
 
     @NotNull(message = "La commande est obligatoire")
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "command_id")
+    @JoinColumn(name = "command_id", unique = true)
     @JsonIgnoreProperties({"user", "service", "hibernateLazyInitializer", "handler"})
     private Command command;
 
-    @NotNull(message = "La carte fournisseur est obligatoire")
+    // SupplierCard est optionnelle — les commandes marketplace n'ont pas forcément de carte
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "supplier_card_id")
-    @JsonIgnoreProperties({"cardAccount", "accountTransactions", "payments", "user", "hibernateLazyInitializer", "handler"})
+    @JoinColumn(name = "supplier_card_id", nullable = true)
+    @JsonIgnoreProperties({"cardAccount", "accountTransactions", "payments", "user",
+            "hibernateLazyInitializer", "handler"})
     private SupplierCard supplierCard;
 
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) createdAt = LocalDateTime.now();
-        if (status == null) status = PaymentStatus.PENDING;
-        if (currency == null || currency.isEmpty()) currency = "TND";
+        if (status == null)    status    = PaymentStatus.PENDING;
+        if (currency == null || currency.isBlank()) currency = "TND";
     }
 }

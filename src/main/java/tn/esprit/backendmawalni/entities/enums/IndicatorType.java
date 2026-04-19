@@ -2,7 +2,7 @@ package tn.esprit.backendmawalni.entities.enums;
 
 public enum IndicatorType {
     FPI,
-    PRESSURE,
-    SENTIMENT,
-    TREND
+    RSI,
+    CREDIT_SCORE,
+    LIQUIDITY_INDEX
 }

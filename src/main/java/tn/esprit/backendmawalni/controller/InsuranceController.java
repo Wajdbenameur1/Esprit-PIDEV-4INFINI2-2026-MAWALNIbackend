@@ -1,14 +1,18 @@
 package tn.esprit.backendmawalni.controller;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.InsuranceRequestDTO;
 import tn.esprit.backendmawalni.dto.InsuranceResponseDTO;
+import tn.esprit.backendmawalni.service.InsuranceContractService;
 import tn.esprit.backendmawalni.service.InsuranceService;
+import tn.esprit.backendmawalni.service.InsuranceRenewalScheduler;
 
 import java.util.List;
 import java.util.Map;
@@ -18,7 +22,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class InsuranceController {
 
-    private final InsuranceService insuranceService;
+    private final InsuranceService         insuranceService;
+    private final InsuranceContractService insuranceContractService;
+    private final InsuranceRenewalScheduler renewalScheduler;
 
     // ── GET ALL ───────────────────────────────────────────────────────────────
     @GetMapping
@@ -69,6 +75,22 @@ public class InsuranceController {
         return ResponseEntity.noContent().build();
     }
 
+    // ── GET contract PDF ──────────────────────────────────────────────────────
+    @GetMapping("/{id}/contract")
+    public ResponseEntity<?> downloadContract(@PathVariable Long id) {
+        try {
+            byte[] pdf = insuranceContractService.generateContract(id);
+            String filename = "insurance-contract-INS-" + String.format("%06d", id) + ".pdf";
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                    .body(pdf);
+        } catch (Exception ex) {
+            return ResponseEntity.internalServerError()
+                    .body(Map.of("message", "Contract generation failed: " + ex.getMessage()));
+        }
+    }
+
     private String currentEmail() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null ? auth.getName() : null;
@@ -87,19 +109,106 @@ public class InsuranceController {
     }
     // ── Ajouter dans InsuranceController.java ────────────────────────────────────
 
-    // PATCH /api/insurances/{id}/cancel — Client annule sa police
+    // ── PATCH cancel (client request) ────────────────────────────────────────
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<?> cancelInsurance(@PathVariable Long id) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String email = auth != null ? auth.getName() : null;
         try {
-            InsuranceResponseDTO updated = insuranceService.cancelByClient(id, email);
+            InsuranceResponseDTO updated = insuranceService.requestCancellation(id, email);
             return ResponseEntity.ok(updated);
         } catch (IllegalStateException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         } catch (Exception ex) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", ex.getMessage()));
+            return ResponseEntity.status(500).body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── GET cancellation penalty preview (before client confirms) ─────────────
+    @GetMapping("/{id}/cancellation-preview")
+    public ResponseEntity<?> cancellationPreview(@PathVariable Long id) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String email = auth != null ? auth.getName() : null;
+        try {
+            return ResponseEntity.ok(insuranceService.previewCancellationPenalty(id, email));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── PATCH renewal request (client) ────────────────────────────────────────
+    @PatchMapping("/{id}/request-renewal")
+    public ResponseEntity<?> requestRenewal(@PathVariable Long id) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String email = auth != null ? auth.getName() : null;
+        try {
+            return ResponseEntity.ok(insuranceService.requestRenewal(id, email));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── GET renewal preview (client — shows new period before requesting) ─────
+    @GetMapping("/{id}/renewal-preview")
+    public ResponseEntity<?> renewalPreview(@PathVariable Long id) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String email = auth != null ? auth.getName() : null;
+        try {
+            return ResponseEntity.ok(insuranceService.previewRenewal(id, email));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── PATCH admin approve/refuse cancellation ───────────────────────────────
+    @PatchMapping("/{id}/approve-cancellation")
+    public ResponseEntity<?> approveCancellation(@PathVariable Long id) {
+        try { return ResponseEntity.ok(insuranceService.approveCancellation(id)); }
+        catch (Exception ex) { return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage())); }
+    }
+
+    @PatchMapping("/{id}/refuse-cancellation")
+    public ResponseEntity<?> refuseCancellation(@PathVariable Long id) {
+        try { return ResponseEntity.ok(insuranceService.refuseCancellation(id)); }
+        catch (Exception ex) { return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage())); }
+    }
+
+    // ── PATCH admin approve/refuse renewal ────────────────────────────────────
+    @PatchMapping("/{id}/approve-renewal")
+    public ResponseEntity<?> approveRenewal(@PathVariable Long id) {
+        try { return ResponseEntity.ok(insuranceService.approveRenewal(id)); }
+        catch (Exception ex) { return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage())); }
+    }
+
+    @PatchMapping("/{id}/refuse-renewal")
+    public ResponseEntity<?> refuseRenewal(@PathVariable Long id) {
+        try { return ResponseEntity.ok(insuranceService.refuseRenewal(id)); }
+        catch (Exception ex) { return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage())); }
+    }
+
+    // ── POST admin send expiry alert email ────────────────────────────────────
+    @PostMapping("/{id}/send-expiry-alert")
+    public ResponseEntity<?> sendExpiryAlert(@PathVariable Long id) {
+        try {
+            InsuranceResponseDTO ins = insuranceService.getById(id);
+            // Get user info for email
+            insuranceService.markAlertSent(id);
+            // Send email via service
+            insuranceService.sendExpiryAlertEmail(id);
+            return ResponseEntity.ok(Map.of("message", "Expiry alert sent to client."));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── POST test renewal reminders (admin/testing) ───────────────────────────
+    @PostMapping("/test-renewal-reminders")
+    public ResponseEntity<?> testRenewalReminders() {
+        try {
+            renewalScheduler.runNow();
+            return ResponseEntity.ok(Map.of("message", "Renewal reminder emails triggered."));
+        } catch (Exception ex) {
+            return ResponseEntity.internalServerError().body(Map.of("message", ex.getMessage()));
         }
     }
 }

@@ -1,0 +1,41 @@
+{
+  "reg_features": [
+    "coverage_amount",
+    "insurance_duration",
+    "salary",
+    "family_burden",
+    "is_owner",
+    "is_married",
+    "risk_map",
+    "risk_score",
+    "credit_score",
+    "debt_ratio",
+    "location_risk",
+    "sector_risk",
+    "avg_cash_flow",
+    "min_cash_flow",
+    "avg_debt_ratio",
+    "cash_flow_stability",
+    "avg_revenue",
+    "avg_expenses",
+    "avg_loan_amount",
+    "avg_interest",
+    "avg_duration",
+    "total_borrowed",
+    "loan_amount",
+    "loan_interest_rate",
+    "loan_duration",
+    "loan_to_salary",
+    "loan_to_coverage",
+    "dscr"
+  ],
+  "cls_classes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "Q5"
+  ],
+  "reg_model_type": "Gradient Boosting",
+  "cls_model_type": "XGBoost"
+}

@@ -17,13 +17,13 @@ public class PackFieldDefinition {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotBlank(message = "Clé du champ obligatoire")
+    @NotBlank(message = "Field key is required")
     private String fieldKey;
 
-    @NotBlank(message = "Label obligatoire")
+    @NotBlank(message = "Label is required")
     private String label;
 
-    @NotBlank(message = "Type du champ obligatoire")
+    @NotBlank(message = "Field type is required")
     private String fieldType;
 
     private Boolean required;

@@ -12,48 +12,46 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/blogs")
 @RequiredArgsConstructor
-
 public class BlogController {
 
-    private  BlogService blogService;
+    private final BlogService blogService;
 
-    // GET ALL
     @GetMapping
-    public ResponseEntity<List<Blog>> getAllBlogs() {
-        return ResponseEntity.ok(blogService.getAllBlogs());
+    public List<Blog> getAllBlogs() {
+        return blogService.getAllBlogs();
     }
 
-    // GET ONE
     @GetMapping("/{id}")
     public ResponseEntity<Blog> getBlog(@PathVariable Long id) {
         return ResponseEntity.ok(blogService.getBlogById(id));
     }
 
-    // CREATE / ADD
     @PostMapping
     public ResponseEntity<Blog> addBlog(@RequestBody Blog blog) {
         Blog created = blogService.createBlog(blog);
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
-    // UPDATE
-    /*@PutMapping("/{id}")
+    @PutMapping("/{id}")
     public ResponseEntity<Blog> updateBlog(@PathVariable Long id, @RequestBody Blog blog) {
-        //Blog updated = blogService.updateBlog(id, blog);
-        //return ResponseEntity.ok(updated);
-    }*/
+        Blog updated = blogService.updateBlog(id, blog);
+        return ResponseEntity.ok(updated);
+    }
 
-    // DELETE
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteBlog(@PathVariable Long id) {
         blogService.deleteBlog(id);
         return ResponseEntity.noContent().build();
     }
 
-    // LIKE un blog
-    /*@PostMapping("/{id}/like")
+    @PostMapping("/{id}/like")
     public ResponseEntity<Blog> likeBlog(@PathVariable Long id) {
-        //Blog liked = blogService.likeBlog(id);
-        //return ResponseEntity.ok(liked);
-    }*/
+        return ResponseEntity.ok(blogService.likeBlog(id));
+    }
+
+    @PostMapping("/{id}/dislike")
+    public ResponseEntity<Blog> dislikeBlog(@PathVariable Long id) {
+        return ResponseEntity.ok(blogService.dislikeBlog(id));
+    }
+
 }

@@ -3,17 +3,15 @@ package tn.esprit.backendmawalni.service.impl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tn.esprit.backendmawalni.dto.PartnerEntrepriseDTO;
+import tn.esprit.backendmawalni.dto.ServiceDTO;
 import tn.esprit.backendmawalni.entities.PartnerEntreprise;
 import tn.esprit.backendmawalni.entities.User;
-import tn.esprit.backendmawalni.repository.CommandRepository;
-import tn.esprit.backendmawalni.repository.LineOrderRepository;
-import tn.esprit.backendmawalni.repository.PartnerEntrepriseRepository;
-import tn.esprit.backendmawalni.repository.PaymentRepository;
-import tn.esprit.backendmawalni.repository.ServiceRepository;
-import tn.esprit.backendmawalni.repository.UserRepository;
+import tn.esprit.backendmawalni.repository.*;
 import tn.esprit.backendmawalni.service.IPartenerEntrepriseService;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -27,69 +25,110 @@ public class PartenerEntrepriseServiceImpl implements IPartenerEntrepriseService
     private final PaymentRepository           paymentRepository;
     private final UserRepository              userRepository;
 
+    // ─── Mapping Entity → DTO ────────────────────────────────────────────────
+    private PartnerEntrepriseDTO toDTO(PartnerEntreprise p) {
+        return PartnerEntrepriseDTO.builder()
+                .partnerEntrepriseId(p.getPartnerEntrepriseId())
+                .adresse(p.getAdresse())
+                .identification(p.getIdentification())
+                .patentePhoto(p.getPatentePhoto())
+                .rnePhoto(p.getRnePhoto())
+                .sector(p.getSector())
+                .rib(p.getRib())
+                .userId(p.getUser() != null ? p.getUser().getUserId() : null)
+                .userName(p.getUser() != null ? p.getUser().getName() : null)
+                .services(p.getServices() != null
+                        ? p.getServices().stream().map(s -> ServiceDTO.builder()
+                        .serviceId(s.getServiceId())
+                        .nameService(s.getNameService())
+                        .description(s.getDescription())
+                        .price(s.getPrice())
+                        .createdAt(s.getCreatedAt())
+                        .partnerEntrepriseId(p.getPartnerEntrepriseId())
+                        .build()).collect(Collectors.toList())
+                        : null)
+                .build();
+    }
+
+    // ─── Mapping DTO → Entity ────────────────────────────────────────────────
+    private PartnerEntreprise toEntity(PartnerEntrepriseDTO dto) {
+        return PartnerEntreprise.builder()
+                .adresse(dto.getAdresse())
+                .identification(dto.getIdentification())
+                .patentePhoto(dto.getPatentePhoto())
+                .rnePhoto(dto.getRnePhoto())
+                .sector(dto.getSector())
+                .rib(dto.getRib())
+                .build();
+    }
+
     @Override
-    public PartnerEntreprise createPartnerEntreprise(PartnerEntreprise partnerEntreprise,
-                                                     String userEmail) {
+    public PartnerEntrepriseDTO createPartnerEntreprise(PartnerEntrepriseDTO dto, String userEmail) {
         log.info("Création d'un partenaire entreprise pour : {}", userEmail);
         User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RuntimeException(
-                        "Utilisateur non trouvé pour l'email : " + userEmail));
-        partnerEntreprise.setUser(user);
-        PartnerEntreprise saved = partnerEntrepriseRepository.save(partnerEntreprise);
-        log.info("Partenaire créé avec succès, ID: {}", saved.getPartnerEntrepriseId());
-        return saved;
+                .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé : " + userEmail));
+
+        PartnerEntreprise entity = toEntity(dto);
+        entity.setUser(user);
+
+        PartnerEntreprise saved = partnerEntrepriseRepository.save(entity);
+        log.info("Partenaire créé, ID: {}", saved.getPartnerEntrepriseId());
+        return toDTO(saved);
     }
 
-    /**
-     * ✅ Retourne tous les PartnerEntreprise liés au user connecté (via email JWT).
-     * Utilisé pour peupler le dropdown dans le formulaire de création de service.
-     */
     @Override
-    public List<PartnerEntreprise> getMyPartnerEntreprises(String userEmail) {
-        log.info("Récupération des partenaires pour l'utilisateur : {}", userEmail);
+    public List<PartnerEntrepriseDTO> getMyPartnerEntreprises(String userEmail) {
+        log.info("Récupération des partenaires pour : {}", userEmail);
         User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RuntimeException(
-                        "Utilisateur non trouvé pour l'email : " + userEmail));
-        return partnerEntrepriseRepository.findByUserId(user.getUserId());
+                .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé : " + userEmail));
+        return partnerEntrepriseRepository.findByUserId(user.getUserId())
+                .stream().map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
-    public PartnerEntreprise getPartnerEntrepriseById(Long id) {
-        return partnerEntrepriseRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException(
-                        "PartnerEntreprise not found with id: " + id));
+    public PartnerEntrepriseDTO getPartnerEntrepriseById(Long id) {
+        return toDTO(partnerEntrepriseRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("PartnerEntreprise not found: " + id)));
     }
 
     @Override
-    public List<PartnerEntreprise> getAllPartnerEntreprises() {
-        return partnerEntrepriseRepository.findAll();
+    public List<PartnerEntrepriseDTO> getAllPartnerEntreprises() {
+        return partnerEntrepriseRepository.findAll()
+                .stream().map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
-    public List<PartnerEntreprise> getPartnerEntreprisesByUserId(Long userId) {
-        return partnerEntrepriseRepository.findByUserId(userId);
+    public List<PartnerEntrepriseDTO> getPartnerEntreprisesByUserId(Long userId) {
+        return partnerEntrepriseRepository.findByUserId(userId)
+                .stream().map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
-    public List<PartnerEntreprise> getPartnerEntreprisesBySector(String sector) {
-        return partnerEntrepriseRepository.findBySector(sector);
+    public List<PartnerEntrepriseDTO> getPartnerEntreprisesBySector(String sector) {
+        return partnerEntrepriseRepository.findBySector(sector)
+                .stream().map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
-    public PartnerEntreprise updatePartnerEntreprise(Long id, PartnerEntreprise partnerEntreprise) {
-        PartnerEntreprise existing = getPartnerEntrepriseById(id);
-        if (partnerEntreprise.getAdresse()        != null) existing.setAdresse(partnerEntreprise.getAdresse());
-        if (partnerEntreprise.getIdentification() != null) existing.setIdentification(partnerEntreprise.getIdentification());
-        if (partnerEntreprise.getPatentePhoto()   != null) existing.setPatentePhoto(partnerEntreprise.getPatentePhoto());
-        if (partnerEntreprise.getRnePhoto()       != null) existing.setRnePhoto(partnerEntreprise.getRnePhoto());
-        if (partnerEntreprise.getSector()         != null) existing.setSector(partnerEntreprise.getSector());
-        if (partnerEntreprise.getRib()            != null) existing.setRib(partnerEntreprise.getRib());
-        return partnerEntrepriseRepository.save(existing);
+    public PartnerEntrepriseDTO updatePartnerEntreprise(Long id, PartnerEntrepriseDTO dto) {
+        PartnerEntreprise existing = partnerEntrepriseRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("PartnerEntreprise not found: " + id));
+
+        if (dto.getAdresse()        != null) existing.setAdresse(dto.getAdresse());
+        if (dto.getIdentification() != null) existing.setIdentification(dto.getIdentification());
+        if (dto.getPatentePhoto()   != null) existing.setPatentePhoto(dto.getPatentePhoto());
+        if (dto.getRnePhoto()       != null) existing.setRnePhoto(dto.getRnePhoto());
+        if (dto.getSector()         != null) existing.setSector(dto.getSector());
+        if (dto.getRib()            != null) existing.setRib(dto.getRib());
+
+        return toDTO(partnerEntrepriseRepository.save(existing));
     }
 
     @Override
     public void deletePartnerEntreprise(Long id) {
-        PartnerEntreprise partner = getPartnerEntrepriseById(id);
+        PartnerEntreprise partner = partnerEntrepriseRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("PartnerEntreprise not found: " + id));
+
         serviceRepository.findByPartnerEntrepriseId(id).forEach(service -> {
             Long serviceId = service.getServiceId();
             lineOrderRepository.findByServiceServiceId(serviceId)
@@ -102,6 +141,6 @@ public class PartenerEntrepriseServiceImpl implements IPartenerEntrepriseService
             serviceRepository.delete(service);
         });
         partnerEntrepriseRepository.delete(partner);
-        log.info("Partenaire entreprise supprimé, ID: {}", id);
+        log.info("Partenaire supprimé, ID: {}", id);
     }
 }

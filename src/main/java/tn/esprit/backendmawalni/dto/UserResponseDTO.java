@@ -1,14 +1,13 @@
 package tn.esprit.backendmawalni.dto;
 
 import lombok.*;
-import tn.esprit.backendmawalni.entities.enums.Role;
-import tn.esprit.backendmawalni.entities.enums.UserStatus;
+import tn.esprit.backendmawalni.entities.enums.*;
 
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class UserResponseDTO{
+public class UserResponseDTO {
 
     private Long userId;
     private String name;
@@ -22,5 +21,20 @@ public class UserResponseDTO{
     private Double salary;
     private UserStatus status;
 
-    // Optionnel : tu peux ajouter createdAt, updatedAt, status, etc. si besoin
+    // ── Situation personnelle ──────────────────────────────────────────────────
+    private MaritalStatus maritalStatus;
+    private Integer numberOfChildren;
+    private HousingStatus housingStatus;
+
+    // ── Nouveaux champs KYC ────────────────────────────────────────────────────
+    private String signatureUrl;
+    private String idCardFrontUrl;
+    private String idCardBackUrl;
+    private String bankIdentifier;
+
+    // ── Résultats de vérification IA ──────────────────────────────────────────
+    private VerificationStatus idVerificationStatus;
+    private String idVerificationDetails;
+    private VerificationStatus bankVerificationStatus;
+    private String bankVerificationDetails;
 }

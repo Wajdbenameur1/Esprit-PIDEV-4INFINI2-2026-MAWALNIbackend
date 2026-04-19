@@ -14,14 +14,18 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ServiceDTO {
 
-    private Long serviceId;
-    private String nameService;
-    private String description;
-    private BigDecimal price;
+    private Long          serviceId;
+    private String        nameService;
+    private String        description;
+    private BigDecimal    price;
     private LocalDateTime createdAt;
-    private Long partnerEntrepriseId;
 
-    // Informations supplémentaires (optionnel)
-    private String partnerName;
-    private String partnerSector;
+    private Long          partnerEntrepriseId;
+    private String        partnerName;
+    private String        partnerSector;
+
+    // Boolean (pas boolean) — Lombok @Builder génère .hasImage(value) correctement
+    private Boolean       hasImage;
+    private Integer       stockInitial;
+    private String        category;
 }

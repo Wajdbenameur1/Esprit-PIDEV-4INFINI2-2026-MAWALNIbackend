@@ -4,12 +4,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import tn.esprit.backendmawalni.entities.LineOrder;
-import tn.esprit.backendmawalni.entities.Payment;
-import tn.esprit.backendmawalni.entities.enums.PaymentStatus;
+import tn.esprit.backendmawalni.dto.LineOrderDTO;
 import tn.esprit.backendmawalni.service.ILineOrderService;
-import tn.esprit.backendmawalni.service.IPaymentService;
-
 import java.util.List;
 
 @RestController
@@ -24,35 +20,35 @@ public class LineOrderController {
     }
 
     @PostMapping
-    public ResponseEntity<LineOrder> createLineOrder(@Valid @RequestBody LineOrder lineOrder) {
-        return new ResponseEntity<>(lineOrderService.createLineOrder(lineOrder), HttpStatus.CREATED);
+    public ResponseEntity<LineOrderDTO> createLineOrder(@Valid @RequestBody LineOrderDTO dto) {
+        return new ResponseEntity<>(lineOrderService.createLineOrder(dto), HttpStatus.CREATED);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<LineOrder> getLineOrderById(@PathVariable Long id) {
+    public ResponseEntity<LineOrderDTO> getLineOrderById(@PathVariable Long id) {
         return ResponseEntity.ok(lineOrderService.getLineOrderById(id));
     }
 
     @GetMapping
-    public ResponseEntity<List<LineOrder>> getAllLineOrders() {
+    public ResponseEntity<List<LineOrderDTO>> getAllLineOrders() {
         return ResponseEntity.ok(lineOrderService.getAllLineOrders());
     }
 
     @GetMapping("/command/{commandId}")
-    public ResponseEntity<List<LineOrder>> getLineOrdersByCommandId(@PathVariable Long commandId) {
+    public ResponseEntity<List<LineOrderDTO>> getLineOrdersByCommandId(@PathVariable Long commandId) {
         return ResponseEntity.ok(lineOrderService.getLineOrdersByCommandId(commandId));
     }
 
     @GetMapping("/service/{serviceId}")
-    public ResponseEntity<List<LineOrder>> getLineOrdersByServiceId(@PathVariable Long serviceId) {
+    public ResponseEntity<List<LineOrderDTO>> getLineOrdersByServiceId(@PathVariable Long serviceId) {
         return ResponseEntity.ok(lineOrderService.getLineOrdersByServiceId(serviceId));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<LineOrder> updateLineOrder(
+    public ResponseEntity<LineOrderDTO> updateLineOrder(
             @PathVariable Long id,
-            @Valid @RequestBody LineOrder lineOrder) {
-        return ResponseEntity.ok(lineOrderService.updateLineOrder(id, lineOrder));
+            @RequestBody LineOrderDTO dto) {
+        return ResponseEntity.ok(lineOrderService.updateLineOrder(id, dto));
     }
 
     @DeleteMapping("/{id}")
@@ -60,7 +56,4 @@ public class LineOrderController {
         lineOrderService.deleteLineOrder(id);
         return ResponseEntity.noContent().build();
     }
-
-
-    
 }

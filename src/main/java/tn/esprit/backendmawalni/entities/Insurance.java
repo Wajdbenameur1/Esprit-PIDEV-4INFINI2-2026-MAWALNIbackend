@@ -29,18 +29,35 @@ public class Insurance {
     @Positive(message = "La prime doit être positive")
     @Column(nullable = false)
     private Double premium;
-    @NotNull(message = "La date de début est obligatoire")
-    @FutureOrPresent(message = "La date de début doit être aujourd'hui ou dans le futur")
     @Column(nullable = false)
     private LocalDate startDate;
     @NotNull(message = "La date de fin est obligatoire")
-    @Future(message = "La date de fin doit être dans le futur")
     @Column(nullable = false)
     private LocalDate endDate;
     @NotNull(message = "Le statut de l'assurance est obligatoire")
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private InsuranceStatus status;
+
+    /** Client requested cancellation before end date */
+    @Column(columnDefinition = "boolean default false")
+    private boolean cancellationRequested = false;
+
+    /** Client requested renewal at end date */
+    @Column(columnDefinition = "boolean default false")
+    private boolean renewalRequested = false;
+
+    /** Admin alert sent (7 days before end) */
+    @Column(columnDefinition = "boolean default false")
+    private boolean expiryAlertSent = false;
+
+    /** Early cancellation penalty amount (calculated at cancellation request time) */
+    @Column(columnDefinition = "double default 0")
+    private Double cancellationPenalty = 0.0;
+
+    /** Premiums already paid and forfeited upon early cancellation */
+    @Column(columnDefinition = "double default 0")
+    private Double paidPremiumsLost = 0.0;
     @OneToOne(mappedBy = "insurance")
     private Microloan microloan;
     @ManyToOne

@@ -13,16 +13,21 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class CommandDTO {
 
-    private Long commandId;
-    private String amount;
-    private String status;
+    private Long          commandId;
+    private String        amount;
+    private String        status;
     private LocalDateTime createdAt;
 
-    // IDs pour les relations
-    private Long userId;
-    private Long serviceId;
+    // Relations
+    private Long          userId;
+    private Long          serviceId;
+    private String        userName;
+    private String        serviceName;
 
-    // Informations supplémentaires (optionnel)
-    private String userName;
-    private String serviceName;
+    // Remise
+    private boolean       discountApplied;
+    private String        discountOption;
+    private Double        originalTotal;
+    private String        originalAmount;
+    private Integer       discountPercentage;
 }

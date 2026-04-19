@@ -56,13 +56,13 @@ public class CreditPackFieldController {
                 doc.setCreditPack(pack);
                 docRepo.save(doc);
             } catch (IllegalArgumentException e) {
-                return ResponseEntity.badRequest().body("Type de document invalide : " + d);
+                return ResponseEntity.badRequest().body("Invalid document type: " + d);
             }
         }
 
         return ResponseEntity.ok().build();
     }
 
-    // Méthode getForm → supprimée ou déplacée dans CreditPackFormController
-    // Ne pas la laisser ici pour éviter conflit d'URL
+    // getForm method → removed or moved to CreditPackFormController
+    // Do not leave it here to avoid URL conflict
 }
