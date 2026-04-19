@@ -237,7 +237,7 @@ public class InsuranceService {
                     .plusMonths(insurance.getMicroloan().getDurationMonths());
             if (loanEnd.isBefore(java.time.LocalDate.now())) {
                 throw new IllegalStateException(
-                    "Renewal not possible — the linked loan ended on " + loanEnd + ".");
+                        "Renewal not possible — the linked loan ended on " + loanEnd + ".");
             }
         }
 
@@ -483,8 +483,8 @@ public class InsuranceService {
     @org.springframework.transaction.annotation.Transactional
     public int expireOverduePolicies() {
         int count = entityManager.createNativeQuery(
-                "UPDATE insurance SET status = 'EXPIRED' " +
-                "WHERE status = 'ACTIVE' AND end_date < CURDATE() AND renewal_requested = 0")
+                        "UPDATE insurance SET status = 'EXPIRED' " +
+                                "WHERE status = 'ACTIVE' AND end_date < CURDATE() AND renewal_requested = 0")
                 .executeUpdate();
         entityManager.flush();
         System.out.println("[InsuranceExpiry] Native SQL: " + count + " policies set to EXPIRED");
