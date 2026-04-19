@@ -640,6 +640,66 @@ public class EmailService {
                 html);
     }
 
+    // ─── Confirmation de paiement (depuis branche collègue) ──────────────────
+    @Async
+    public void sendPaymentConfirmationEmail(String toEmail, String userName,
+                                             long loanId, int month,
+                                             double amount, String paymentDate) {
+        String planUrl = frontendUrl + "/client/microloans/" + loanId + "/plan";
+        String html = """
+            <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/></head>
+            <body style="margin:0;padding:0;background:#f4f6f9;font-family:'Segoe UI',Arial,sans-serif;">
+              <table width="100%%" cellpadding="0" cellspacing="0" style="padding:40px 0;">
+                <tr><td align="center">
+                  <table width="600" cellpadding="0" cellspacing="0"
+                         style="background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.08);">
+                    <tr><td style="background:linear-gradient(135deg,#2dce89,#26af74);padding:36px;text-align:center;">
+                      <h1 style="color:#fff;margin:0;font-size:26px;font-weight:800;">Mawalni</h1>
+                      <p style="color:rgba(255,255,255,0.85);margin:6px 0 0;font-size:13px;">✅ Payment Confirmed</p>
+                    </td></tr>
+                    <tr><td style="padding:40px 48px;">
+                      <h2 style="color:#0F172A;margin:0 0 12px;font-size:20px;">Hello, %s 👋</h2>
+                      <p style="color:#64748B;font-size:15px;line-height:1.7;margin:0 0 24px;">
+                        Your payment for instalment <strong>#%d</strong> of loan <strong>MWL-%06d</strong>
+                        has been successfully recorded on <strong>%s</strong>.
+                      </p>
+                      <table width="100%%" cellpadding="0" cellspacing="0"
+                             style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;margin-bottom:28px;">
+                        <tr><td style="padding:20px 24px;">
+                          <table width="100%%"><tr>
+                            <td style="color:#64748B;font-size:13px;">Amount paid</td>
+                            <td style="text-align:right;font-size:20px;font-weight:800;color:#16A34A;">%s TND</td>
+                          </tr><tr>
+                            <td style="color:#64748B;font-size:13px;padding-top:8px;">Payment date</td>
+                            <td style="text-align:right;font-size:14px;font-weight:600;color:#0F172A;padding-top:8px;">%s</td>
+                          </tr></table>
+                        </td></tr>
+                      </table>
+                      <table width="100%%" cellpadding="0" cellspacing="0">
+                        <tr><td align="center" style="padding-bottom:24px;">
+                          <a href="%s" style="background:linear-gradient(135deg,#2dce89,#26af74);color:#fff;
+                             text-decoration:none;padding:14px 40px;border-radius:50px;
+                             font-size:15px;font-weight:700;display:inline-block;">
+                            📋 &nbsp;View repayment plan
+                          </a>
+                        </td></tr>
+                      </table>
+                    </td></tr>
+                    <tr><td style="padding:20px 48px;text-align:center;border-top:1px solid #E2E8F0;background:#F8FAFF;">
+                      <p style="color:#94A3B8;font-size:12px;margin:0;">© 2026 Mawalni Microfinance S.A.</p>
+                    </td></tr>
+                  </table>
+                </td></tr>
+              </table>
+            </body></html>
+        """.formatted(userName, month, loanId, paymentDate,
+                String.format("%.2f", amount).replace(".", ","), paymentDate, planUrl);
+
+        sendHtmlEmail(toEmail,
+                "✅ Payment confirmed — Instalment #" + month + " — Loan MWL-" + String.format("%06d", loanId),
+                html);
+    }
+
     // ─── Alerte expiration assurance (admin → client) ─────────────────────────
     @Async
     public void sendInsuranceExpiryAlertEmail(String toEmail, String userName,
@@ -701,6 +761,163 @@ public class EmailService {
 
         sendHtmlEmail(toEmail,
                 "⚠️ Votre assurance INS-" + String.format("%06d", insuranceId) + " expire le " + endDate,
+                html);
+    }
+
+    // ─── Renouvellement assurance approuvé (depuis branche collègue) ─────────
+    @Async
+    public void sendInsuranceRenewalApprovedEmail(String toEmail, String userName,
+                                                  Long insuranceId, String type,
+                                                  String newStartDate, String newEndDate,
+                                                  long durationMonths, Double premium) {
+        String insUrl = frontendUrl + "/client/insurances";
+        String html = """
+            <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/></head>
+            <body style="margin:0;padding:0;background:#f4f6f9;font-family:'Segoe UI',Arial,sans-serif;">
+              <table width="100%%" cellpadding="0" cellspacing="0" style="padding:40px 0;">
+                <tr><td align="center">
+                  <table width="600" cellpadding="0" cellspacing="0"
+                         style="background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.08);">
+                    <tr><td style="background:linear-gradient(135deg,#7C3AED,#A78BFA);padding:36px;text-align:center;">
+                      <h1 style="color:#fff;margin:0;font-size:26px;font-weight:800;">Mawalni</h1>
+                      <p style="color:rgba(255,255,255,0.85);margin:6px 0 0;font-size:13px;">🔄 Insurance Renewal Approved</p>
+                    </td></tr>
+                    <tr><td style="padding:40px 48px;">
+                      <h2 style="color:#0F172A;margin:0 0 12px;font-size:20px;">Hello, %s 👋</h2>
+                      <p style="color:#64748B;font-size:15px;line-height:1.7;margin:0 0 24px;">
+                        Your insurance policy <strong>INS-%06d</strong> has been successfully renewed.
+                        Your coverage continues without interruption.
+                      </p>
+                      <table width="100%%" cellpadding="0" cellspacing="0"
+                             style="background:#F5F3FF;border:1px solid #DDD6FE;border-radius:10px;margin-bottom:28px;">
+                        <tr><td style="padding:20px 24px;">
+                          <table width="100%%">
+                            <tr>
+                              <td style="color:#64748B;font-size:13px;">Policy type</td>
+                              <td style="text-align:right;font-size:15px;font-weight:700;color:#7C3AED;">%s</td>
+                            </tr>
+                            <tr>
+                              <td style="color:#64748B;font-size:13px;padding-top:8px;">New start date</td>
+                              <td style="text-align:right;font-size:14px;font-weight:600;color:#0F172A;padding-top:8px;">%s</td>
+                            </tr>
+                            <tr>
+                              <td style="color:#64748B;font-size:13px;padding-top:8px;">New end date</td>
+                              <td style="text-align:right;font-size:14px;font-weight:700;color:#7C3AED;padding-top:8px;">%s</td>
+                            </tr>
+                            <tr>
+                              <td style="color:#64748B;font-size:13px;padding-top:8px;">Duration</td>
+                              <td style="text-align:right;font-size:14px;font-weight:600;color:#0F172A;padding-top:8px;">%d months</td>
+                            </tr>
+                            <tr>
+                              <td style="color:#64748B;font-size:13px;padding-top:8px;">Monthly premium</td>
+                              <td style="text-align:right;font-size:15px;font-weight:700;color:#7C3AED;padding-top:8px;">%s TND</td>
+                            </tr>
+                          </table>
+                        </td></tr>
+                      </table>
+                      <table width="100%%" cellpadding="0" cellspacing="0">
+                        <tr><td align="center" style="padding-bottom:24px;">
+                          <a href="%s" style="background:linear-gradient(135deg,#7C3AED,#A78BFA);color:#fff;
+                             text-decoration:none;padding:14px 40px;border-radius:50px;
+                             font-size:15px;font-weight:700;display:inline-block;">
+                            🛡️ &nbsp;View my insurance
+                          </a>
+                        </td></tr>
+                      </table>
+                    </td></tr>
+                    <tr><td style="padding:20px 48px;text-align:center;border-top:1px solid #E2E8F0;background:#F8FAFF;">
+                      <p style="color:#94A3B8;font-size:12px;margin:0;">© 2026 Mawalni Microfinance S.A.</p>
+                    </td></tr>
+                  </table>
+                </td></tr>
+              </table>
+            </body></html>
+        """.formatted(userName, insuranceId, type, newStartDate, newEndDate, durationMonths,
+                String.format("%.2f", premium).replace(".", ","), insUrl);
+
+        sendHtmlEmail(toEmail,
+                "🔄 Insurance INS-" + String.format("%06d", insuranceId) + " renewed — " + newStartDate + " → " + newEndDate,
+                html);
+    }
+
+    // ─── Rappel renouvellement assurance (depuis branche collègue) ───────────
+    @Async
+    public void sendInsuranceRenewalReminderEmail(String toEmail, String userName,
+                                                  Long insuranceId, String type,
+                                                  String endDate, Double coverage,
+                                                  int daysLeft) {
+        String renewUrl = frontendUrl + "/client/insurances";
+        String urgency  = daysLeft == 1 ? "tomorrow" : "in " + daysLeft + " day(s)";
+        String html = """
+            <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/></head>
+            <body style="margin:0;padding:0;background:#f4f6f9;font-family:'Segoe UI',Arial,sans-serif;">
+              <table width="100%%" cellpadding="0" cellspacing="0" style="padding:40px 0;">
+                <tr><td align="center">
+                  <table width="600" cellpadding="0" cellspacing="0"
+                         style="background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.08);">
+                    <tr><td style="background:linear-gradient(135deg,#7C3AED,#A78BFA);padding:36px;text-align:center;">
+                      <h1 style="color:#fff;margin:0;font-size:26px;font-weight:800;">Mawalni</h1>
+                      <p style="color:rgba(255,255,255,0.85);margin:6px 0 0;font-size:13px;">Insurance Renewal Reminder</p>
+                    </td></tr>
+                    <tr><td style="padding:40px 48px;">
+                      <h2 style="color:#0F172A;margin:0 0 12px;font-size:20px;">Hello, %s 👋</h2>
+                      <p style="color:#64748B;font-size:15px;line-height:1.7;margin:0 0 24px;">
+                        Your insurance policy <strong>INS-%06d</strong> of type <strong>%s</strong>
+                        expires <strong style="color:#7C3AED;">%s</strong> (on <strong>%s</strong>).
+                        Renew it now to keep your loan protected.
+                      </p>
+                      <table width="100%%" cellpadding="0" cellspacing="0"
+                             style="background:#F5F3FF;border:1px solid #DDD6FE;border-radius:10px;margin-bottom:28px;">
+                        <tr><td style="padding:20px 24px;">
+                          <table width="100%%">
+                            <tr>
+                              <td style="color:#64748B;font-size:13px;">Policy type</td>
+                              <td style="text-align:right;font-size:15px;font-weight:700;color:#7C3AED;">%s</td>
+                            </tr>
+                            <tr>
+                              <td style="color:#64748B;font-size:13px;padding-top:8px;">Coverage amount</td>
+                              <td style="text-align:right;font-size:15px;font-weight:700;color:#0F172A;padding-top:8px;">%s TND</td>
+                            </tr>
+                            <tr>
+                              <td style="color:#64748B;font-size:13px;padding-top:8px;">Expiry date</td>
+                              <td style="text-align:right;font-size:14px;font-weight:600;color:#DC2626;padding-top:8px;">%s</td>
+                            </tr>
+                            <tr>
+                              <td style="color:#64748B;font-size:13px;padding-top:8px;">Days remaining</td>
+                              <td style="text-align:right;font-size:14px;font-weight:700;color:#7C3AED;padding-top:8px;">%d days</td>
+                            </tr>
+                          </table>
+                        </td></tr>
+                      </table>
+                      <table width="100%%" cellpadding="0" cellspacing="0">
+                        <tr><td align="center" style="padding-bottom:24px;">
+                          <a href="%s" style="background:linear-gradient(135deg,#7C3AED,#A78BFA);color:#fff;
+                             text-decoration:none;padding:14px 40px;border-radius:50px;
+                             font-size:15px;font-weight:700;display:inline-block;">
+                            🔄 &nbsp;Renew my policy
+                          </a>
+                        </td></tr>
+                      </table>
+                      <div style="background:#FFFBEB;border-left:4px solid #F59E0B;border-radius:6px;padding:12px 16px;">
+                        <p style="margin:0;color:#92400E;font-size:13px;line-height:1.6;">
+                          ⚠️ &nbsp;If your policy expires without renewal, your loan will no longer be covered.
+                          Request renewal directly from your insurance dashboard.
+                        </p>
+                      </div>
+                    </td></tr>
+                    <tr><td style="padding:20px 48px;text-align:center;border-top:1px solid #E2E8F0;background:#F8FAFF;">
+                      <p style="color:#94A3B8;font-size:12px;margin:0;">© 2026 Mawalni Microfinance S.A.</p>
+                    </td></tr>
+                  </table>
+                </td></tr>
+              </table>
+            </body></html>
+        """.formatted(userName, insuranceId, type, urgency, endDate,
+                type, String.format("%.2f", coverage).replace(".", ","),
+                endDate, daysLeft, renewUrl);
+
+        sendHtmlEmail(toEmail,
+                "🔄 Renew your insurance INS-" + String.format("%06d", insuranceId) + " — expires in " + daysLeft + " days",
                 html);
     }
 
