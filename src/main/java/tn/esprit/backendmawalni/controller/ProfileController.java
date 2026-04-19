@@ -17,9 +17,11 @@ import tn.esprit.backendmawalni.entities.enums.MaritalStatus;
 import tn.esprit.backendmawalni.entities.enums.VerificationStatus;
 import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.service.AiVerificationService;
+import tn.esprit.backendmawalni.service.SignatureExtractionService;
 
 import java.io.IOException;
 import java.nio.file.*;
+import java.nio.file.StandardOpenOption;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -34,6 +36,7 @@ public class ProfileController {
     private final PasswordEncoder        passwordEncoder;
     private final AuthenticationManager  authenticationManager;
     private final AiVerificationService  aiVerificationService;
+    private final SignatureExtractionService signatureExtractionService;
 
     private static final String UPLOAD_DIR = "uploads/";
 
@@ -212,11 +215,29 @@ public class ProfileController {
         if (!"image/png".equals(ct) && !"image/jpeg".equals(ct))
             return ResponseEntity.badRequest().body(Map.of("message", "The signature must be a PNG or JPG image only."));
 
+        // Save original first
         ResponseEntity<?> result = uploadFile(file, "signatures", "signature", false);
-        if (result.getStatusCode().is2xxSuccessful()) {
-            user.setSignatureUrl(url(result));
-            userRepository.save(user);
+        if (!result.getStatusCode().is2xxSuccessful()) return result;
+
+        String savedUrl = url(result);
+
+        // ── AI extraction: replace saved file with clean version ─────────────
+        try {
+            byte[] cleanPng = signatureExtractionService.extractSignature(savedUrl);
+            if (cleanPng != null && cleanPng.length > 0) {
+                // Overwrite the saved file with the clean extracted signature
+                String filePath = savedUrl.startsWith("/") ? savedUrl.substring(1) : savedUrl;
+                Path dest = Paths.get(filePath);
+                Files.createDirectories(dest.getParent());
+                Files.write(dest, cleanPng, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+                log.info("[Signature] AI extraction applied for user {}", user.getEmail());
+            }
+        } catch (Exception e) {
+            log.warn("[Signature] AI extraction failed, keeping original: {}", e.getMessage());
         }
+
+        user.setSignatureUrl(savedUrl);
+        userRepository.save(user);
         return result;
     }
 

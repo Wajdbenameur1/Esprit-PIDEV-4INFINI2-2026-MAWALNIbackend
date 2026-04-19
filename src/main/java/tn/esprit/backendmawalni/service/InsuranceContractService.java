@@ -38,6 +38,7 @@ public class InsuranceContractService {
     private final InsuranceRepository    insuranceRepository;
     private final UserRepository         userRepository;
     private final InsurancePricingService pricingService;
+    private final SignatureExtractionService signatureExtractionService;
 
     private static final DeviceRgb PRIMARY  = new DeviceRgb(29,  106, 229);
     private static final DeviceRgb DARK     = new DeviceRgb(15,  23,  42);
@@ -326,9 +327,11 @@ public class InsuranceContractService {
         if (admin != null && admin.getSignatureUrl() != null) {
             try {
                 byte[] imgBytes = loadSignatureBytes(admin.getSignatureUrl());
-                Image sigImg = new Image(ImageDataFactory.create(imgBytes))
-                        .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
-                insurerSig.add(sigImg);
+                if (imgBytes != null && imgBytes.length > 0) {
+                    Image sigImg = new Image(ImageDataFactory.create(imgBytes))
+                            .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
+                    insurerSig.add(sigImg);
+                } else { insurerSig.add(new Paragraph(" ").setFontSize(20)); }
             } catch (Exception e) { insurerSig.add(new Paragraph(" ").setFontSize(20)); }
         } else { insurerSig.add(new Paragraph(" ").setFontSize(20)); }
         insurerSig.add(new Paragraph("_________________________________").setFont(regular).setFontSize(9).setFontColor(MUTED));
@@ -345,9 +348,11 @@ public class InsuranceContractService {
         if (client != null && client.getSignatureUrl() != null) {
             try {
                 byte[] imgBytes = loadSignatureBytes(client.getSignatureUrl());
-                Image sigImg = new Image(ImageDataFactory.create(imgBytes))
-                        .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
-                insuredSig.add(sigImg);
+                if (imgBytes != null && imgBytes.length > 0) {
+                    Image sigImg = new Image(ImageDataFactory.create(imgBytes))
+                            .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
+                    insuredSig.add(sigImg);
+                } else { insuredSig.add(new Paragraph(" ").setFontSize(20)); }
             } catch (Exception e) { insuredSig.add(new Paragraph(" ").setFontSize(20)); }
         } else { insuredSig.add(new Paragraph(" ").setFontSize(20)); }
         insuredSig.add(new Paragraph("_________________________________").setFont(regular).setFontSize(9).setFontColor(MUTED));
@@ -420,44 +425,6 @@ public class InsuranceContractService {
     }
 
     private byte[] loadSignatureBytes(String signatureUrl) throws Exception {
-        String path = signatureUrl.startsWith("/") ? signatureUrl.substring(1) : signatureUrl;
-        java.io.File file = Paths.get(path).toFile();
-        java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(file);
-        if (src == null) return java.nio.file.Files.readAllBytes(file.toPath());
-
-        int w = src.getWidth(), h = src.getHeight();
-        java.awt.image.BufferedImage result = new java.awt.image.BufferedImage(w, h,
-                java.awt.image.BufferedImage.TYPE_INT_ARGB);
-        result.getGraphics().drawImage(src, 0, 0, null);
-
-        boolean[][] bg = new boolean[w][h];
-        java.util.Queue<int[]> queue = new java.util.LinkedList<>();
-        for (int x = 0; x < w; x++) { seedIfLight(result, x, 0, bg, queue); seedIfLight(result, x, h-1, bg, queue); }
-        for (int y = 0; y < h; y++) { seedIfLight(result, 0, y, bg, queue); seedIfLight(result, w-1, y, bg, queue); }
-        int[] dx = {1,-1,0,0}, dy = {0,0,1,-1};
-        while (!queue.isEmpty()) {
-            int[] p = queue.poll();
-            for (int d = 0; d < 4; d++) {
-                int nx = p[0]+dx[d], ny = p[1]+dy[d];
-                if (nx>=0 && nx<w && ny>=0 && ny<h && !bg[nx][ny] && isLight(result, nx, ny)) {
-                    bg[nx][ny] = true; queue.add(new int[]{nx, ny});
-                }
-            }
-        }
-        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (bg[x][y]) result.setRGB(x, y, 0x00FFFFFF);
-
-        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(result, "PNG", baos);
-        return baos.toByteArray();
-    }
-
-    private boolean isLight(java.awt.image.BufferedImage img, int x, int y) {
-        int rgba = img.getRGB(x, y);
-        return ((rgba>>16)&0xFF) > 200 && ((rgba>>8)&0xFF) > 200 && (rgba&0xFF) > 200;
-    }
-
-    private void seedIfLight(java.awt.image.BufferedImage img, int x, int y,
-                              boolean[][] bg, java.util.Queue<int[]> queue) {
-        if (!bg[x][y] && isLight(img, x, y)) { bg[x][y] = true; queue.add(new int[]{x, y}); }
+        return signatureExtractionService.extractSignature(signatureUrl);
     }
 }

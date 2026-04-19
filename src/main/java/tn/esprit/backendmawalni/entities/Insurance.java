@@ -29,12 +29,9 @@ public class Insurance {
     @Positive(message = "La prime doit être positive")
     @Column(nullable = false)
     private Double premium;
-    @NotNull(message = "La date de début est obligatoire")
-    @FutureOrPresent(message = "La date de début doit être aujourd'hui ou dans le futur")
     @Column(nullable = false)
     private LocalDate startDate;
     @NotNull(message = "La date de fin est obligatoire")
-    @Future(message = "La date de fin doit être dans le futur")
     @Column(nullable = false)
     private LocalDate endDate;
     @NotNull(message = "Le statut de l'assurance est obligatoire")

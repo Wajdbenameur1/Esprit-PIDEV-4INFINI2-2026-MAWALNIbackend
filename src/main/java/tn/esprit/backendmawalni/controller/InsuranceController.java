@@ -148,6 +148,18 @@ public class InsuranceController {
         }
     }
 
+    // ── GET renewal preview (client — shows new period before requesting) ─────
+    @GetMapping("/{id}/renewal-preview")
+    public ResponseEntity<?> renewalPreview(@PathVariable Long id) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String email = auth != null ? auth.getName() : null;
+        try {
+            return ResponseEntity.ok(insuranceService.previewRenewal(id, email));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
     // ── PATCH admin approve/refuse cancellation ───────────────────────────────
     @PatchMapping("/{id}/approve-cancellation")
     public ResponseEntity<?> approveCancellation(@PathVariable Long id) {

@@ -33,6 +33,7 @@ public class MicroloanService {
     private final InsuranceRepository insuranceRepository;
     private final ProjectRepository projectRepository;
     private final RepaymentScheduleRowRepository scheduleRepository;
+    private final NotificationService notificationService;
 
     // ── GET ALL ───────────────────────────────────────────────────────────────
     public List<MicroloanResponseDTO> getAll() {
@@ -91,6 +92,13 @@ public class MicroloanService {
         }
 
         Microloan saved = microloanRepository.save(loan);
+
+        // ── Notify all admins via WebSocket ───────────────────────────────────
+        notificationService.notifyAdminMicroloanSubmitted(
+                saved.getLoanId(),
+                user.getName() != null ? user.getName() : userEmail,
+                dto.getAmount());
+
         return toResponseDto(saved);
     }
 
@@ -214,7 +222,14 @@ public class MicroloanService {
         loan.setInterestRate(finalRate);
         loan.setDurationMonths(durationMonths);
 
-        return toResponseDto(microloanRepository.save(loan));
+        MicroloanResponseDTO result = toResponseDto(microloanRepository.save(loan));
+
+        // ── Notify client via WebSocket ───────────────────────────────────────
+        if (user != null) {
+            notificationService.notifyMicroloanApproved(user.getUserId(), id);
+        }
+
+        return result;
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -228,7 +243,14 @@ public class MicroloanService {
             throw new IllegalStateException("Only PENDING loans can be rejected.");
 
         loan.setStatus(LoanStatus.REJECTED);
-        return toResponseDto(microloanRepository.save(loan));
+        MicroloanResponseDTO result = toResponseDto(microloanRepository.save(loan));
+
+        // ── Notify client via WebSocket ───────────────────────────────────────
+        if (loan.getUser() != null) {
+            notificationService.notifyMicroloanRejected(loan.getUser().getUserId(), id, null);
+        }
+
+        return result;
     }
 
     // ══════════════════════════════════════════════════════════════════════════

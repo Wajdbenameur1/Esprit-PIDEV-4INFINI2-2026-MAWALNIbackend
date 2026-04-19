@@ -1,15 +1,18 @@
 """
 FastAPI ML Microservice — Mawalni
-Exposes two endpoints:
+Exposes endpoints:
   POST /recommend-plan     → BO3 XGBoost repayment plan recommendation
   POST /insurance-pricing  → BO4 Gradient Boosting premium rate prediction
+  POST /extract-signature  → AI signature extraction (remove background, keep ink only)
 """
 
 import os
+import io
 import json
 import joblib
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi.responses import Response
 from pydantic import BaseModel
 from typing import Optional
 
@@ -224,3 +227,94 @@ def insurance_pricing(req: InsuranceRequest):
 @app.get("/health")
 def health():
     return {"status": "ok", "models": ["bo3_xgboost", "bo4_gradient_boosting"]}
+
+
+# ── Signature Extraction ──────────────────────────────────────────────────────
+
+@app.post("/extract-signature")
+async def extract_signature(file: UploadFile = File(...)):
+    """
+    AI Signature Extraction Pipeline:
+    1. Read uploaded image (any format)
+    2. Convert to grayscale
+    3. Adaptive thresholding to isolate dark ink strokes
+    4. Morphological cleanup to remove noise
+    5. Find bounding box of signature strokes and crop tightly
+    6. Return PNG with transparent background — only black ink strokes
+    """
+    try:
+        import cv2
+        from PIL import Image
+    except ImportError:
+        raise HTTPException(status_code=500, detail="OpenCV/Pillow not installed")
+
+    # Read image bytes
+    data = await file.read()
+    nparr = np.frombuffer(data, np.uint8)
+    img_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+    if img_bgr is None:
+        raise HTTPException(status_code=400, detail="Cannot decode image")
+
+    # ── Step 1: Convert to grayscale ─────────────────────────────────────────
+    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+
+    # ── Step 2: Denoise slightly ──────────────────────────────────────────────
+    gray = cv2.GaussianBlur(gray, (3, 3), 0)
+
+    # ── Step 3: Adaptive threshold — isolates dark ink on any background ─────
+    # ADAPTIVE_THRESH_GAUSSIAN_C handles uneven lighting (shadows, paper texture)
+    binary = cv2.adaptiveThreshold(
+        gray, 255,
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY_INV,   # ink = white (255), background = black (0)
+        blockSize=25,
+        C=10
+    )
+
+    # ── Step 4: Morphological cleanup — remove tiny noise dots ───────────────
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2, 2))
+    binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel, iterations=1)
+
+    # ── Step 5: Find bounding box of all ink pixels ───────────────────────────
+    coords = cv2.findNonZero(binary)
+    if coords is None:
+        # No ink found — return transparent image
+        out = Image.new("RGBA", (200, 80), (255, 255, 255, 0))
+        buf = io.BytesIO()
+        out.save(buf, format="PNG")
+        return Response(content=buf.getvalue(), media_type="image/png")
+
+    x, y, w, h = cv2.boundingRect(coords)
+
+    # Add small padding around signature
+    pad = 10
+    x = max(0, x - pad)
+    y = max(0, y - pad)
+    w = min(img_bgr.shape[1] - x, w + 2 * pad)
+    h = min(img_bgr.shape[0] - y, h + 2 * pad)
+
+    # Crop binary mask to signature area
+    binary_crop = binary[y:y+h, x:x+w]
+
+    # ── Step 6: Build RGBA image — black ink on transparent background ────────
+    # Alpha channel = binary mask (ink pixels are opaque, background transparent)
+    rgba = np.zeros((h, w, 4), dtype=np.uint8)
+    rgba[:, :, 0] = 0    # R = 0 (black ink)
+    rgba[:, :, 1] = 0    # G = 0
+    rgba[:, :, 2] = 0    # B = 0
+    rgba[:, :, 3] = binary_crop  # Alpha = ink mask
+
+    # Convert to PIL and save as PNG
+    pil_img = Image.fromarray(rgba, mode="RGBA")
+
+    # Optional: scale down if too large (max 400px wide for PDF embedding)
+    max_w = 400
+    if pil_img.width > max_w:
+        ratio = max_w / pil_img.width
+        new_h = int(pil_img.height * ratio)
+        pil_img = pil_img.resize((max_w, new_h), Image.LANCZOS)
+
+    buf = io.BytesIO()
+    pil_img.save(buf, format="PNG", optimize=True)
+    return Response(content=buf.getvalue(), media_type="image/png")

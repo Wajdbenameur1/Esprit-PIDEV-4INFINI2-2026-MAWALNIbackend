@@ -13,6 +13,8 @@ import tn.esprit.backendmawalni.repository.RepaymentRepository;
 import tn.esprit.backendmawalni.repository.RepaymentScheduleRowRepository;
 import tn.esprit.backendmawalni.entities.Repayment;
 import tn.esprit.backendmawalni.entities.RepaymentScheduleRow;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -26,6 +28,10 @@ public class InsuranceService {
     private final EmailService                    emailService;
     private final RepaymentRepository             repaymentRepository;
     private final RepaymentScheduleRowRepository  scheduleRepository;
+    private final NotificationService             notificationService;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public List<InsuranceResponseDTO> getAll() {
         return insuranceRepository.findAll().stream()
@@ -91,7 +97,15 @@ public class InsuranceService {
         dto.setPremium(i.getPremium());
         dto.setStartDate(i.getStartDate());
         dto.setEndDate(i.getEndDate());
-        dto.setStatus(i.getStatus());
+
+        // Auto-compute status: if endDate < today → EXPIRED regardless of stored value
+        InsuranceStatus effectiveStatus = i.getStatus();
+        if (effectiveStatus == InsuranceStatus.ACTIVE
+                && i.getEndDate() != null
+                && i.getEndDate().isBefore(java.time.LocalDate.now())) {
+            effectiveStatus = InsuranceStatus.EXPIRED;
+        }
+        dto.setStatus(effectiveStatus);
         dto.setMicroloanId(i.getMicroloan() != null ? i.getMicroloan().getLoanId() : null);
         dto.setUserId(i.getUser()     != null ? i.getUser().getUserId()            : null);
         dto.setCancellationRequested(i.isCancellationRequested());
@@ -99,6 +113,12 @@ public class InsuranceService {
         dto.setExpiryAlertSent(i.isExpiryAlertSent());
         dto.setCancellationPenalty(i.getCancellationPenalty() != null ? i.getCancellationPenalty() : 0.0);
         dto.setPaidPremiumsLost(i.getPaidPremiumsLost() != null ? i.getPaidPremiumsLost() : 0.0);
+        // Loan end date for frontend renewal logic
+        if (i.getMicroloan() != null && i.getMicroloan().getRequestDate() != null
+                && i.getMicroloan().getDurationMonths() != null) {
+            dto.setLoanEndDate(i.getMicroloan().getRequestDate()
+                    .plusMonths(i.getMicroloan().getDurationMonths()).toString());
+        }
         return dto;
     }
 
@@ -159,7 +179,14 @@ public class InsuranceService {
         insurance.setCancellationPenalty(penalty);
         insurance.setPaidPremiumsLost(paidLost);
         insurance.setCancellationRequested(true);
-        return toResponseDto(insuranceRepository.save(insurance));
+        InsuranceResponseDTO result = toResponseDto(insuranceRepository.save(insurance));
+
+        // ── Notify all admins via WebSocket ───────────────────────────────────
+        String clientName = insurance.getUser() != null && insurance.getUser().getName() != null
+                ? insurance.getUser().getName() : userEmail;
+        notificationService.notifyAdminInsuranceCancellationRequested(insuranceId, clientName);
+
+        return result;
     }
 
     // ── Preview cancellation penalty (before client confirms) ─────────────────
@@ -202,8 +229,78 @@ public class InsuranceService {
                 .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
         if (insurance.getUser() == null || !insurance.getUser().getEmail().equalsIgnoreCase(userEmail))
             throw new IllegalStateException("You are not authorized to renew this policy.");
+
+        // Block only if the linked loan has already fully ended (loan end < today)
+        if (insurance.getMicroloan() != null && insurance.getMicroloan().getRequestDate() != null
+                && insurance.getMicroloan().getDurationMonths() != null) {
+            java.time.LocalDate loanEnd = insurance.getMicroloan().getRequestDate()
+                    .plusMonths(insurance.getMicroloan().getDurationMonths());
+            if (loanEnd.isBefore(java.time.LocalDate.now())) {
+                throw new IllegalStateException(
+                    "Renewal not possible — the linked loan ended on " + loanEnd + ".");
+            }
+        }
+
         insurance.setRenewalRequested(true);
-        return toResponseDto(insuranceRepository.save(insurance));
+        InsuranceResponseDTO result = toResponseDto(insuranceRepository.save(insurance));
+
+        // ── Notify all admins via WebSocket ───────────────────────────────────
+        String clientName = insurance.getUser() != null && insurance.getUser().getName() != null
+                ? insurance.getUser().getName() : userEmail;
+        notificationService.notifyAdminInsuranceRenewalRequested(insuranceId, clientName);
+
+        return result;
+    }
+
+    // ── Preview renewal period (before client requests) ───────────────────────
+    public java.util.Map<String, Object> previewRenewal(Long insuranceId, String userEmail) {
+        Insurance insurance = insuranceRepository.findById(insuranceId)
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
+        if (insurance.getUser() == null || !insurance.getUser().getEmail().equalsIgnoreCase(userEmail))
+            throw new IllegalStateException("Access denied.");
+
+        java.time.LocalDate newStart = insurance.getEndDate();
+        java.time.LocalDate loanEnd  = null;
+        Integer loanDurationMonths   = null;
+
+        if (insurance.getMicroloan() != null && insurance.getMicroloan().getRequestDate() != null
+                && insurance.getMicroloan().getDurationMonths() != null) {
+            loanDurationMonths = insurance.getMicroloan().getDurationMonths();
+            loanEnd = insurance.getMicroloan().getRequestDate().plusMonths(loanDurationMonths);
+        }
+
+        java.time.LocalDate newEnd;
+        String renewalType;
+
+        if (loanEnd == null || !newStart.isBefore(loanEnd)) {
+            newEnd = newStart.plusYears(1);
+            renewalType = "default-1-year";
+        } else {
+            long remainingMonths = java.time.temporal.ChronoUnit.MONTHS.between(newStart, loanEnd);
+            if (loanDurationMonths < 12) {
+                newEnd = loanEnd;
+                renewalType = "full-loan-period";
+            } else if (remainingMonths <= 12) {
+                newEnd = loanEnd;
+                renewalType = "remaining-period";
+            } else {
+                newEnd = newStart.plusYears(1);
+                renewalType = "1-year-slice";
+            }
+        }
+
+        long newDuration = java.time.temporal.ChronoUnit.MONTHS.between(newStart, newEnd);
+        boolean canRenew = loanEnd == null || loanEnd.isAfter(java.time.LocalDate.now());
+
+        java.util.Map<String, Object> preview = new java.util.LinkedHashMap<>();
+        preview.put("canRenew",        canRenew);
+        preview.put("newStartDate",    newStart.toString());
+        preview.put("newEndDate",      newEnd.toString());
+        preview.put("durationMonths",  newDuration);
+        preview.put("renewalType",     renewalType);
+        preview.put("loanEndDate",     loanEnd != null ? loanEnd.toString() : null);
+        preview.put("monthlyPremium",  insurance.getPremium());
+        return preview;
     }
 
     // ── Admin approves cancellation ───────────────────────────────────────────
@@ -256,7 +353,15 @@ public class InsuranceService {
 
         insurance.setStatus(InsuranceStatus.CANCELLED);
         insurance.setCancellationRequested(false);
-        return toResponseDto(insuranceRepository.save(insurance));
+        InsuranceResponseDTO result = toResponseDto(insuranceRepository.save(insurance));
+
+        // ── Notify client via WebSocket ───────────────────────────────────────
+        if (insurance.getUser() != null) {
+            notificationService.notifyInsuranceCancelled(
+                    insurance.getUser().getUserId(), insuranceId);
+        }
+
+        return result;
     }
 
     // ── Admin refuses cancellation ────────────────────────────────────────────
@@ -271,14 +376,72 @@ public class InsuranceService {
     public InsuranceResponseDTO approveRenewal(Long insuranceId) {
         Insurance insurance = insuranceRepository.findById(insuranceId)
                 .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
-        // Extend by same duration
-        long months = java.time.temporal.ChronoUnit.MONTHS.between(insurance.getStartDate(), insurance.getEndDate());
-        insurance.setStartDate(insurance.getEndDate());
-        insurance.setEndDate(insurance.getEndDate().plusMonths(months));
+
+        java.time.LocalDate newStart = insurance.getEndDate();
+        java.time.LocalDate loanEnd  = null;
+
+        // Get loan end date from linked microloan
+        if (insurance.getMicroloan() != null && insurance.getMicroloan().getRequestDate() != null
+                && insurance.getMicroloan().getDurationMonths() != null) {
+            loanEnd = insurance.getMicroloan().getRequestDate()
+                    .plusMonths(insurance.getMicroloan().getDurationMonths());
+        }
+
+        java.time.LocalDate newEnd;
+
+        if (loanEnd == null || !newStart.isBefore(loanEnd)) {
+            // No linked loan or already past loan end — extend 1 year by default
+            newEnd = newStart.plusYears(1);
+        } else {
+            long loanDurationMonths = insurance.getMicroloan().getDurationMonths();
+            long remainingMonths    = java.time.temporal.ChronoUnit.MONTHS.between(newStart, loanEnd);
+
+            if (loanDurationMonths < 12) {
+                // Short loan: cover the entire remaining period
+                newEnd = loanEnd;
+            } else if (remainingMonths <= 12) {
+                // Less than 1 year left on the loan → cover the rest
+                newEnd = loanEnd;
+            } else {
+                // More than 1 year left → renew for exactly 1 year
+                newEnd = newStart.plusYears(1);
+            }
+        }
+
+        insurance.setStartDate(newStart);
+        insurance.setEndDate(newEnd);
         insurance.setStatus(InsuranceStatus.ACTIVE);
         insurance.setRenewalRequested(false);
         insurance.setExpiryAlertSent(false);
-        return toResponseDto(insuranceRepository.save(insurance));
+
+        long newDurationMonths = java.time.temporal.ChronoUnit.MONTHS.between(newStart, newEnd);
+        System.out.println("[InsuranceRenewal] INS-" + insuranceId +
+                " renewed: " + newStart + " → " + newEnd +
+                " (" + newDurationMonths + " months)");
+
+        Insurance saved = insuranceRepository.save(insurance);
+
+        // ── Notify client via WebSocket ───────────────────────────────────────
+        if (insurance.getUser() != null) {
+            notificationService.notifyInsuranceRenewalApproved(
+                    insurance.getUser().getUserId(), insuranceId, newEnd.toString());
+        }
+
+        // Send renewal approved email to client
+        if (insurance.getUser() != null && insurance.getUser().getEmail() != null) {
+            String email  = insurance.getUser().getEmail();
+            String name   = insurance.getUser().getName() != null ? insurance.getUser().getName() : "Client";
+            emailService.sendInsuranceRenewalApprovedEmail(
+                    email, name,
+                    insuranceId,
+                    insurance.getType(),
+                    newStart.toString(),
+                    newEnd.toString(),
+                    newDurationMonths,
+                    insurance.getPremium() != null ? insurance.getPremium() : 0.0);
+        }
+
+        return toResponseDto(saved);
     }
 
     // ── Admin refuses renewal ─────────────────────────────────────────────────
@@ -314,5 +477,17 @@ public class InsuranceService {
     // ── Annulation par le client (legacy — kept for compatibility) ────────────
     public InsuranceResponseDTO cancelByClient(Long insuranceId, String userEmail) {
         return requestCancellation(insuranceId, userEmail);
+    }
+
+    // ── Auto-expire: native SQL to bypass all JPA caching ────────────────────
+    @org.springframework.transaction.annotation.Transactional
+    public int expireOverduePolicies() {
+        int count = entityManager.createNativeQuery(
+                "UPDATE insurance SET status = 'EXPIRED' " +
+                "WHERE status = 'ACTIVE' AND end_date < CURDATE() AND renewal_requested = 0")
+                .executeUpdate();
+        entityManager.flush();
+        System.out.println("[InsuranceExpiry] Native SQL: " + count + " policies set to EXPIRED");
+        return count;
     }
 }

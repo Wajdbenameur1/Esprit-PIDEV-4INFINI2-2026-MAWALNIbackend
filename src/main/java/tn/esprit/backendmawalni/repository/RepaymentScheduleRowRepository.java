@@ -26,4 +26,12 @@ public interface RepaymentScheduleRowRepository extends JpaRepository<RepaymentS
     /** Rows due in exactly N days (for reminders) */
     @Query("SELECT r FROM RepaymentScheduleRow r WHERE r.dueDate = :targetDate")
     List<RepaymentScheduleRow> findByDueDate(LocalDate targetDate);
+
+    /** All rows with dueDate between today and window — eagerly fetches microloan + user */
+    @Query("SELECT r FROM RepaymentScheduleRow r JOIN FETCH r.microloan m JOIN FETCH m.user WHERE r.dueDate >= :today AND r.dueDate <= :window")
+    List<RepaymentScheduleRow> findUpcomingWithUser(LocalDate today, LocalDate window);
+
+    /** All overdue rows — eagerly fetches microloan + user */
+    @Query("SELECT r FROM RepaymentScheduleRow r JOIN FETCH r.microloan m JOIN FETCH m.user WHERE r.dueDate < :today")
+    List<RepaymentScheduleRow> findAllOverdueWithUser(LocalDate today);
 }
