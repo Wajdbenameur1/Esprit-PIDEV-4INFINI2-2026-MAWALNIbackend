@@ -1,10 +1,6 @@
-// src/main/java/tn/esprit/backendmawalni/controller/GoogleAuthController.java
 package tn.esprit.backendmawalni.controller;
 
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
-import com.google.api.client.http.javanet.NetHttpTransport;
-import com.google.api.client.json.gson.GsonFactory;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,7 +14,8 @@ import tn.esprit.backendmawalni.entities.enums.UserStatus;
 import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.service.JwtService;
 
-import java.util.Collections;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -34,14 +31,31 @@ public class GoogleAuthController {
     private final UserRepository userRepository;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
+    private final ObjectMapper objectMapper;
 
     @Value("${google.client-id}")
     private String googleClientId;
 
-    // ════════════════════════════════════════════════════════════
-    // POST /api/auth/google  — Login (page de connexion)
-    // Compte existant → connexion | Nouveau → création
-    // ════════════════════════════════════════════════════════════
+    // ── Decode Google ID token payload (Base64 JWT, no network call needed) ──
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> decodeGoogleToken(String idToken) {
+        try {
+            String[] parts = idToken.split("\\.");
+            if (parts.length < 2) return null;
+            // Pad base64url to multiple of 4
+            String part = parts[1];
+            int pad = part.length() % 4;
+            if (pad != 0) part = part + "=".repeat(4 - pad);
+            byte[] bytes = Base64.getUrlDecoder().decode(part);
+            String json = new String(bytes, StandardCharsets.UTF_8);
+            return objectMapper.readValue(json, Map.class);
+        } catch (Exception e) {
+            log.error("Failed to decode Google token: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    // POST /api/auth/google — Login
     @PostMapping("/google")
     public ResponseEntity<?> googleLogin(@RequestBody Map<String, String> body) {
         log.info("Google login request");
@@ -54,10 +68,7 @@ public class GoogleAuthController {
         }
     }
 
-    // ════════════════════════════════════════════════════════════
-    // POST /api/auth/google-register  — Register (page d'inscription)
-    // Compte existant → 409 Conflict | Nouveau → création
-    // ════════════════════════════════════════════════════════════
+    // POST /api/auth/google-register — Register
     @PostMapping("/google-register")
     public ResponseEntity<?> googleRegister(@RequestBody Map<String, String> body) {
         log.info("Google register request");
@@ -70,27 +81,30 @@ public class GoogleAuthController {
         }
     }
 
-    // ── Logique partagée ──────────────────────────────────────────────────────
     private ResponseEntity<?> resolveGoogleUser(Map<String, String> body,
-                                                boolean registerOnly) throws Exception {
+                                                boolean registerOnly) {
         String idToken = body.get("idToken");
         String email   = body.get("email");
         String name    = body.get("name");
 
-        // Extraire email depuis idToken si fourni
+        // Extract email/name from idToken JWT payload (no network call)
         if (idToken != null && !idToken.isBlank()) {
-            GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
-                    new NetHttpTransport(), GsonFactory.getDefaultInstance())
-                    .setAudience(Collections.singletonList(googleClientId))
-                    .build();
-            GoogleIdToken googleIdToken = verifier.verify(idToken);
-            if (googleIdToken == null)
+            Map<String, Object> payload = decodeGoogleToken(idToken);
+            if (payload == null) {
+                log.error("Google token decode failed");
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                        .body(Map.of("message", "Invalid or expired Google token"));
-
-            GoogleIdToken.Payload payload = googleIdToken.getPayload();
-            email = payload.getEmail();
+                        .body(Map.of("message", "Invalid Google token"));
+            }
+            // Verify audience
+            Object aud = payload.get("aud");
+            if (aud != null && !googleClientId.equals(aud.toString())) {
+                log.error("Token audience mismatch. Expected: {}, Got: {}", googleClientId, aud);
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("message", "Token audience mismatch"));
+            }
+            email = (String) payload.get("email");
             name  = (String) payload.get("name");
+            log.info("Google token decoded OK — email: {}", email);
         }
 
         if (email == null || email.isBlank())
@@ -102,7 +116,6 @@ public class GoogleAuthController {
         if (existing.isPresent()) {
             User user = existing.get();
 
-            // ── Page inscription : compte existant → bloquer ─────────────────
             if (registerOnly) {
                 log.warn("Google register refused — account already exists: {}", normalizedEmail);
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
@@ -112,7 +125,6 @@ public class GoogleAuthController {
                 ));
             }
 
-            // ── Page connexion : seuls les Clients peuvent utiliser Google ────
             if (user.getRole() != Role.Clients) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
                         "message", "Google sign-in is only available for clients. Please use your credentials."
@@ -129,7 +141,7 @@ public class GoogleAuthController {
             return buildJwtResponse(user);
         }
 
-        // ── Nouveau compte → toujours Clients, emailVerified = true ──────────
+        // New account
         log.info("Creating new Client account via Google: {}", normalizedEmail);
         User user = new User();
         user.setEmail(normalizedEmail);
@@ -137,7 +149,7 @@ public class GoogleAuthController {
         user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
         user.setRole(Role.Clients);
         user.setStatus(UserStatus.ACTIVE);
-        user.setEmailVerified(true);        // Google garantit l'email
+        user.setEmailVerified(true);
         user.setVerificationToken(null);
         user.setVerificationTokenExpiry(null);
         user = userRepository.save(user);

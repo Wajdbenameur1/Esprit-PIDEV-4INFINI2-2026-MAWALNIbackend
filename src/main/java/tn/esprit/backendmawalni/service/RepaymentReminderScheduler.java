@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.backendmawalni.entities.Repayment;
 import tn.esprit.backendmawalni.entities.RepaymentScheduleRow;
 import tn.esprit.backendmawalni.repository.RepaymentRepository;
 import tn.esprit.backendmawalni.repository.RepaymentScheduleRowRepository;
@@ -13,9 +15,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
- * Daily scheduler that:
- *  1. Sends a payment reminder email every day during the 7 days before due date.
- *  2. Sends a penalty alert email for every overdue unpaid instalment.
+ * Daily scheduler (08:00 AM):
+ *  1. Payment reminders every day during the 7 days before due date (email + in-app)
+ *  2. Penalty alerts every day after due date (in-app daily, email weekly)
+ *  3. Payment confirmation when paid today (email + in-app)
+ *
+ * Uses @Transactional + JOIN FETCH queries to avoid LazyInitializationException.
  */
 @Slf4j
 @Service
@@ -25,59 +30,92 @@ public class RepaymentReminderScheduler {
     private final RepaymentScheduleRowRepository scheduleRepository;
     private final RepaymentRepository            repaymentRepository;
     private final EmailService                   emailService;
+    private final NotificationService            notificationService;
 
-    private static final double PENALTY_RATE = 0.0125; // 1.25% per month
+    private static final double PENALTY_RATE = 0.0125;
 
-    /**
-     * Runs every day at 08:00 AM.
-     */
     @Scheduled(cron = "0 0 8 * * *")
+    @Transactional
     public void runDailyReminders() {
-        LocalDate today = LocalDate.now();
-        log.info("[ReminderScheduler] Running daily reminders for {}", today);
+        LocalDate today  = LocalDate.now();
+        LocalDate window = today.plusDays(7);
+        log.info("[ReminderScheduler] Running for {}", today);
 
-        // ── 1. Payment reminders (7 days before due date) ────────────────────
-        for (int daysAhead = 1; daysAhead <= 7; daysAhead++) {
-            LocalDate targetDate = today.plusDays(daysAhead);
-            List<RepaymentScheduleRow> upcoming = scheduleRepository.findByDueDate(targetDate);
+        // ── 1. Upcoming reminders (due within 7 days) — eager fetch ──────────
+        List<RepaymentScheduleRow> upcoming = scheduleRepository.findUpcomingWithUser(today, window);
+        for (RepaymentScheduleRow row : upcoming) {
+            if (isAlreadyPaid(row)) continue;
+            String email  = row.getMicroloan().getUser().getEmail();
+            String name   = row.getMicroloan().getUser().getName() != null
+                    ? row.getMicroloan().getUser().getName() : "Client";
+            Long   userId = row.getMicroloan().getUser().getUserId();
+            if (email == null) continue;
 
-            for (RepaymentScheduleRow row : upcoming) {
-                if (isAlreadyPaid(row)) continue;
+            long daysLeft = ChronoUnit.DAYS.between(today, row.getDueDate());
+            long loanId   = row.getMicroloan().getLoanId();
+            log.info("[Reminder] {} — Loan #{} Month {} due in {} days", email, loanId, row.getMonth(), daysLeft);
 
-                String email = getUserEmail(row);
-                String name  = getUserName(row);
-                if (email == null) continue;
+            emailService.sendPaymentReminderEmail(email, name, loanId, row.getMonth(),
+                    row.getTotal(), row.getDueDate().toString(), (int) daysLeft);
+            notificationService.notifyPaymentReminder(userId, loanId, row.getMonth(),
+                    row.getTotal(), row.getDueDate().toString(), (int) daysLeft);
+        }
 
-                long loanId = row.getMicroloan().getLoanId();
-                log.info("[Reminder] Sending reminder to {} — Loan #{} Month {} due in {} days",
-                        email, loanId, row.getMonth(), daysAhead);
+        // ── 2. Overdue alerts — eager fetch ───────────────────────────────────
+        List<RepaymentScheduleRow> overdue = scheduleRepository.findAllOverdueWithUser(today);
+        for (RepaymentScheduleRow row : overdue) {
+            if (isAlreadyPaid(row)) continue;
+            String email  = row.getMicroloan().getUser().getEmail();
+            String name   = row.getMicroloan().getUser().getName() != null
+                    ? row.getMicroloan().getUser().getName() : "Client";
+            Long   userId = row.getMicroloan().getUser().getUserId();
+            if (email == null) continue;
 
-                emailService.sendPaymentReminderEmail(
-                        email, name, loanId, row.getMonth(),
-                        row.getTotal(), row.getDueDate().toString(), daysAhead);
+            long daysOverdue   = Math.abs(ChronoUnit.DAYS.between(today, row.getDueDate()));
+            long monthsOverdue = Math.max(1, ChronoUnit.MONTHS.between(row.getDueDate(), today));
+            double penalty     = Math.round(row.getTotal() * PENALTY_RATE * monthsOverdue * 100.0) / 100.0;
+            long loanId        = row.getMicroloan().getLoanId();
+
+            // In-app: every day
+            notificationService.notifyPaymentOverdue(userId, loanId, row.getMonth(), penalty);
+            log.info("[PenaltyNotif] {} — Loan #{} Month {} overdue {} days", email, loanId, row.getMonth(), daysOverdue);
+
+            // Email: every 7 days (day 1, 8, 15, ...)
+            if (daysOverdue % 7 == 1) {
+                emailService.sendPenaltyAlertEmail(email, name, loanId, row.getMonth(),
+                        row.getTotal(), penalty, row.getDueDate().toString());
+                log.info("[PenaltyEmail] {} — Loan #{} Month {} — {} TND", email, loanId, row.getMonth(), penalty);
             }
         }
 
-        // ── 2. Penalty alerts (overdue unpaid instalments) ────────────────────
-        List<RepaymentScheduleRow> overdueRows = scheduleRepository.findAllOverdue(today);
+        // ── 3. Payment confirmations (paid today) ─────────────────────────────
+        sendPaymentConfirmations(today);
+    }
 
-        for (RepaymentScheduleRow row : overdueRows) {
-            if (isAlreadyPaid(row)) continue;
+    @Transactional
+    public void runNow() { runDailyReminders(); }
 
-            String email = getUserEmail(row);
-            String name  = getUserName(row);
+    private void sendPaymentConfirmations(LocalDate today) {
+        List<Repayment> todayPayments = repaymentRepository.findAll().stream()
+                .filter(r -> "PAID".equals(r.getStatus())
+                        && r.getRepaymentDate() != null
+                        && r.getRepaymentDate().equals(today))
+                .toList();
+
+        for (Repayment r : todayPayments) {
+            if (r.getLoan() == null || r.getLoan().getUser() == null) continue;
+            String email  = r.getLoan().getUser().getEmail();
+            String name   = r.getLoan().getUser().getName() != null ? r.getLoan().getUser().getName() : "Client";
+            Long   userId = r.getLoan().getUser().getUserId();
             if (email == null) continue;
 
-            long monthsOverdue = Math.max(1, ChronoUnit.MONTHS.between(row.getDueDate(), today));
-            double penalty = Math.round(row.getTotal() * PENALTY_RATE * monthsOverdue * 100.0) / 100.0;
+            long   loanId = r.getLoan().getLoanId();
+            int    month  = r.getInstalmentMonth() != null ? r.getInstalmentMonth() : 0;
+            double amt    = r.getAmount() != null ? r.getAmount().doubleValue() : 0.0;
 
-            long loanId = row.getMicroloan().getLoanId();
-            log.info("[PenaltyAlert] Sending alert to {} — Loan #{} Month {} overdue {} months — penalty: {} TND",
-                    email, loanId, row.getMonth(), monthsOverdue, penalty);
-
-            emailService.sendPenaltyAlertEmail(
-                    email, name, loanId, row.getMonth(),
-                    row.getTotal(), penalty, row.getDueDate().toString());
+            log.info("[PaymentConfirm] {} — Loan #{} Month {}", email, loanId, month);
+            emailService.sendPaymentConfirmationEmail(email, name, loanId, month, amt, today.toString());
+            notificationService.notifyPaymentConfirmed(userId, loanId, month, amt);
         }
     }
 
@@ -86,16 +124,5 @@ public class RepaymentReminderScheduler {
                 .stream()
                 .anyMatch(r -> row.getMonth().equals(r.getInstalmentMonth())
                         && ("PAID".equals(r.getStatus()) || "PENDING_VERIFICATION".equals(r.getStatus())));
-    }
-
-    private String getUserEmail(RepaymentScheduleRow row) {
-        if (row.getMicroloan() == null || row.getMicroloan().getUser() == null) return null;
-        return row.getMicroloan().getUser().getEmail();
-    }
-
-    private String getUserName(RepaymentScheduleRow row) {
-        if (row.getMicroloan() == null || row.getMicroloan().getUser() == null) return "Client";
-        String name = row.getMicroloan().getUser().getName();
-        return name != null ? name : "Client";
     }
 }

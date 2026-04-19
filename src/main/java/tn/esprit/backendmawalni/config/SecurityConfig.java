@@ -53,6 +53,16 @@ public class SecurityConfig implements WebMvcConfigurer {
                         // ── Auth publique ─────────────────────────────────
                         .requestMatchers("/api/auth/**").permitAll()
 
+                        // ── Swagger / OpenAPI UI ──────────────────────────
+                        .requestMatchers(
+                            "/swagger-ui.html",
+                            "/swagger-ui/**",
+                            "/v3/api-docs",
+                            "/v3/api-docs/**",
+                            "/swagger-resources/**",
+                            "/webjars/**"
+                        ).permitAll()
+
                         // ── APIs publiques ────────────────────────────────
                         .requestMatchers("/api/expenses/**").permitAll()
                         .requestMatchers("/api/revenues/**").permitAll()

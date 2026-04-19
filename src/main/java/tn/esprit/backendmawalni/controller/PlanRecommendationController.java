@@ -16,12 +16,8 @@ import tn.esprit.backendmawalni.entities.Microloan;
 import java.util.Map;
 
 /**
- * BO3 — Plan Recommendation Controller
- * POST /api/microloans/{loanId}/recommend-plan
- *
- * Angular appelle cet endpoint au step 2 (choix du plan).
- * Le service charge le profil financier du client + le prêt approuvé,
- * calcule les scores DSO3, et retourne le top-3 avec probabilités.
+ * Plan Recommendation Controller (JPMML Edition)
+ * Loads client profile from DB and calls the PMML model.
  */
 @RestController
 @RequestMapping("/api/microloans")
@@ -34,7 +30,7 @@ public class PlanRecommendationController {
 
     /**
      * GET /api/microloans/{loanId}/recommend-plan
-     * Charge automatiquement le profil depuis la DB et retourne les 3 plans recommandés.
+     * Loads profile from DB and calls the PMML model.
      */
     @GetMapping("/{loanId}/recommend-plan")
     public ResponseEntity<?> recommendPlan(@PathVariable Long loanId) {
@@ -56,10 +52,8 @@ public class PlanRecommendationController {
                 return ResponseEntity.badRequest()
                         .body(Map.of("message", "Loan must be APPROVED to receive plan recommendations."));
 
-            // Build client profile from DB
             ClientProfile profile = buildProfile(user, loan);
             RecommendationResult result = recommendationService.recommend(profile);
-
             return ResponseEntity.ok(result);
 
         } catch (Exception ex) {
@@ -71,7 +65,7 @@ public class PlanRecommendationController {
 
     /**
      * POST /api/microloans/{loanId}/recommend-plan
-     * Permet de passer un profil custom (pour tests ou cas où le profil DB est incomplet).
+     * Custom profile (testing, Angular integration, etc.).
      */
     @PostMapping("/{loanId}/recommend-plan")
     public ResponseEntity<?> recommendPlanCustom(@PathVariable Long loanId,
@@ -85,33 +79,39 @@ public class PlanRecommendationController {
         }
     }
 
-    // ── Helper ───────────────────────────────────────────────────────────────────
+    // ── Helper ───────────────────────────────────────────────────────────────
 
     private ClientProfile buildProfile(User user, Microloan loan) {
         ClientProfile p = new ClientProfile();
 
-        // Salary from user profile
+        // Monthly income (salary)
         p.salary = user.getSalary() != null ? user.getSalary() : 0;
 
-        // Loan details
-        p.loanAmount      = loan.getAmount();
-        p.durationMonths  = loan.getDurationMonths() != null ? loan.getDurationMonths() : 24;
+        // Loan data
+        p.loanAmount     = loan.getAmount();
+        p.durationMonths = loan.getDurationMonths() != null ? loan.getDurationMonths() : 24;
 
-        // Financial indicators — use salary-based estimates if financial_snapshot not available
-        // In production, load these from financial_snapshot aggregations
-        p.avgCashFlow      = p.salary * 0.3;   // approximation: 30% of salary as free cash flow
-        p.minCashFlow      = p.avgCashFlow * 0.5;
-        p.maxCashFlow      = p.avgCashFlow * 1.8;
+        // Cash flow indicators — estimated from salary if no financial snapshot available
+        p.avgCashFlow      = p.salary * 0.30;
+        p.minCashFlow      = p.avgCashFlow * 0.50;
+        p.maxCashFlow      = p.avgCashFlow * 1.80;
         p.cashFlowStability = 1.5;
-        p.avgDebtRatio     = 0.35;              // default moderate debt ratio
+        p.avgDebtRatio     = 0.35;
 
-        // Personal info
-        p.familyBurden  = (user.getNumberOfChildren() != null ? user.getNumberOfChildren() : 0)
-                + (user.getMaritalStatus() != null && user.getMaritalStatus().name().equals("MARRIED") ? 1 : 0);
-        p.isOwner       = user.getHousingStatus() != null && user.getHousingStatus().name().equals("OWNER");
-        p.isMarried     = user.getMaritalStatus() != null && user.getMaritalStatus().name().equals("MARRIED");
-        p.guarantorRatio = loan.getProject() != null && loan.getProject().getGuarantorAmount() != null
-                ? loan.getProject().getGuarantorAmount() / (loan.getProject().getMaxAmount() + 1)
+        // Personal data
+        int children  = user.getNumberOfChildren() != null ? user.getNumberOfChildren() : 0;
+        boolean married = user.getMaritalStatus() != null
+                && user.getMaritalStatus().name().equals("MARRIED");
+        p.familyBurden = children + (married ? 1 : 0);
+        p.isOwner      = user.getHousingStatus() != null
+                && user.getHousingStatus().name().equals("OWNER");
+        p.isMarried    = married;
+
+        // Guarantor ratio
+        p.guarantorRatio = loan.getProject() != null
+                && loan.getProject().getGuarantorAmount() != null
+                ? loan.getProject().getGuarantorAmount()
+                / (loan.getProject().getMaxAmount() + 1)
                 : 0.5;
 
         return p;

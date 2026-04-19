@@ -1,0 +1,261 @@
+package tn.esprit.backendmawalni.ml;
+
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Component;
+
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.file.*;
+import java.util.List;
+
+/**
+ * Launches the FastAPI ML microservice as a subprocess when Spring Boot starts.
+ * Copies model files from classpath resources/ml/ to a temp directory,
+ * then starts: uvicorn main:app --host 0.0.0.0 --port 8000
+ *
+ * Shuts down the process cleanly when Spring stops.
+ */
+@Slf4j
+@Component
+public class MlServiceLauncher {
+
+    @Value("${ml.service.port:8000}")
+    private int mlPort;
+
+    @Value("${ml.service.enabled:true}")
+    private boolean enabled;
+
+    private Process uvicornProcess;
+
+    private static final String[] MODEL_FILES = {
+        "bo3_model.joblib",
+        "bo3_label_encoder.joblib",
+        "bo3_metadata.json",
+        "bo4_regression_model.joblib",
+        "bo4_classification_model.joblib",
+        "bo4_metadata.json",
+    };
+
+    @PostConstruct
+    public void start() {
+        if (!enabled) {
+            log.info("[MlService] Disabled — skipping launch.");
+            return;
+        }
+
+        // Check if already running (e.g. dev hot-reload)
+        if (isRunning()) {
+            log.info("[MlService] Already running on port {}", mlPort);
+            return;
+        }
+
+        try {
+            Path workDir = prepareTempDir();
+            launchUvicorn(workDir);
+            waitUntilReady(20);
+        } catch (Exception e) {
+            log.error("[MlService] Failed to start FastAPI: {} — ML features will use rule-based fallback.", e.getMessage());
+        }
+    }
+
+    @PreDestroy
+    public void stop() {
+        if (uvicornProcess != null && uvicornProcess.isAlive()) {
+            log.info("[MlService] Stopping FastAPI process...");
+            uvicornProcess.destroyForcibly();
+        }
+    }
+
+    // ── Prepare temp directory ────────────────────────────────────────────────
+
+    private Path prepareTempDir() throws Exception {
+        // Use a fixed temp dir so we don't recreate it on every restart
+        Path workDir = Path.of(System.getProperty("java.io.tmpdir"), "mawalni-ml-service");
+        Files.createDirectories(workDir);
+        Path modelsDir = workDir.resolve("models");
+        Files.createDirectories(modelsDir);
+
+        // Copy main.py from ml-service folder (next to pom.xml)
+        Path mainPy = findMlServiceDir().resolve("main.py");
+        if (Files.exists(mainPy)) {
+            Files.copy(mainPy, workDir.resolve("main.py"), StandardCopyOption.REPLACE_EXISTING);
+        } else {
+            // Fallback: write embedded main.py
+            writeEmbeddedMainPy(workDir.resolve("main.py"));
+        }
+
+        // Copy requirements.txt
+        Path reqTxt = findMlServiceDir().resolve("requirements.txt");
+        if (Files.exists(reqTxt)) {
+            Files.copy(reqTxt, workDir.resolve("requirements.txt"), StandardCopyOption.REPLACE_EXISTING);
+        } else {
+            writeEmbeddedRequirements(workDir.resolve("requirements.txt"));
+        }
+
+        // Copy model files from classpath resources/ml/
+        for (String file : MODEL_FILES) {
+            Path dest = modelsDir.resolve(file);
+            try {
+                ClassPathResource res = new ClassPathResource("ml/" + file);
+                try (InputStream is = res.getInputStream()) {
+                    Files.copy(is, dest, StandardCopyOption.REPLACE_EXISTING);
+                    log.debug("[MlService] Copied model: {}", file);
+                }
+            } catch (Exception e) {
+                log.warn("[MlService] Could not copy {}: {}", file, e.getMessage());
+            }
+        }
+
+        log.info("[MlService] Work directory: {}", workDir);
+        return workDir;
+    }
+
+    private Path findMlServiceDir() {
+        // Try relative to working directory (when running from IDE or mvn)
+        for (String candidate : List.of("ml-service", "../ml-service", "backend-mawalni/ml-service")) {
+            Path p = Path.of(candidate);
+            if (Files.exists(p.resolve("main.py"))) return p;
+        }
+        return Path.of("ml-service"); // default
+    }
+
+    // ── Launch uvicorn ────────────────────────────────────────────────────────
+
+    private void launchUvicorn(Path workDir) throws Exception {
+        // Install dependencies first (only if not already installed)
+        installDependencies(workDir);
+
+        String python = detectPython();
+        List<String> cmd = List.of(
+            python, "-m", "uvicorn", "main:app",
+            "--host", "0.0.0.0",
+            "--port", String.valueOf(mlPort),
+            "--log-level", "warning"
+        );
+
+        log.info("[MlService] Starting: {}", String.join(" ", cmd));
+
+        ProcessBuilder pb = new ProcessBuilder(cmd);
+        pb.directory(workDir.toFile());
+        pb.redirectErrorStream(true);
+
+        uvicornProcess = pb.start();
+
+        // Log output in background thread
+        Thread logThread = new Thread(() -> {
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(uvicornProcess.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    log.info("[FastAPI] {}", line);
+                }
+            } catch (IOException ignored) {}
+        }, "ml-service-log");
+        logThread.setDaemon(true);
+        logThread.start();
+    }
+
+    private void installDependencies(Path workDir) {
+        Path reqFile = workDir.resolve("requirements.txt");
+        if (!Files.exists(reqFile)) return;
+
+        // Check if fastapi is already installed
+        try {
+            Process check = new ProcessBuilder(detectPython(), "-c", "import fastapi")
+                    .redirectErrorStream(true).start();
+            if (check.waitFor() == 0) {
+                log.info("[MlService] Dependencies already installed.");
+                return;
+            }
+        } catch (Exception ignored) {}
+
+        log.info("[MlService] Installing Python dependencies...");
+        try {
+            Process pip = new ProcessBuilder(
+                detectPython(), "-m", "pip", "install", "-r", reqFile.toString(), "-q"
+            ).redirectErrorStream(true).start();
+
+            // Log pip output
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(pip.getInputStream()))) {
+                String line;
+                while ((line = r.readLine()) != null) log.debug("[pip] {}", line);
+            }
+            int exit = pip.waitFor();
+            if (exit != 0) log.warn("[MlService] pip install exited with code {}", exit);
+            else log.info("[MlService] Dependencies installed.");
+        } catch (Exception e) {
+            log.warn("[MlService] pip install failed: {}", e.getMessage());
+        }
+    }
+
+    // ── Wait until ready ──────────────────────────────────────────────────────
+
+    private void waitUntilReady(int maxSeconds) {
+        String healthUrl = "http://localhost:" + mlPort + "/health";
+        for (int i = 0; i < maxSeconds; i++) {
+            try {
+                Thread.sleep(1000);
+                HttpURLConnection conn = (HttpURLConnection) new URL(healthUrl).openConnection();
+                conn.setConnectTimeout(1000);
+                conn.setReadTimeout(1000);
+                if (conn.getResponseCode() == 200) {
+                    log.info("[MlService] FastAPI ready on port {} ✓", mlPort);
+                    return;
+                }
+            } catch (Exception ignored) {}
+        }
+        log.warn("[MlService] FastAPI did not respond within {}s — will use fallback.", maxSeconds);
+    }
+
+    private boolean isRunning() {
+        try {
+            HttpURLConnection conn = (HttpURLConnection)
+                new URL("http://localhost:" + mlPort + "/health").openConnection();
+            conn.setConnectTimeout(500);
+            return conn.getResponseCode() == 200;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // ── Python detection ──────────────────────────────────────────────────────
+
+    private String detectPython() {
+        for (String candidate : List.of("python", "python3", "python3.11", "python3.10")) {
+            try {
+                Process p = new ProcessBuilder(candidate, "--version")
+                        .redirectErrorStream(true).start();
+                if (p.waitFor() == 0) return candidate;
+            } catch (Exception ignored) {}
+        }
+        return "python"; // default
+    }
+
+    // ── Embedded fallbacks (if ml-service folder not found) ──────────────────
+
+    private void writeEmbeddedRequirements(Path dest) throws IOException {
+        String content = "fastapi==0.111.0\nuvicorn[standard]==0.29.0\njoblib==1.4.2\n" +
+                         "scikit-learn==1.4.2\nxgboost==2.0.3\nnumpy==1.26.4\npydantic==2.7.1\n";
+        Files.writeString(dest, content);
+    }
+
+    private void writeEmbeddedMainPy(Path dest) throws IOException {
+        // Copy from ml-service/main.py if it exists on classpath, otherwise write minimal stub
+        try {
+            ClassPathResource res = new ClassPathResource("ml-service/main.py");
+            try (InputStream is = res.getInputStream()) {
+                Files.copy(is, dest, StandardCopyOption.REPLACE_EXISTING);
+                return;
+            }
+        } catch (Exception ignored) {}
+        // Minimal stub that returns fallback responses
+        Files.writeString(dest,
+            "from fastapi import FastAPI\napp = FastAPI()\n" +
+            "@app.get('/health')\ndef h(): return {'status':'ok'}\n");
+    }
+}

@@ -35,8 +35,10 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class InsuranceContractService {
 
-    private final InsuranceRepository insuranceRepository;
-    private final UserRepository      userRepository;
+    private final InsuranceRepository    insuranceRepository;
+    private final UserRepository         userRepository;
+    private final InsurancePricingService pricingService;
+    private final SignatureExtractionService signatureExtractionService;
 
     private static final DeviceRgb PRIMARY  = new DeviceRgb(29,  106, 229);
     private static final DeviceRgb DARK     = new DeviceRgb(15,  23,  42);
@@ -57,6 +59,9 @@ public class InsuranceContractService {
                 .filter(u -> u.getRole() == Role.Admin && u.getSignatureUrl() != null)
                 .findFirst().orElse(null);
 
+        // ── Compute personalised pricing via DSO4 model ───────────────────────
+        InsurancePricingService.PricingResult pricing = computePricing(ins);
+
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         PdfDocument pdfDoc = new PdfDocument(new PdfWriter(baos));
         Document    doc    = new Document(pdfDoc, PageSize.A4);
@@ -72,6 +77,8 @@ public class InsuranceContractService {
         addDivider(doc);
         addPolicyTermsSection(doc, bold, regular, ins);
         addDivider(doc);
+        addRiskProfileSection(doc, bold, regular, italic, ins, pricing);
+        addDivider(doc);
         addConditionsSection(doc, bold, regular, italic);
         addDivider(doc);
         addSignatureSection(doc, bold, regular, ins, admin);
@@ -81,6 +88,33 @@ public class InsuranceContractService {
         return baos.toByteArray();
     }
 
+    // ── Compute personalised pricing ──────────────────────────────────────────
+    private InsurancePricingService.PricingResult computePricing(Insurance ins) {
+        InsurancePricingService.InsuranceProfile profile = new InsurancePricingService.InsuranceProfile();
+        User u = ins.getUser();
+        profile.loanAmount     = ins.getCoverageAmount();
+        profile.durationMonths = 12; // default; override from linked loan if available
+        profile.interestRate   = 10.0;
+        if (ins.getMicroloan() != null) {
+            if (ins.getMicroloan().getDurationMonths() != null)
+                profile.durationMonths = ins.getMicroloan().getDurationMonths();
+            if (ins.getMicroloan().getInterestRate() != null)
+                profile.interestRate = ins.getMicroloan().getInterestRate();
+        }
+        if (u != null) {
+            profile.salary           = u.getSalary() != null ? u.getSalary() : 0;
+            profile.isMarried        = u.getMaritalStatus() != null
+                    && u.getMaritalStatus().name().equals("MARRIED");
+            profile.numberOfChildren = u.getNumberOfChildren() != null ? u.getNumberOfChildren() : 0;
+            profile.isOwner          = u.getHousingStatus() != null
+                    && u.getHousingStatus().name().equals("OWNER");
+        }
+        profile.age          = 35; // default
+        profile.avgDebtRatio = profile.salary > 0
+                ? (profile.loanAmount / profile.durationMonths) / profile.salary : 0.35;
+        return pricingService.price(profile);
+    }
+
     // ── Header ────────────────────────────────────────────────────────────────
     private void addHeader(Document doc, PdfFont bold, PdfFont regular, Insurance ins) throws Exception {
         Table topBar = new Table(UnitValue.createPercentArray(new float[]{1}))
@@ -88,7 +122,7 @@ public class InsuranceContractService {
                 .setBackgroundColor(PURPLE).setBorder(Border.NO_BORDER);
         Cell hCell = new Cell().setBorder(Border.NO_BORDER).setPadding(20);
         hCell.add(new Paragraph("MAWALNI MICROFINANCE")
-                .setFont(bold).setFontSize(20).setFontColor(ColorConstants.WHITE)
+                .setFont(bold).setFontSize(20).setFontColor(new DeviceRgb(255, 255, 255))
                 .setTextAlignment(TextAlignment.CENTER));
         hCell.add(new Paragraph("INSURANCE POLICY CONTRACT")
                 .setFont(bold).setFontSize(14).setFontColor(new DeviceRgb(221, 214, 254))
@@ -172,9 +206,93 @@ public class InsuranceContractService {
         doc.add(dates);
     }
 
+    // ── Risk Profile (personalised) ───────────────────────────────────────────
+    private void addRiskProfileSection(Document doc, PdfFont bold, PdfFont regular,
+                                       PdfFont italic, Insurance ins,
+                                       InsurancePricingService.PricingResult pricing) throws Exception {
+        doc.add(sectionTitle("3. PERSONALISED RISK PROFILE & PREMIUM CALCULATION", bold));
+
+        doc.add(new Paragraph(
+                "The premium rate for this policy has been individually calculated using the DSO4 AI pricing model, " +
+                "based on the insured's financial and personal profile at the time of subscription.")
+                .setFont(italic).setFontSize(9).setFontColor(MUTED).setMarginTop(4).setFixedLeading(13));
+
+        doc.add(new Paragraph(" ").setFontSize(4));
+
+        // Risk level banner
+        DeviceRgb riskColor = "LOW".equals(pricing.riskLevel) ? GREEN
+                : "MEDIUM".equals(pricing.riskLevel) ? new DeviceRgb(217, 119, 6)
+                : new DeviceRgb(220, 38, 38);
+
+        Table riskBanner = new Table(UnitValue.createPercentArray(new float[]{1}))
+                .setWidth(UnitValue.createPercentValue(100)).setBorder(Border.NO_BORDER);
+        Cell riskCell = new Cell().setBorder(Border.NO_BORDER)
+                .setBackgroundColor(riskColor).setPadding(12);
+        riskCell.add(new Paragraph("RISK LEVEL: " + pricing.riskLevel)
+                .setFont(bold).setFontSize(13).setFontColor(new DeviceRgb(255, 255, 255))
+                .setTextAlignment(TextAlignment.CENTER));
+        riskCell.add(new Paragraph(pricing.riskExplanation)
+                .setFont(regular).setFontSize(9).setFontColor(new DeviceRgb(255, 255, 255))
+                .setTextAlignment(TextAlignment.CENTER).setMarginTop(2));
+        riskBanner.addCell(riskCell);
+        doc.add(riskBanner);
+
+        doc.add(new Paragraph(" ").setFontSize(6));
+
+        // Premium metrics grid
+        Table metrics = new Table(UnitValue.createPercentArray(new float[]{1, 1, 1}))
+                .setWidth(UnitValue.createPercentValue(100)).setBorder(Border.NO_BORDER).setMarginTop(4);
+        metrics.addCell(metricCard("Premium Rate",
+                String.format("%.2f%%", pricing.premiumRate), "% of loan / month", bold, regular, PURPLE));
+        metrics.addCell(metricCard("Monthly Premium",
+                String.format("%.2f TND", pricing.monthlyPremium), "Charged each instalment", bold, regular, PRIMARY));
+        metrics.addCell(metricCard("Annual Premium",
+                String.format("%.2f TND", pricing.annualPremium), "Total per year", bold, regular, GREEN));
+        doc.add(metrics);
+
+        doc.add(new Paragraph(" ").setFontSize(6));
+
+        // Profile factors table
+        doc.add(new Paragraph("Profile factors used in pricing:")
+                .setFont(bold).setFontSize(9).setFontColor(DARK).setMarginTop(6).setMarginBottom(4));
+
+        User u = ins.getUser();
+        Table factors = new Table(UnitValue.createPercentArray(new float[]{2, 3}))
+                .setWidth(UnitValue.createPercentValue(80)).setBorder(Border.NO_BORDER);
+
+        String[][] rows = {
+            { "Coverage Amount",   String.format("%.2f TND", ins.getCoverageAmount()) },
+            { "Monthly Salary",    u != null && u.getSalary() != null ? String.format("%.2f TND", u.getSalary()) : "Not provided" },
+            { "Marital Status",    u != null && u.getMaritalStatus() != null ? u.getMaritalStatus().name() : "—" },
+            { "Number of Children", u != null && u.getNumberOfChildren() != null ? String.valueOf(u.getNumberOfChildren()) : "0" },
+            { "Housing Status",    u != null && u.getHousingStatus() != null ? u.getHousingStatus().name() : "—" },
+            { "Loan Duration",     ins.getMicroloan() != null && ins.getMicroloan().getDurationMonths() != null
+                                   ? ins.getMicroloan().getDurationMonths() + " months" : "12 months" },
+            { "Interest Rate",     ins.getMicroloan() != null && ins.getMicroloan().getInterestRate() != null
+                                   ? String.format("%.2f%%", ins.getMicroloan().getInterestRate()) : "—" },
+            { "Pricing Model",     "DSO4 Gradient Boosting (" + pricing.source + ")" }
+        };
+
+        for (int idx = 0; idx < rows.length; idx++) {
+            DeviceRgb bg = idx % 2 == 0 ? new DeviceRgb(248, 250, 252) : new DeviceRgb(255, 255, 255);
+            Cell kCell = new Cell().setBorder(Border.NO_BORDER).setBackgroundColor(bg).setPadding(5);
+            kCell.add(new Paragraph(rows[idx][0]).setFont(bold).setFontSize(8).setFontColor(MUTED));
+            Cell vCell = new Cell().setBorder(Border.NO_BORDER).setBackgroundColor(bg).setPadding(5);
+            vCell.add(new Paragraph(rows[idx][1]).setFont(regular).setFontSize(9).setFontColor(DARK));
+            factors.addCell(kCell);
+            factors.addCell(vCell);
+        }
+        doc.add(factors);
+
+        doc.add(new Paragraph(
+                "Note: The premium rate is fixed at subscription and will not change during the policy period, " +
+                "regardless of subsequent changes to the insured's profile.")
+                .setFont(italic).setFontSize(8).setFontColor(MUTED).setMarginTop(8).setFixedLeading(12));
+    }
+
     // ── Conditions ────────────────────────────────────────────────────────────
     private void addConditionsSection(Document doc, PdfFont bold, PdfFont regular, PdfFont italic) throws Exception {
-        doc.add(sectionTitle("3. GENERAL CONDITIONS", bold));
+        doc.add(sectionTitle("4. GENERAL CONDITIONS", bold));
         String[] clauses = {
             "The Insurer agrees to provide coverage as specified in Section 2 for the duration of this Policy.",
             "The Insured agrees to pay the monthly premium on time. Failure to pay may result in policy suspension.",
@@ -193,7 +311,7 @@ public class InsuranceContractService {
     // ── Signatures ────────────────────────────────────────────────────────────
     private void addSignatureSection(Document doc, PdfFont bold, PdfFont regular,
                                      Insurance ins, User admin) throws Exception {
-        doc.add(sectionTitle("4. SIGNATURES", bold));
+        doc.add(sectionTitle("5. SIGNATURES", bold));
         doc.add(new Paragraph(
                 "By signing below, both parties confirm they have read, understood and agreed to all terms of this Policy.")
                 .setFont(regular).setFontSize(9).setFontColor(MUTED).setMarginTop(6).setFixedLeading(13));
@@ -209,9 +327,11 @@ public class InsuranceContractService {
         if (admin != null && admin.getSignatureUrl() != null) {
             try {
                 byte[] imgBytes = loadSignatureBytes(admin.getSignatureUrl());
-                Image sigImg = new Image(ImageDataFactory.create(imgBytes))
-                        .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
-                insurerSig.add(sigImg);
+                if (imgBytes != null && imgBytes.length > 0) {
+                    Image sigImg = new Image(ImageDataFactory.create(imgBytes))
+                            .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
+                    insurerSig.add(sigImg);
+                } else { insurerSig.add(new Paragraph(" ").setFontSize(20)); }
             } catch (Exception e) { insurerSig.add(new Paragraph(" ").setFontSize(20)); }
         } else { insurerSig.add(new Paragraph(" ").setFontSize(20)); }
         insurerSig.add(new Paragraph("_________________________________").setFont(regular).setFontSize(9).setFontColor(MUTED));
@@ -228,9 +348,11 @@ public class InsuranceContractService {
         if (client != null && client.getSignatureUrl() != null) {
             try {
                 byte[] imgBytes = loadSignatureBytes(client.getSignatureUrl());
-                Image sigImg = new Image(ImageDataFactory.create(imgBytes))
-                        .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
-                insuredSig.add(sigImg);
+                if (imgBytes != null && imgBytes.length > 0) {
+                    Image sigImg = new Image(ImageDataFactory.create(imgBytes))
+                            .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
+                    insuredSig.add(sigImg);
+                } else { insuredSig.add(new Paragraph(" ").setFontSize(20)); }
             } catch (Exception e) { insuredSig.add(new Paragraph(" ").setFontSize(20)); }
         } else { insuredSig.add(new Paragraph(" ").setFontSize(20)); }
         insuredSig.add(new Paragraph("_________________________________").setFont(regular).setFontSize(9).setFontColor(MUTED));
@@ -303,44 +425,6 @@ public class InsuranceContractService {
     }
 
     private byte[] loadSignatureBytes(String signatureUrl) throws Exception {
-        String path = signatureUrl.startsWith("/") ? signatureUrl.substring(1) : signatureUrl;
-        java.io.File file = Paths.get(path).toFile();
-        java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(file);
-        if (src == null) return java.nio.file.Files.readAllBytes(file.toPath());
-
-        int w = src.getWidth(), h = src.getHeight();
-        java.awt.image.BufferedImage result = new java.awt.image.BufferedImage(w, h,
-                java.awt.image.BufferedImage.TYPE_INT_ARGB);
-        result.getGraphics().drawImage(src, 0, 0, null);
-
-        boolean[][] bg = new boolean[w][h];
-        java.util.Queue<int[]> queue = new java.util.LinkedList<>();
-        for (int x = 0; x < w; x++) { seedIfLight(result, x, 0, bg, queue); seedIfLight(result, x, h-1, bg, queue); }
-        for (int y = 0; y < h; y++) { seedIfLight(result, 0, y, bg, queue); seedIfLight(result, w-1, y, bg, queue); }
-        int[] dx = {1,-1,0,0}, dy = {0,0,1,-1};
-        while (!queue.isEmpty()) {
-            int[] p = queue.poll();
-            for (int d = 0; d < 4; d++) {
-                int nx = p[0]+dx[d], ny = p[1]+dy[d];
-                if (nx>=0 && nx<w && ny>=0 && ny<h && !bg[nx][ny] && isLight(result, nx, ny)) {
-                    bg[nx][ny] = true; queue.add(new int[]{nx, ny});
-                }
-            }
-        }
-        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (bg[x][y]) result.setRGB(x, y, 0x00FFFFFF);
-
-        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(result, "PNG", baos);
-        return baos.toByteArray();
-    }
-
-    private boolean isLight(java.awt.image.BufferedImage img, int x, int y) {
-        int rgba = img.getRGB(x, y);
-        return ((rgba>>16)&0xFF) > 200 && ((rgba>>8)&0xFF) > 200 && (rgba&0xFF) > 200;
-    }
-
-    private void seedIfLight(java.awt.image.BufferedImage img, int x, int y,
-                              boolean[][] bg, java.util.Queue<int[]> queue) {
-        if (!bg[x][y] && isLight(img, x, y)) { bg[x][y] = true; queue.add(new int[]{x, y}); }
+        return signatureExtractionService.extractSignature(signatureUrl);
     }
 }

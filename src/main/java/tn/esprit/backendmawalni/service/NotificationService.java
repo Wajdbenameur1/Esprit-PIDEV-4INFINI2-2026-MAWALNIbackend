@@ -121,6 +121,110 @@ public class NotificationService {
     }
 
     // ═════════════════════════════════════════════════════════════════════
+    //  REPAYMENT NOTIFICATIONS
+    // ═════════════════════════════════════════════════════════════════════
+
+    public void notifyPaymentReminder(Long userId, Long loanId, int month, double amount, String dueDate, int daysLeft) {
+        String urgency = daysLeft == 1 ? "tomorrow" : "in " + daysLeft + " day(s)";
+        send(userId, NotificationType.PAYMENT_REMINDER,
+                "⏰ Payment reminder",
+                "Instalment #" + month + " of loan MWL-" + String.format("%06d", loanId) +
+                " (" + String.format("%.2f", amount) + " TND) is due " + urgency + " (" + dueDate + ").",
+                "/client/microloans/" + loanId + "/plan",
+                loanId, "MICROLOAN");
+    }
+
+    public void notifyPaymentConfirmed(Long userId, Long loanId, int month, double amount) {
+        send(userId, NotificationType.PAYMENT_CONFIRMED,
+                "✅ Payment confirmed",
+                "Your payment of " + String.format("%.2f", amount) + " TND for instalment #" + month +
+                " of loan MWL-" + String.format("%06d", loanId) + " has been recorded.",
+                "/client/microloans/" + loanId + "/plan",
+                loanId, "MICROLOAN");
+    }
+
+    public void notifyPaymentOverdue(Long userId, Long loanId, int month, double penalty) {
+        send(userId, NotificationType.PAYMENT_OVERDUE,
+                "🚨 Overdue payment",
+                "Instalment #" + month + " of loan MWL-" + String.format("%06d", loanId) +
+                " is overdue. A penalty of " + String.format("%.2f", penalty) + " TND has been applied.",
+                "/client/microloans/" + loanId + "/plan",
+                loanId, "MICROLOAN");
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
+    //  INSURANCE NOTIFICATIONS
+    // ═════════════════════════════════════════════════════════════════════
+
+    public void notifyInsuranceRenewalReminder(Long userId, Long insuranceId, String endDate, int daysLeft) {
+        String urgency = daysLeft == 1 ? "tomorrow" : "in " + daysLeft + " day(s)";
+        send(userId, NotificationType.INSURANCE_RENEWAL_REMINDER,
+                "🔔 Insurance expiring soon",
+                "Your insurance policy INS-" + String.format("%06d", insuranceId) +
+                " expires " + urgency + " (" + endDate + "). Request renewal to keep your coverage.",
+                "/client/insurances",
+                insuranceId, "INSURANCE");
+    }
+
+    public void notifyInsuranceRenewalApproved(Long userId, Long insuranceId, String newEndDate) {
+        send(userId, NotificationType.INSURANCE_RENEWAL_APPROVED,
+                "✅ Insurance renewed",
+                "Your insurance policy INS-" + String.format("%06d", insuranceId) +
+                " has been renewed. New end date: " + newEndDate + ".",
+                "/client/insurances",
+                insuranceId, "INSURANCE");
+    }
+
+    public void notifyInsuranceCancelled(Long userId, Long insuranceId) {
+        send(userId, NotificationType.INSURANCE_CANCELLED,
+                "❌ Insurance cancelled",
+                "Your insurance policy INS-" + String.format("%06d", insuranceId) +
+                " has been cancelled. Your loan is no longer covered.",
+                "/client/insurances",
+                insuranceId, "INSURANCE");
+    }
+
+    // ── Admin: client requested cancellation ─────────────────────────────────
+    public void notifyAdminInsuranceCancellationRequested(Long insuranceId, String clientName) {
+        userRepo.findAll().stream()
+                .filter(u -> u.getRole() != null && "ADMIN".equalsIgnoreCase(u.getRole().name()))
+                .forEach(admin -> send(admin.getUserId(), NotificationType.INSURANCE_CANCELLATION_REQUESTED,
+                        "🔔 Cancellation request",
+                        clientName + " requested cancellation of insurance INS-" +
+                        String.format("%06d", insuranceId) + ".",
+                        "/admin/insurances", insuranceId, "INSURANCE"));
+    }
+
+    // ── Admin: client requested renewal ──────────────────────────────────────
+    public void notifyAdminInsuranceRenewalRequested(Long insuranceId, String clientName) {
+        userRepo.findAll().stream()
+                .filter(u -> u.getRole() != null && "ADMIN".equalsIgnoreCase(u.getRole().name()))
+                .forEach(admin -> send(admin.getUserId(), NotificationType.INSURANCE_RENEWAL_REQUESTED,
+                        "🔄 Renewal request",
+                        clientName + " requested renewal of insurance INS-" +
+                        String.format("%06d", insuranceId) + ".",
+                        "/admin/insurances", insuranceId, "INSURANCE"));
+    }
+
+    // ── Admin: new microloan submitted ────────────────────────────────────────
+    public void notifyAdminMicroloanSubmitted(Long loanId, String clientName, double amount) {
+        userRepo.findAll().stream()
+                .filter(u -> u.getRole() != null && "ADMIN".equalsIgnoreCase(u.getRole().name()))
+                .forEach(admin -> send(admin.getUserId(), NotificationType.MICROLOAN_SUBMITTED,
+                        "💳 New microloan request",
+                        clientName + " submitted a microloan request of " +
+                        String.format("%.2f", amount) + " TND (MWL-" +
+                        String.format("%06d", loanId) + ").",
+                        "/admin/microloans/pending", loanId, "MICROLOAN"));
+    }
+
+    // ── Notify by email (resolves user from email) ────────────────────────
+    public void notifyByEmail(String email, NotificationType type, String title, String message, String link, Long entityId, String entityType) {
+        userRepo.findByEmail(email).ifPresent(u ->
+                send(u.getUserId(), type, title, message, link, entityId, entityType));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
     //  GESTION DES NOTIFICATIONS (inchangée)
     // ═════════════════════════════════════════════════════════════════════
 

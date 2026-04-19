@@ -28,7 +28,7 @@ public class Notification {
     private Long notificationId;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 50)
+    @Column(nullable = false, length = 60)
     private NotificationType type;
 
     @Column(nullable = false, length = 200)
@@ -76,6 +76,19 @@ public class Notification {
         MICROLOAN_APPROVED,
         MICROLOAN_REJECTED,
         SNAPSHOT_GENERATED,
+        // ── Repayment ──────────────────────────────────────────────────────
+        PAYMENT_REMINDER,
+        PAYMENT_CONFIRMED,
+        PAYMENT_OVERDUE,
+        // ── Insurance ──────────────────────────────────────────────────────
+        INSURANCE_RENEWAL_REMINDER,
+        INSURANCE_RENEWAL_APPROVED,
+        INSURANCE_CANCELLED,
+        INSURANCE_CANCELLATION_REQUESTED,   // admin notified
+        INSURANCE_RENEWAL_REQUESTED,        // admin notified
+        // ── Microloan admin ────────────────────────────────────────────────
+        MICROLOAN_SUBMITTED,                // admin notified when client submits
+        // ── General ────────────────────────────────────────────────────────
         INFO,
         WARNING,
         SYSTEM

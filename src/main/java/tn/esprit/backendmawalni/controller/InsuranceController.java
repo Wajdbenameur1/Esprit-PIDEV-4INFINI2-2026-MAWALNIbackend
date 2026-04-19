@@ -12,6 +12,7 @@ import tn.esprit.backendmawalni.dto.InsuranceRequestDTO;
 import tn.esprit.backendmawalni.dto.InsuranceResponseDTO;
 import tn.esprit.backendmawalni.service.InsuranceContractService;
 import tn.esprit.backendmawalni.service.InsuranceService;
+import tn.esprit.backendmawalni.service.InsuranceRenewalScheduler;
 
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,7 @@ public class InsuranceController {
 
     private final InsuranceService         insuranceService;
     private final InsuranceContractService insuranceContractService;
+    private final InsuranceRenewalScheduler renewalScheduler;
 
     // ── GET ALL ───────────────────────────────────────────────────────────────
     @GetMapping
@@ -122,6 +124,18 @@ public class InsuranceController {
         }
     }
 
+    // ── GET cancellation penalty preview (before client confirms) ─────────────
+    @GetMapping("/{id}/cancellation-preview")
+    public ResponseEntity<?> cancellationPreview(@PathVariable Long id) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String email = auth != null ? auth.getName() : null;
+        try {
+            return ResponseEntity.ok(insuranceService.previewCancellationPenalty(id, email));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
     // ── PATCH renewal request (client) ────────────────────────────────────────
     @PatchMapping("/{id}/request-renewal")
     public ResponseEntity<?> requestRenewal(@PathVariable Long id) {
@@ -129,6 +143,18 @@ public class InsuranceController {
         String email = auth != null ? auth.getName() : null;
         try {
             return ResponseEntity.ok(insuranceService.requestRenewal(id, email));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── GET renewal preview (client — shows new period before requesting) ─────
+    @GetMapping("/{id}/renewal-preview")
+    public ResponseEntity<?> renewalPreview(@PathVariable Long id) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String email = auth != null ? auth.getName() : null;
+        try {
+            return ResponseEntity.ok(insuranceService.previewRenewal(id, email));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }
@@ -172,6 +198,17 @@ public class InsuranceController {
             return ResponseEntity.ok(Map.of("message", "Expiry alert sent to client."));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
+        }
+    }
+
+    // ── POST test renewal reminders (admin/testing) ───────────────────────────
+    @PostMapping("/test-renewal-reminders")
+    public ResponseEntity<?> testRenewalReminders() {
+        try {
+            renewalScheduler.runNow();
+            return ResponseEntity.ok(Map.of("message", "Renewal reminder emails triggered."));
+        } catch (Exception ex) {
+            return ResponseEntity.internalServerError().body(Map.of("message", ex.getMessage()));
         }
     }
 }

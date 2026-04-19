@@ -33,6 +33,7 @@ public class MicroloanService {
     private final InsuranceRepository insuranceRepository;
     private final ProjectRepository projectRepository;
     private final RepaymentScheduleRowRepository scheduleRepository;
+    private final NotificationService notificationService;
 
     // ── GET ALL ───────────────────────────────────────────────────────────────
     public List<MicroloanResponseDTO> getAll() {
@@ -61,7 +62,7 @@ public class MicroloanService {
     public MicroloanResponseDTO submitRequest(MicroloanRequestDTO dto, String userEmail) {
 
         if (dto.getAmount() == null || dto.getAmount() < 200)
-            throw new IllegalArgumentException("Le montant minimum est 200 TND.");
+            throw new IllegalArgumentException("Minimum amount is 200 TND.");
 
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new RuntimeException("User not found: " + userEmail));
@@ -91,11 +92,18 @@ public class MicroloanService {
         }
 
         Microloan saved = microloanRepository.save(loan);
+
+        // ── Notify all admins via WebSocket ───────────────────────────────────
+        notificationService.notifyAdminMicroloanSubmitted(
+                saved.getLoanId(),
+                user.getName() != null ? user.getName() : userEmail,
+                dto.getAmount());
+
         return toResponseDto(saved);
     }
 
     // ══════════════════════════════════════════════════════════════════════════
-    // CLIENT — Modifier son propre microloan (seulement si PENDING)
+    // CLIENT — Update own microloan (only if PENDING)
     // ══════════════════════════════════════════════════════════════════════════
     public MicroloanResponseDTO updateMyLoan(Long id, MicroloanRequestDTO dto, String userEmail) {
         User user = userRepository.findByEmail(userEmail)
@@ -104,11 +112,11 @@ public class MicroloanService {
         Microloan loan = microloanRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Microloan not found: " + id));
 
-        // Vérifier que le prêt appartient bien à cet utilisateur
+        // Verify the loan belongs to this user
         if (!loan.getUser().getUserId().equals(user.getUserId()))
             throw new IllegalArgumentException("This loan does not belong to you.");
 
-        // ✅ Modification uniquement autorisée si PENDING
+        // Modification only allowed if PENDING
         if (loan.getStatus() != LoanStatus.PENDING)
             throw new IllegalStateException(
                     "This loan cannot be modified. Only PENDING loans can be edited. Current status: " + loan.getStatus());
@@ -116,7 +124,7 @@ public class MicroloanService {
         if (dto.getAmount() != null && dto.getAmount() <= 0)
             throw new IllegalArgumentException("Amount must be greater than zero.");
 
-        // Vérification de capacité d'emprunt
+        // Borrowing capacity check
         if (user.getSalary() != null && user.getSalary() > 0 && dto.getAmount() != null) {
             int duration = dto.getDurationMonths() != null ? dto.getDurationMonths() : loan.getDurationMonths();
             double maxAmount = user.getSalary() * 0.4 * duration;
@@ -127,14 +135,14 @@ public class MicroloanService {
             }
         }
 
-        // Seul le montant est modifiable par le client (la durée est fixée par l'admin à l'approbation)
+        // Only amount is editable by client (duration is set by admin at approval)
         if (dto.getAmount() != null)         loan.setAmount(dto.getAmount());
 
         return toResponseDto(microloanRepository.save(loan));
     }
 
     // ══════════════════════════════════════════════════════════════════════════
-    // CLIENT — Supprimer son propre microloan (seulement si PENDING)
+    // CLIENT — Delete own microloan (only if PENDING)
     // ══════════════════════════════════════════════════════════════════════════
     public void deleteMyLoan(Long id, String userEmail) {
         User user = userRepository.findByEmail(userEmail)
@@ -143,11 +151,11 @@ public class MicroloanService {
         Microloan loan = microloanRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Microloan not found: " + id));
 
-        // Vérifier que le prêt appartient bien à cet utilisateur
+        // Verify the loan belongs to this user
         if (!loan.getUser().getUserId().equals(user.getUserId()))
             throw new IllegalArgumentException("This loan does not belong to you.");
 
-        // ✅ Suppression uniquement autorisée si PENDING
+        // Deletion only allowed if PENDING
         if (loan.getStatus() != LoanStatus.PENDING)
             throw new IllegalStateException(
                     "This loan cannot be deleted. Only PENDING loans can be cancelled. Current status: " + loan.getStatus());
@@ -158,8 +166,13 @@ public class MicroloanService {
     // ══════════════════════════════════════════════════════════════════════════
     // PHASE 2a — Admin APPROVES loan
     //   mdtRate        : current MDT value entered by admin (e.g. 8.0 %)
-    //   finalRate      : MDT + 8 % (fixed spread)  — stored as interestRate
+    //   finalRate      : MDT + 8% (first loan) OR MDT + 3% (subsequent loan)
     //   durationMonths : repayment period chosen by admin
+    //
+    //   MULTI-LOAN RULE:
+    //   - If user already has DISBURSED loans, spread = 3% (loyalty rate)
+    //   - Total of all active loans (APPROVED + DISBURSED) + this loan
+    //     must not exceed borrowing capacity = salary * 0.4 * durationMonths
     // ══════════════════════════════════════════════════════════════════════════
     public MicroloanResponseDTO approveLoan(Long id, Double mdtRate, Integer durationMonths) {
         if (mdtRate == null || mdtRate < 0)
@@ -173,13 +186,50 @@ public class MicroloanService {
         if (loan.getStatus() != LoanStatus.PENDING)
             throw new IllegalStateException("Only PENDING loans can be approved. Current: " + loan.getStatus());
 
-        double finalRate = Math.round((mdtRate + 8.0) * 100.0) / 100.0;   // MDT + fixed 8 % spread
+        User user = loan.getUser();
+
+        // ── Check existing active loans ───────────────────────────────────────
+        List<Microloan> disbursedLoans = microloanRepository.findByUserAndStatus(user, LoanStatus.DISBURSED);
+        List<Microloan> approvedLoans  = microloanRepository.findByUserAndStatus(user, LoanStatus.APPROVED);
+
+        boolean hasExistingLoan = !disbursedLoans.isEmpty();
+
+        // Sum of all currently active loan amounts (excluding this one)
+        double existingTotal = disbursedLoans.stream().mapToDouble(Microloan::getAmount).sum()
+                             + approvedLoans.stream().mapToDouble(Microloan::getAmount).sum();
+
+        // Borrowing capacity for this duration
+        double salary = user.getSalary() != null ? user.getSalary() : 0;
+        double borrowingCapacity = salary * 0.4 * durationMonths;
+
+        // Validate total does not exceed capacity (only if salary is set)
+        if (salary > 0 && borrowingCapacity > 0) {
+            double totalAfterApproval = existingTotal + loan.getAmount();
+            if (totalAfterApproval > borrowingCapacity) {
+                throw new IllegalArgumentException(String.format(
+                    "Cannot approve: total active loans (%.2f TND) + this loan (%.2f TND) = %.2f TND " +
+                    "exceeds borrowing capacity of %.2f TND (salary %.2f × 40%% × %d months).",
+                    existingTotal, loan.getAmount(), totalAfterApproval, borrowingCapacity,
+                    salary, durationMonths));
+            }
+        }
+
+        // ── Apply spread: 3% if client already has a DISBURSED loan, else 8% ──
+        double spread    = hasExistingLoan ? 3.0 : 8.0;
+        double finalRate = Math.round((mdtRate + spread) * 100.0) / 100.0;
 
         loan.setStatus(LoanStatus.APPROVED);
         loan.setInterestRate(finalRate);
         loan.setDurationMonths(durationMonths);
 
-        return toResponseDto(microloanRepository.save(loan));
+        MicroloanResponseDTO result = toResponseDto(microloanRepository.save(loan));
+
+        // ── Notify client via WebSocket ───────────────────────────────────────
+        if (user != null) {
+            notificationService.notifyMicroloanApproved(user.getUserId(), id);
+        }
+
+        return result;
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -193,7 +243,14 @@ public class MicroloanService {
             throw new IllegalStateException("Only PENDING loans can be rejected.");
 
         loan.setStatus(LoanStatus.REJECTED);
-        return toResponseDto(microloanRepository.save(loan));
+        MicroloanResponseDTO result = toResponseDto(microloanRepository.save(loan));
+
+        // ── Notify client via WebSocket ───────────────────────────────────────
+        if (loan.getUser() != null) {
+            notificationService.notifyMicroloanRejected(loan.getUser().getUserId(), id, null);
+        }
+
+        return result;
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -243,6 +300,7 @@ public class MicroloanService {
             row.setMonth(r.getMonth());
             row.setPrincipal(r.getPrincipal());
             row.setInterest(r.getInterest());
+            row.setInsurancePremium(r.getInsurancePremium() != null ? r.getInsurancePremium() : 0.0);
             row.setTotal(r.getTotal());
             row.setBalance(r.getBalance());
             row.setPenaltyAmount(0.0);
@@ -287,19 +345,22 @@ public class MicroloanService {
             penalty = Math.max(penalty, row.getPenaltyAmount() != null ? row.getPenaltyAmount() : 0.0);
         }
 
-        double total = Math.round((row.getTotal() + penalty) * 100.0) / 100.0;
+        double cancellationCharge = row.getCancellationPenaltyCharge() != null ? row.getCancellationPenaltyCharge() : 0.0;
+        double total = Math.round((row.getTotal() + penalty + cancellationCharge) * 100.0) / 100.0;
 
         java.util.Map<String, Object> info = new java.util.LinkedHashMap<>();
-        info.put("loanId",    loanId);
-        info.put("month",     month);
-        info.put("principal", row.getPrincipal());
-        info.put("interest",  row.getInterest());
-        info.put("baseAmount",row.getTotal());
-        info.put("penalty",   penalty);
-        info.put("total",     total);
-        info.put("balance",   row.getBalance());
-        info.put("dueDate",   row.getDueDate() != null ? row.getDueDate().toString() : "");
-        info.put("overdue",   overdue);
+        info.put("loanId",                   loanId);
+        info.put("month",                    month);
+        info.put("principal",                row.getPrincipal());
+        info.put("interest",                 row.getInterest());
+        info.put("insurancePremium",         row.getInsurancePremium() != null ? row.getInsurancePremium() : 0.0);
+        info.put("cancellationPenaltyCharge", cancellationCharge);
+        info.put("baseAmount",               row.getTotal());
+        info.put("penalty",                  penalty);
+        info.put("total",                    total);
+        info.put("balance",                  row.getBalance());
+        info.put("dueDate",                  row.getDueDate() != null ? row.getDueDate().toString() : "");
+        info.put("overdue",                  overdue);
         return info;
     }
 
@@ -410,6 +471,11 @@ public class MicroloanService {
         return plan;
     }
     public List<RepaymentScheduleRowDTO> calculateSchedule(Long loanId, String repaymentMethod) {
+        return calculateSchedule(loanId, repaymentMethod, null);
+    }
+
+    public List<RepaymentScheduleRowDTO> calculateSchedule(Long loanId, String repaymentMethod,
+                                                            Double insurancePremiumOverride) {
         Microloan loan = microloanRepository.findById(loanId)
                 .orElseThrow(() -> new RuntimeException("Microloan not found: " + loanId));
 
@@ -417,6 +483,15 @@ public class MicroloanService {
         double i = loan.getInterestRate() / 100.0 / 12.0;
         int    n = loan.getDurationMonths();
         java.time.LocalDate startDate = loan.getRequestDate() != null ? loan.getRequestDate() : java.time.LocalDate.now();
+
+        // Use override if provided, otherwise fall back to linked insurance, then 0
+        double insMonthly;
+        if (insurancePremiumOverride != null) {
+            insMonthly = insurancePremiumOverride;
+        } else {
+            insMonthly = loan.getInsurance() != null && loan.getInsurance().getPremium() != null
+                    ? loan.getInsurance().getPremium() : 0.0;
+        }
 
         java.util.List<RepaymentScheduleRowDTO> rows = new java.util.ArrayList<>();
         double balance = C;
@@ -427,7 +502,7 @@ public class MicroloanService {
                 double interest  = r2(balance * i);
                 double principal = r2(Math.min(M - interest, balance));
                 balance = r2(Math.max(0, balance - principal));
-                rows.add(buildRow(m, principal, interest, startDate));
+                rows.add(buildRow(m, principal, interest, insMonthly, balance, startDate));
             }
         } else if ("CONSTANT_PRINCIPAL".equals(repaymentMethod)) {
             double principal = r2(C / n);
@@ -435,14 +510,14 @@ public class MicroloanService {
                 double interest = r2(balance * i);
                 double p = m == n ? r2(balance) : principal;
                 balance = r2(Math.max(0, balance - p));
-                rows.add(buildRow(m, p, interest, startDate));
+                rows.add(buildRow(m, p, interest, insMonthly, balance, startDate));
             }
         } else if ("IN_FINE".equals(repaymentMethod)) {
             for (int m = 1; m <= n; m++) {
                 double interest  = r2(C * i);
                 double principal = m == n ? C : 0;
                 if (m == n) balance = 0;
-                rows.add(buildRow(m, principal, interest, startDate));
+                rows.add(buildRow(m, principal, interest, insMonthly, balance, startDate));
             }
         } else if ("DEFERRED".equals(repaymentMethod)) {
             int grace = Math.min(3, n - 1);
@@ -451,12 +526,12 @@ public class MicroloanService {
             for (int m = 1; m <= n; m++) {
                 if (m <= grace) {
                     double interest = r2(balance * i);
-                    rows.add(buildRow(m, 0, interest, startDate));
+                    rows.add(buildRow(m, 0, interest, insMonthly, balance, startDate));
                 } else {
                     double interest  = r2(balance * i);
                     double principal = r2(Math.min(M - interest, balance));
                     balance = r2(Math.max(0, balance - principal));
-                    rows.add(buildRow(m, principal, interest, startDate));
+                    rows.add(buildRow(m, principal, interest, insMonthly, balance, startDate));
                 }
             }
         } else {
@@ -464,20 +539,22 @@ public class MicroloanService {
             for (int m = 1; m <= n; m++) {
                 double p = m == n ? r2(balance) : M;
                 balance = r2(Math.max(0, balance - p));
-                rows.add(buildRow(m, p, 0, startDate));
+                rows.add(buildRow(m, p, 0, insMonthly, balance, startDate));
             }
         }
         return rows;
     }
 
     private RepaymentScheduleRowDTO buildRow(int month, double principal, double interest,
+                                              double insurancePremium, double balance,
                                               java.time.LocalDate startDate) {
         RepaymentScheduleRowDTO dto = new RepaymentScheduleRowDTO();
         dto.setMonth(month);
         dto.setPrincipal(principal);
         dto.setInterest(interest);
-        dto.setTotal(r2(principal + interest));
-        dto.setBalance(0.0); // will be set by caller if needed
+        dto.setInsurancePremium(r2(insurancePremium));
+        dto.setTotal(r2(principal + interest + insurancePremium));
+        dto.setBalance(r2(balance));
         dto.setDueDate(startDate.plusMonths(month));
         dto.setPenaltyAmount(0.0);
         dto.setOverdue(false);
@@ -485,6 +562,33 @@ public class MicroloanService {
     }
 
     private static double r2(double n) { return Math.round(n * 100.0) / 100.0; }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // LOAN CONTEXT — Returns existing active loan info for a pending loan
+    //   Used by admin approve modal to show reduced rate eligibility
+    // ══════════════════════════════════════════════════════════════════════════
+    public java.util.Map<String, Object> getLoanContext(Long loanId) {
+        Microloan loan = microloanRepository.findById(loanId)
+                .orElseThrow(() -> new RuntimeException("Microloan not found: " + loanId));
+
+        User user = loan.getUser();
+        List<Microloan> disbursedLoans = microloanRepository.findByUserAndStatus(user, LoanStatus.DISBURSED);
+        List<Microloan> approvedLoans  = microloanRepository.findByUserAndStatus(user, LoanStatus.APPROVED);
+
+        boolean hasExistingLoan = !disbursedLoans.isEmpty();
+        double existingTotal = disbursedLoans.stream().mapToDouble(Microloan::getAmount).sum()
+                             + approvedLoans.stream().mapToDouble(Microloan::getAmount).sum();
+        double salary = user.getSalary() != null ? user.getSalary() : 0;
+
+        java.util.Map<String, Object> ctx = new java.util.LinkedHashMap<>();
+        ctx.put("hasExistingLoan",   hasExistingLoan);
+        ctx.put("existingLoanCount", disbursedLoans.size() + approvedLoans.size());
+        ctx.put("existingTotal",     existingTotal);
+        ctx.put("applicableSpread",  hasExistingLoan ? 3.0 : 8.0);
+        ctx.put("salary",            salary);
+        ctx.put("maxMonthly",        salary * 0.4);
+        return ctx;
+    }
 
     // ── Check whether a plan exists ───────────────────────────────────────────
     public boolean hasSavedPlan(Long loanId) {
@@ -500,6 +604,8 @@ public class MicroloanService {
         dto.setMonth(r.getMonth());
         dto.setPrincipal(r.getPrincipal());
         dto.setInterest(r.getInterest());
+        dto.setInsurancePremium(r.getInsurancePremium() != null ? r.getInsurancePremium() : 0.0);
+        dto.setCancellationPenaltyCharge(r.getCancellationPenaltyCharge() != null ? r.getCancellationPenaltyCharge() : 0.0);
         dto.setTotal(r.getTotal());
         dto.setBalance(r.getBalance());
         dto.setPenaltyAmount(r.getPenaltyAmount() != null ? r.getPenaltyAmount() : 0.0);

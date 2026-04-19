@@ -21,4 +21,7 @@ public class InsuranceResponseDTO {
     private boolean cancellationRequested;
     private boolean renewalRequested;
     private boolean expiryAlertSent;
+    private Double  cancellationPenalty;
+    private Double  paidPremiumsLost;
+    private String  loanEndDate;   // ISO date of linked loan end (null if no loan)
 }

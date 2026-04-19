@@ -2,108 +2,100 @@ package tn.esprit.backendmawalni.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
-import tn.esprit.backendmawalni.dto.NotificationDTO;
-import tn.esprit.backendmawalni.entities.Notification;
-import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.service.NotificationService;
 
-import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/notifications")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:4200")
 public class NotificationController {
 
-    private final NotificationService notifService;
+    private final NotificationService notificationService;
     private final UserRepository      userRepository;
 
-    // ── GET all notifications ──────────────────────────────────────────────
+    /** GET /api/notifications — all notifications for current user */
     @GetMapping
-    public ResponseEntity<List<NotificationDTO>> getAll(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        Long userId = resolveUserId(userDetails);
+    public ResponseEntity<?> getAll() {
+        Long userId = userId();
         if (userId == null) return ResponseEntity.status(401).build();
-        return ResponseEntity.ok(
-                notifService.getAll(userId).stream()
-                        .map(this::toDTO)
-                        .collect(Collectors.toList())
-        );
+        return ResponseEntity.ok(notificationService.getAll(userId));
     }
 
-    // ── GET unread ────────────────────────────────────────────────────────
+    /** GET /api/notifications/unread — unread only */
     @GetMapping("/unread")
-    public ResponseEntity<List<NotificationDTO>> getUnread(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        Long userId = resolveUserId(userDetails);
+    public ResponseEntity<?> getUnread() {
+        Long userId = userId();
         if (userId == null) return ResponseEntity.status(401).build();
-        return ResponseEntity.ok(
-                notifService.getUnread(userId).stream()
-                        .map(this::toDTO)
-                        .collect(Collectors.toList())
-        );
+        return ResponseEntity.ok(notificationService.getUnread(userId));
     }
 
-    // ── GET unread count ──────────────────────────────────────────────────
-    @GetMapping("/count")
-    public ResponseEntity<Map<String, Long>> countUnread(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        Long userId = resolveUserId(userDetails);
+    /** GET /api/notifications/unread-count */
+    @GetMapping("/unread-count")
+    public ResponseEntity<?> unreadCount() {
+        Long userId = userId();
         if (userId == null) return ResponseEntity.status(401).build();
-        return ResponseEntity.ok(Map.of("count", notifService.countUnread(userId)));
+        return ResponseEntity.ok(Map.of("count", notificationService.countUnread(userId)));
     }
 
-    // ── PUT mark one as read ──────────────────────────────────────────────
-    @PutMapping("/{id}/read")
-    public ResponseEntity<Void> markRead(
-            @PathVariable Long id,
-            @AuthenticationPrincipal UserDetails userDetails) {
-        Long userId = resolveUserId(userDetails);
-        if (userId == null) return ResponseEntity.status(401).build();
-        notifService.markRead(id, userId);
-        return ResponseEntity.ok().build();
-    }
-
-    // ── PUT mark all as read ──────────────────────────────────────────────
+    /** PUT /api/notifications/read-all — mark all as read */
     @PutMapping("/read-all")
-    public ResponseEntity<Void> markAllRead(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        Long userId = resolveUserId(userDetails);
+    public ResponseEntity<?> markAllRead() {
+        Long userId = userId();
         if (userId == null) return ResponseEntity.status(401).build();
-        notifService.markAllRead(userId);
-        return ResponseEntity.ok().build();
+        notificationService.markAllRead(userId);
+        return ResponseEntity.ok(Map.of("message", "All notifications marked as read."));
     }
 
-    // ─── Helper: resolve userId from JWT token ────────────────────────────
-    private Long resolveUserId(UserDetails userDetails) {
-        if (userDetails == null) return null;
-        return userRepository.findByEmail(userDetails.getUsername())
-                .map(User::getUserId)
-                .orElse(null);
+    /** PUT /api/notifications/{id}/read — mark one as read */
+    @PutMapping("/{id}/read")
+    public ResponseEntity<?> markRead(@PathVariable Long id) {
+        Long userId = userId();
+        if (userId == null) return ResponseEntity.status(401).build();
+        notificationService.markRead(id, userId);
+        return ResponseEntity.ok(Map.of("message", "Notification marked as read."));
     }
 
-    // ─── Convert Notification → DTO (without nested User) ────────────────
-    private NotificationDTO toDTO(Notification n) {
-        NotificationDTO dto = new NotificationDTO();
-        dto.setNotificationId(n.getNotificationId());
-        dto.setType(n.getType() != null ? n.getType().name() : null);
-        dto.setTitle(n.getTitle());
-        dto.setMessage(n.getMessage());
-        dto.setRedirectUrl(n.getRedirectUrl());
-        dto.setRead(n.isRead());
-        dto.setCreatedAt(n.getCreatedAt());
-        dto.setEntityId(n.getEntityId());
-        dto.setEntityType(n.getEntityType());
-        // Just the userId — not the full User entity
-        if (n.getUser() != null) {
-            dto.setUserId(n.getUser().getUserId());
+    /**
+     * POST /api/notifications/test
+     * Send a test notification to a specific user (for testing only).
+     * Body: { "email": "user@example.com", "title": "Test", "message": "Hello!", "type": "INFO" }
+     */
+    @PostMapping("/test")
+    public ResponseEntity<?> sendTestNotification(@RequestBody Map<String, String> body) {
+        try {
+            String email   = body.getOrDefault("email", "");
+            String title   = body.getOrDefault("title", "Test notification");
+            String message = body.getOrDefault("message", "This is a test notification.");
+            String type    = body.getOrDefault("type", "INFO");
+            String link    = body.getOrDefault("link", "/client");
+
+            tn.esprit.backendmawalni.entities.Notification.NotificationType notifType;
+            try {
+                notifType = tn.esprit.backendmawalni.entities.Notification.NotificationType.valueOf(type);
+            } catch (IllegalArgumentException e) {
+                notifType = tn.esprit.backendmawalni.entities.Notification.NotificationType.INFO;
+            }
+
+            final tn.esprit.backendmawalni.entities.Notification.NotificationType finalType = notifType;
+            userRepository.findByEmail(email).ifPresentOrElse(
+                user -> notificationService.send(user.getUserId(), finalType, title, message, link),
+                () -> { throw new RuntimeException("User not found: " + email); }
+            );
+
+            return ResponseEntity.ok(Map.of("message", "Notification sent to " + email));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }
-        return dto;
+    }
+
+    private Long userId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) return null;
+        return userRepository.findByEmail(auth.getName()).map(u -> u.getUserId()).orElse(null);
     }
 }

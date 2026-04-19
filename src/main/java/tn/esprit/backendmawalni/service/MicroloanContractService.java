@@ -30,8 +30,6 @@ import tn.esprit.backendmawalni.repository.RepaymentScheduleRowRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.io.ByteArrayOutputStream;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -44,6 +42,7 @@ public class MicroloanContractService {
     private final MicroloanRepository            microloanRepository;
     private final RepaymentScheduleRowRepository scheduleRepository;
     private final UserRepository                 userRepository;
+    private final SignatureExtractionService     signatureExtractionService;
 
     private static final String UPLOAD_DIR = "uploads/";
 
@@ -434,15 +433,13 @@ public class MicroloanContractService {
         if (admin != null && admin.getSignatureUrl() != null) {
             try {
                 byte[] imgBytes = loadSignatureBytes(admin.getSignatureUrl());
-                Image sigImg = new Image(ImageDataFactory.create(imgBytes))
-                        .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
-                lenderSig.add(sigImg);
-            } catch (Exception e) {
-                lenderSig.add(new Paragraph(" ").setFontSize(20));
-            }
-        } else {
-            lenderSig.add(new Paragraph(" ").setFontSize(20));
-        }
+                if (imgBytes != null && imgBytes.length > 0) {
+                    Image sigImg = new Image(ImageDataFactory.create(imgBytes))
+                            .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
+                    lenderSig.add(sigImg);
+                } else { lenderSig.add(new Paragraph(" ").setFontSize(20)); }
+            } catch (Exception e) { lenderSig.add(new Paragraph(" ").setFontSize(20)); }
+        } else { lenderSig.add(new Paragraph(" ").setFontSize(20)); }
 
         lenderSig.add(new Paragraph("_________________________________")
                 .setFont(regular).setFontSize(9).setFontColor(MUTED));
@@ -464,15 +461,13 @@ public class MicroloanContractService {
         if (client != null && client.getSignatureUrl() != null) {
             try {
                 byte[] imgBytes = loadSignatureBytes(client.getSignatureUrl());
-                Image sigImg = new Image(ImageDataFactory.create(imgBytes))
-                        .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
-                borrowerSig.add(sigImg);
-            } catch (Exception e) {
-                borrowerSig.add(new Paragraph(" ").setFontSize(20));
-            }
-        } else {
-            borrowerSig.add(new Paragraph(" ").setFontSize(20));
-        }
+                if (imgBytes != null && imgBytes.length > 0) {
+                    Image sigImg = new Image(ImageDataFactory.create(imgBytes))
+                            .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
+                    borrowerSig.add(sigImg);
+                } else { borrowerSig.add(new Paragraph(" ").setFontSize(20)); }
+            } catch (Exception e) { borrowerSig.add(new Paragraph(" ").setFontSize(20)); }
+        } else { borrowerSig.add(new Paragraph(" ").setFontSize(20)); }
 
         borrowerSig.add(new Paragraph("_________________________________")
                 .setFont(regular).setFontSize(9).setFontColor(MUTED));
@@ -487,72 +482,9 @@ public class MicroloanContractService {
         doc.add(sig);
     }
 
-    /** Load signature image bytes with background removed (white/light pixels → transparent). */
-    private byte[] loadSignatureBytes(String signatureUrl) throws Exception {
-        String path = signatureUrl.startsWith("/") ? signatureUrl.substring(1) : signatureUrl;
-        java.io.File file = Paths.get(path).toFile();
-
-        java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(file);
-        if (src == null) return Files.readAllBytes(file.toPath());
-
-        int w = src.getWidth(), h = src.getHeight();
-
-        // Work in ARGB
-        java.awt.image.BufferedImage result = new java.awt.image.BufferedImage(w, h,
-                java.awt.image.BufferedImage.TYPE_INT_ARGB);
-        result.getGraphics().drawImage(src, 0, 0, null);
-
-        // ── Step 1: flood-fill from all 4 corners to mark background pixels ──
-        boolean[][] bg = new boolean[w][h];
-        java.util.Queue<int[]> queue = new java.util.LinkedList<>();
-
-        // Seed from every border pixel that is "light"
-        for (int x = 0; x < w; x++) { seedIfLight(result, x, 0,   bg, queue); seedIfLight(result, x, h-1, bg, queue); }
-        for (int y = 0; y < h; y++) { seedIfLight(result, 0, y,   bg, queue); seedIfLight(result, w-1, y, bg, queue); }
-
-        // BFS flood fill
-        int[] dx = {1,-1,0,0};
-        int[] dy = {0,0,1,-1};
-        while (!queue.isEmpty()) {
-            int[] p = queue.poll();
-            int px = p[0], py = p[1];
-            for (int d = 0; d < 4; d++) {
-                int nx = px + dx[d], ny = py + dy[d];
-                if (nx >= 0 && nx < w && ny >= 0 && ny < h && !bg[nx][ny] && isLight(result, nx, ny)) {
-                    bg[nx][ny] = true;
-                    queue.add(new int[]{nx, ny});
-                }
-            }
-        }
-
-        // ── Step 2: make background pixels transparent ────────────────────────
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                if (bg[x][y]) result.setRGB(x, y, 0x00FFFFFF);
-            }
-        }
-
-        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(result, "PNG", baos);
-        return baos.toByteArray();
-    }
-
-    /** Returns true if the pixel at (x,y) is considered background (light/white). */
-    private boolean isLight(java.awt.image.BufferedImage img, int x, int y) {
-        int rgba = img.getRGB(x, y);
-        int r = (rgba >> 16) & 0xFF;
-        int g = (rgba >>  8) & 0xFF;
-        int b =  rgba        & 0xFF;
-        // Brightness > 200 on all channels = background
-        return r > 200 && g > 200 && b > 200;
-    }
-
-    private void seedIfLight(java.awt.image.BufferedImage img, int x, int y,
-                              boolean[][] bg, java.util.Queue<int[]> queue) {
-        if (!bg[x][y] && isLight(img, x, y)) {
-            bg[x][y] = true;
-            queue.add(new int[]{x, y});
-        }
+    /** Load signature image bytes — delegates to SignatureExtractionService (Otsu AI extraction). */
+    private byte[] loadSignatureBytes(String signatureUrl) {
+        return signatureExtractionService.extractSignature(signatureUrl);
     }
 
     private void addFooter(Document doc, PdfFont italic, Microloan loan) throws Exception {
