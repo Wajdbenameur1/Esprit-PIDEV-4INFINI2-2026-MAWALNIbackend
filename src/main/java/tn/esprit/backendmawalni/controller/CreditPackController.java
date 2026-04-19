@@ -8,8 +8,11 @@ import tn.esprit.backendmawalni.dto.CreditPackCreationDTO;
 import tn.esprit.backendmawalni.entities.CreditPack;
 import tn.esprit.backendmawalni.entities.PackFieldDefinition;
 import tn.esprit.backendmawalni.entities.PackRequiredDocument;
+import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.DocumentType;
+import tn.esprit.backendmawalni.entities.enums.Role;
 import tn.esprit.backendmawalni.repository.*;
+import tn.esprit.backendmawalni.service.EmailService;
 import tn.esprit.backendmawalni.service.NotificationService;
 
 import java.util.List;
@@ -26,8 +29,9 @@ public class CreditPackController {
     private final ProjectRepository              projectRepo;
     private final RevenueRepository              revenueRepo;
     private final DocumentRepository             documentRepo;
-    // ★ Injection du service de notifications
+    private final UserRepository                 userRepo;        // ★ pour récupérer tous les clients
     private final NotificationService            notificationService;
+    private final EmailService                   emailService;    // ★ pour envoyer les emails clients
 
     private static final double SALARY_MULTIPLIER = 5.0;
     private static final double ASSET_RATE        = 0.80;
@@ -126,12 +130,28 @@ public class CreditPackController {
         CreditPack saved = packRepo.save(pack);
         saveFieldsAndDocs(saved, dto);
 
-        // ★ Notify all clients that a new pack is available
+        // Notification in-app pour tous les clients
         try {
             notificationService.notifyAllClientsNewPack(
                     saved.getPackId(), saved.getName(), saved.getSector()
             );
-        } catch (Exception ignored) { /* do not block creation */ }
+        } catch (Exception ignored) {}
+
+        // ★ Email à tous les clients pour les informer du nouveau pack
+        try {
+            List<User> clients = userRepo.findAllByRole(Role.Clients);            for (User client : clients) {
+                if (client.getEmail() != null) {
+                    String clientName = client.getName() != null ? client.getName() : client.getEmail();
+                    emailService.sendNewPackAvailableEmail(
+                            client.getEmail(),
+                            clientName,
+                            saved.getName(),
+                            saved.getSector() != null ? saved.getSector() : "Général",
+                            saved.getDescription()
+                    );
+                }
+            }
+        } catch (Exception ignored) { /* ne pas bloquer la création */ }
 
         return ResponseEntity.status(201).body(saved);
     }
@@ -151,7 +171,7 @@ public class CreditPackController {
             docRepo.deleteByPackId(id);
             saveFieldsAndDocs(updated, dto);
 
-            // ★ Notify clients that the pack has been updated
+            // Notification in-app
             try {
                 notificationService.notifyPackUpdated(updated.getPackId(), updated.getName());
             } catch (Exception ignored) {}

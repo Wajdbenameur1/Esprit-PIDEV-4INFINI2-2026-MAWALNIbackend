@@ -30,8 +30,8 @@ public class ProjectService {
     private final UserRepository       userRepository;
     private final DocumentRepository   documentRepository;
     private final ObjectMapper         objectMapper;
-    // ★ Injection du service de notifications
     private final NotificationService  notificationService;
+    private final EmailService         emailService; // ★ pour les emails client
 
     private static final double SALARY_MULTIPLIER = 5.0;
     private static final double ASSET_RATE        = 0.80;
@@ -79,12 +79,12 @@ public class ProjectService {
         project = projectRepository.save(project);
         saveDocuments(documents, pack, project);
 
-        // ★ Notify admin that a new request has been submitted
+        // Notification in-app à l'admin
         final Long projectId = project.getProjectId();
         final String clientName = user.getName() != null ? user.getName() : user.getEmail();
         try {
             notificationService.notifyAdminNewProject(projectId, clientName, pack.getName());
-        } catch (Exception ignored) { /* do not block creation */ }
+        } catch (Exception ignored) {}
 
         return project;
     }
@@ -134,7 +134,7 @@ public class ProjectService {
 
     // ==================== ADMIN DECISION ====================
     /**
-     * ★ Triggers a notification to the client after the decision.
+     * ★ Envoie un email HTML au CLIENT après chaque décision (approuvé ou rejeté).
      */
     public void applyDecision(Long projectId, String status, String adminComment, Long adminId) {
         Project project = projectRepository.findById(projectId)
@@ -151,18 +151,43 @@ public class ProjectService {
         project.setDecisionDate(LocalDateTime.now());
         projectRepository.save(project);
 
-        // ★ Send notification to the client
-        Long clientId = project.getUser() != null ? project.getUser().getUserId() : null;
-        String packName = project.getCreditPack() != null ? project.getCreditPack().getName() : "Credit";
+        // Récupération des infos client
+        User   client   = project.getUser();
+        String packName = project.getCreditPack() != null ? project.getCreditPack().getName() : "Crédit";
 
-        if (clientId != null) {
+        if (client != null && client.getEmail() != null) {
+            String clientName = client.getName() != null ? client.getName() : client.getEmail();
+
+            // ★ Notification in-app (déjà présente)
             try {
                 if ("APPROVED".equals(status)) {
-                    notificationService.notifyProjectApproved(clientId, projectId, packName);
+                    notificationService.notifyProjectApproved(client.getUserId(), projectId, packName);
                 } else {
-                    notificationService.notifyProjectRejected(clientId, projectId, packName, adminComment);
+                    notificationService.notifyProjectRejected(client.getUserId(), projectId, packName, adminComment);
                 }
-            } catch (Exception ignored) { /* do not block the decision */ }
+            } catch (Exception ignored) {}
+
+            // ★ Email HTML au client selon la décision
+            try {
+                if ("APPROVED".equals(status)) {
+                    emailService.sendProjectApprovedEmail(
+                            client.getEmail(),
+                            clientName,
+                            projectId,
+                            packName,
+                            project.getMaxAmount(),
+                            adminComment
+                    );
+                } else {
+                    emailService.sendProjectRejectedEmail(
+                            client.getEmail(),
+                            clientName,
+                            projectId,
+                            packName,
+                            adminComment
+                    );
+                }
+            } catch (Exception ignored) { /* ne pas bloquer la décision */ }
         }
     }
 
