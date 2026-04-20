@@ -43,7 +43,7 @@ public class EmailScheduler {
      * Digest hebdomadaire chaque lundi à 08h00.
      * Cron : "0 0 8 * * MON"
      */
-    @Scheduled(cron = "0 0 22 * * SAT")
+    @Scheduled(cron = "0 23 11 * * MON")
     public void sendWeeklyPendingDigest() {
         log.info("[EmailScheduler] Génération du digest hebdomadaire admin (projets PENDING)...");
 

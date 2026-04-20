@@ -217,15 +217,16 @@ public class EmailService {
         String link = frontendUrl + "/my-projects/" + projectId;
         String amountDisplay = (maxAmount != null && maxAmount > 0)
                 ? String.format("%.0f DT", maxAmount) : "À définir";
+
+        // ── FIX : pas de .formatted() ici, donc pas besoin de %% ──
+        // On construit le bloc via simple concaténation pour éviter
+        // que ses % internes ne soient interprétés par le .formatted() du template.
         String commentBlock = (adminComment != null && !adminComment.isBlank())
-                ? """
-                  <div style="background:#f0fff4;border-left:4px solid #48bb78;border-radius:6px;
-                               padding:14px 18px;margin-top:20px;">
-                    <p style="margin:0;color:#276749;font-size:13px;line-height:1.6;">
-                      <strong>Message de l'équipe Mawalni :</strong><br/>%s
-                    </p>
-                  </div>
-                  """.formatted(adminComment)
+                ? "<div style=\"background:#f0fff4;border-left:4px solid #48bb78;border-radius:6px;"
+                + "padding:14px 18px;margin-top:20px;\">"
+                + "<p style=\"margin:0;color:#276749;font-size:13px;line-height:1.6;\">"
+                + "<strong>Message de l'équipe Mawalni :</strong><br/>" + adminComment
+                + "</p></div>"
                 : "";
 
         String html = """
@@ -237,7 +238,7 @@ public class EmailService {
                          style="background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.08);">
                     <tr>
                       <td style="background:linear-gradient(135deg,#38a169,#48bb78);padding:40px;text-align:center;">
-                        <div style="width:64px;height:64px;background:rgba(255,255,255,0.25);border-radius:50%;
+                        <div style="width:64px;height:64px;background:rgba(255,255,255,0.25);border-radius:50%%;
                                     margin:0 auto 16px;line-height:64px;font-size:30px;">✅</div>
                         <h1 style="color:#fff;margin:0;font-size:28px;font-weight:700;">Mawalni</h1>
                         <p style="color:rgba(255,255,255,0.9);margin:8px 0 0;font-size:15px;font-weight:600;">
@@ -312,23 +313,19 @@ public class EmailService {
                                          Long projectId, String packName,
                                          String adminComment) {
         String link = frontendUrl + "/packs";
+
+        // ── FIX : concaténation simple → aucun % interprété par .formatted() ──
         String commentBlock = (adminComment != null && !adminComment.isBlank())
-                ? """
-                  <div style="background:#fff5f5;border-left:4px solid #fc8181;border-radius:6px;
-                               padding:14px 18px;margin:20px 0;">
-                    <p style="margin:0;color:#c53030;font-size:13px;line-height:1.6;">
-                      <strong>Motif indiqué par notre équipe :</strong><br/>%s
-                    </p>
-                  </div>
-                  """.formatted(adminComment)
-                : """
-                  <div style="background:#fff5f5;border-left:4px solid #fc8181;border-radius:6px;
-                               padding:14px 18px;margin:20px 0;">
-                    <p style="margin:0;color:#c53030;font-size:13px;">
-                      Votre dossier n'a pas répondu aux critères d'éligibilité requis pour ce pack.
-                    </p>
-                  </div>
-                  """;
+                ? "<div style=\"background:#fff5f5;border-left:4px solid #fc8181;border-radius:6px;"
+                + "padding:14px 18px;margin:20px 0;\">"
+                + "<p style=\"margin:0;color:#c53030;font-size:13px;line-height:1.6;\">"
+                + "<strong>Motif indiqué par notre équipe :</strong><br/>" + adminComment
+                + "</p></div>"
+                : "<div style=\"background:#fff5f5;border-left:4px solid #fc8181;border-radius:6px;"
+                + "padding:14px 18px;margin:20px 0;\">"
+                + "<p style=\"margin:0;color:#c53030;font-size:13px;\">"
+                + "Votre dossier n'a pas répondu aux critères d'éligibilité requis pour ce pack."
+                + "</p></div>";
 
         String html = """
             <!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"/></head>
@@ -339,7 +336,7 @@ public class EmailService {
                          style="background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.08);">
                     <tr>
                       <td style="background:linear-gradient(135deg,#e53e3e,#f56565);padding:40px;text-align:center;">
-                        <div style="width:64px;height:64px;background:rgba(255,255,255,0.2);border-radius:50%;
+                        <div style="width:64px;height:64px;background:rgba(255,255,255,0.2);border-radius:50%%;
                                     margin:0 auto 16px;line-height:64px;font-size:30px;">❌</div>
                         <h1 style="color:#fff;margin:0;font-size:28px;font-weight:700;">Mawalni</h1>
                         <p style="color:rgba(255,255,255,0.9);margin:8px 0 0;font-size:15px;">
