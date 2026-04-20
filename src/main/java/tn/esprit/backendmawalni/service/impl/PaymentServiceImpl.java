@@ -172,6 +172,12 @@ public class PaymentServiceImpl implements IPaymentService {
     }
 
     @Override
+    public List<PaymentDTO> getPaymentsByPartner(Long partnerEntrepriseId) {
+        return paymentRepository.findByPartnerEntrepriseId(partnerEntrepriseId)
+                .stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
+    @Override
     public PaymentDTO getPaymentByCommandId(Long commandId) {
         return toDTO(paymentRepository.findByCommandId(commandId)
                 .orElseThrow(() -> new RuntimeException("Payment not found for command: " + commandId)));

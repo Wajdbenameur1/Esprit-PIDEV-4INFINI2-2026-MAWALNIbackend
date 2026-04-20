@@ -19,4 +19,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByTransactionId(String transactionId);
 
     List<Payment> findByStatus(PaymentStatus status);
+
+    // Paiements liés aux services d'une entreprise partenaire
+    @Query("SELECT p FROM Payment p WHERE p.command.service.partnerEntreprise.partnerEntrepriseId = :partnerId")
+    List<Payment> findByPartnerEntrepriseId(@Param("partnerId") Long partnerId);
 }

@@ -31,6 +31,7 @@ public class PartenerEntrepriseServiceImpl implements IPartenerEntrepriseService
                 .partnerEntrepriseId(p.getPartnerEntrepriseId())
                 .adresse(p.getAdresse())
                 .identification(p.getIdentification())
+                .companyName(p.getCompanyName())
                 .patentePhoto(p.getPatentePhoto())
                 .rnePhoto(p.getRnePhoto())
                 .sector(p.getSector())
@@ -55,6 +56,7 @@ public class PartenerEntrepriseServiceImpl implements IPartenerEntrepriseService
         return PartnerEntreprise.builder()
                 .adresse(dto.getAdresse())
                 .identification(dto.getIdentification())
+                .companyName(dto.getCompanyName())
                 .patentePhoto(dto.getPatentePhoto())
                 .rnePhoto(dto.getRnePhoto())
                 .sector(dto.getSector())
@@ -116,6 +118,7 @@ public class PartenerEntrepriseServiceImpl implements IPartenerEntrepriseService
 
         if (dto.getAdresse()        != null) existing.setAdresse(dto.getAdresse());
         if (dto.getIdentification() != null) existing.setIdentification(dto.getIdentification());
+        if (dto.getCompanyName()    != null) existing.setCompanyName(dto.getCompanyName());
         if (dto.getPatentePhoto()   != null) existing.setPatentePhoto(dto.getPatentePhoto());
         if (dto.getRnePhoto()       != null) existing.setRnePhoto(dto.getRnePhoto());
         if (dto.getSector()         != null) existing.setSector(dto.getSector());

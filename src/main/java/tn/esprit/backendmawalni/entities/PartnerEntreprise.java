@@ -31,6 +31,9 @@ public class PartnerEntreprise {
     @Size(min = 3, max = 10, message = "L'identification doit contenir entre 3 et 10 caractères")
     private String identification;
 
+    @Size(max = 100, message = "Le nom de l'entreprise ne peut pas dépasser 100 caractères")
+    private String companyName;
+
     private String patentePhoto;
 
     private String rnePhoto;

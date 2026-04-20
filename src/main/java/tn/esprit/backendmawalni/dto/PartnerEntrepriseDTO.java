@@ -16,6 +16,7 @@ public class PartnerEntrepriseDTO {
     private Long partnerEntrepriseId;
     private String adresse;
     private String identification;
+    private String companyName;
     private String patentePhoto;
     private String rnePhoto;
     private String sector;

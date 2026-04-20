@@ -53,6 +53,11 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.getAllPayments());
     }
 
+    @GetMapping("/partner/{partnerEntrepriseId}")
+    public ResponseEntity<List<PaymentDTO>> getPaymentsByPartner(@PathVariable Long partnerEntrepriseId) {
+        return ResponseEntity.ok(paymentService.getPaymentsByPartner(partnerEntrepriseId));
+    }
+
     // ── Paiement par commande (404 silencieux si pas encore de paiement) ──────
     @GetMapping("/command/{commandId}")
     public ResponseEntity<?> getPaymentByCommandId(@PathVariable Long commandId) {

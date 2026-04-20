@@ -12,5 +12,8 @@ public interface CommandRepository extends JpaRepository<Command, Long> {
     List<Command> findByUserUserId(Long userId);
     List<Command> findByStatus(CommandStatus status);
     List<Command> findByServiceServiceId(Long serviceId);
-    // ← CommandStatus, PAS String
+
+    // Commandes liées aux services d'une entreprise partenaire
+    @org.springframework.data.jpa.repository.Query("SELECT DISTINCT c FROM Command c WHERE c.service.partnerEntreprise.partnerEntrepriseId = :partnerId")
+    List<Command> findByPartnerEntrepriseId(@org.springframework.data.repository.query.Param("partnerId") Long partnerId);
 }

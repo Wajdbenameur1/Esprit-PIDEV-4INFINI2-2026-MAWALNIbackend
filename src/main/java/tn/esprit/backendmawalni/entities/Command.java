@@ -10,7 +10,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import tn.esprit.backendmawalni.entities.enums.CommandStatus;
+import tn.esprit.backendmawalni.entities.enums.DeliveryStatus;
+import tn.esprit.backendmawalni.entities.enums.DeliveryType;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
@@ -37,8 +40,19 @@ public class Command {
     private LocalDateTime createdAt;
 
     private boolean discountApplied = false;
-    private String  discountOption;   // "A" ou "B"
-    private Double  originalTotal;    // total avant remise
+    private String  discountOption;
+    private Double  originalTotal;
+
+    @Enumerated(EnumType.STRING)
+    private DeliveryStatus deliveryStatus;
+
+    @Enumerated(EnumType.STRING)
+    private DeliveryType deliveryType;
+
+    private LocalDate estimatedDeliveryDate;
+    private String    deliveryNotes;
+    private String    relayPointName;
+    private String    relayPointAddress;
 
     @NotNull(message = "L'utilisateur est obligatoire")
     @ManyToOne(fetch = FetchType.LAZY)
