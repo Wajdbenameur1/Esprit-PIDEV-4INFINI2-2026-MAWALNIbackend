@@ -30,6 +30,9 @@ public class MlServiceLauncher {
     @Value("${ml.service.enabled:true}")
     private boolean enabled;
 
+    @Value("${ml.service.python:}")
+    private String configuredPython;
+
     private Process uvicornProcess;
 
     private static final String[] MODEL_FILES = {
@@ -57,7 +60,7 @@ public class MlServiceLauncher {
         try {
             Path workDir = prepareTempDir();
             launchUvicorn(workDir);
-            waitUntilReady(20);
+            waitUntilReady(30);
         } catch (Exception e) {
             log.error("[MlService] Failed to start FastAPI: {} — ML features will use rule-based fallback.", e.getMessage());
         }
@@ -127,7 +130,6 @@ public class MlServiceLauncher {
     // ── Launch uvicorn ────────────────────────────────────────────────────────
 
     private void launchUvicorn(Path workDir) throws Exception {
-        // Install dependencies first (only if not already installed)
         installDependencies(workDir);
 
         String python = detectPython();
@@ -135,7 +137,7 @@ public class MlServiceLauncher {
             python, "-m", "uvicorn", "main:app",
             "--host", "0.0.0.0",
             "--port", String.valueOf(mlPort),
-            "--log-level", "warning"
+            "--log-level", "info"
         );
 
         log.info("[MlService] Starting: {}", String.join(" ", cmd));
@@ -143,10 +145,11 @@ public class MlServiceLauncher {
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(workDir.toFile());
         pb.redirectErrorStream(true);
+        pb.environment().putAll(System.getenv());
 
         uvicornProcess = pb.start();
 
-        // Log output in background thread
+        // Stream output in background thread
         Thread logThread = new Thread(() -> {
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(uvicornProcess.getInputStream()))) {
@@ -164,21 +167,15 @@ public class MlServiceLauncher {
         Path reqFile = workDir.resolve("requirements.txt");
         if (!Files.exists(reqFile)) return;
 
-        // Check if fastapi is already installed
+        // Always reinstall to ensure all deps (including python-multipart) are present
+        log.info("[MlService] Installing/verifying Python dependencies...");
         try {
-            Process check = new ProcessBuilder(detectPython(), "-c", "import fastapi")
-                    .redirectErrorStream(true).start();
-            if (check.waitFor() == 0) {
-                log.info("[MlService] Dependencies already installed.");
-                return;
-            }
-        } catch (Exception ignored) {}
-
-        log.info("[MlService] Installing Python dependencies...");
-        try {
-            Process pip = new ProcessBuilder(
-                detectPython(), "-m", "pip", "install", "-r", reqFile.toString(), "-q"
-            ).redirectErrorStream(true).start();
+            ProcessBuilder pipPb = new ProcessBuilder(
+                detectPython(), "-m", "pip", "install", "-r", reqFile.toString(), "-q", "--exists-action", "i"
+            );
+            pipPb.redirectErrorStream(true);
+            pipPb.environment().putAll(System.getenv());
+            Process pip = pipPb.start();
 
             // Log pip output
             try (BufferedReader r = new BufferedReader(new InputStreamReader(pip.getInputStream()))) {
@@ -187,7 +184,7 @@ public class MlServiceLauncher {
             }
             int exit = pip.waitFor();
             if (exit != 0) log.warn("[MlService] pip install exited with code {}", exit);
-            else log.info("[MlService] Dependencies installed.");
+            else log.info("[MlService] Dependencies verified/installed.");
         } catch (Exception e) {
             log.warn("[MlService] pip install failed: {}", e.getMessage());
         }
@@ -226,14 +223,26 @@ public class MlServiceLauncher {
     // ── Python detection ──────────────────────────────────────────────────────
 
     private String detectPython() {
-        for (String candidate : List.of("python", "python3", "python3.11", "python3.10")) {
+        // Use configured path if provided
+        if (configuredPython != null && !configuredPython.isBlank()) {
+            log.info("[MlService] Using configured Python: {}", configuredPython);
+            return configuredPython;
+        }
+        // On Windows, try 'py' launcher first (most reliable), then 'python'
+        for (String candidate : List.of("py", "python", "python3", "python3.13", "python3.11", "python3.10")) {
             try {
-                Process p = new ProcessBuilder(candidate, "--version")
-                        .redirectErrorStream(true).start();
-                if (p.waitFor() == 0) return candidate;
+                ProcessBuilder pb = new ProcessBuilder(candidate, "--version");
+                pb.environment().put("PATH", System.getenv("PATH"));
+                Process p = pb.redirectErrorStream(true).start();
+                String output = new String(p.getInputStream().readAllBytes()).trim();
+                if (p.waitFor() == 0 && output.contains("Python")) {
+                    log.info("[MlService] Found Python: {} → {}", candidate, output);
+                    return candidate;
+                }
             } catch (Exception ignored) {}
         }
-        return "python"; // default
+        log.warn("[MlService] No Python found — trying 'python' as last resort");
+        return "python";
     }
 
     // ── Embedded fallbacks (if ml-service folder not found) ──────────────────

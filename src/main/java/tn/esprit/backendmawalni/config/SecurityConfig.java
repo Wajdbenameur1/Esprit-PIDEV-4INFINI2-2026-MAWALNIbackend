@@ -82,7 +82,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/ws/**").permitAll()
 
                         // ── Admin uniquement ──────────────────────────────
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/**").hasAuthority("ROLE_Admin")
 
                         // ── Endpoints protégés (JWT requis) ───────────────
                         // ★ NOTIFICATIONS — déclaré EXPLICITEMENT avant anyRequest()

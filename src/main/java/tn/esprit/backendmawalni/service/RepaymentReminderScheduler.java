@@ -31,8 +31,7 @@ public class RepaymentReminderScheduler {
     private final RepaymentRepository            repaymentRepository;
     private final EmailService                   emailService;
     private final NotificationService            notificationService;
-
-    private static final double PENALTY_RATE = 0.0125;
+    private final SystemConfigService            configService;
 
     @Scheduled(cron = "0 0 8 * * *")
     @Transactional
@@ -73,7 +72,8 @@ public class RepaymentReminderScheduler {
 
             long daysOverdue   = Math.abs(ChronoUnit.DAYS.between(today, row.getDueDate()));
             long monthsOverdue = Math.max(1, ChronoUnit.MONTHS.between(row.getDueDate(), today));
-            double penalty     = Math.round(row.getTotal() * PENALTY_RATE * monthsOverdue * 100.0) / 100.0;
+            double penaltyRate = configService.getDouble(SystemConfigService.MICROLOAN_PENALTY_RATE) / 100.0;
+            double penalty     = Math.round(row.getTotal() * penaltyRate * monthsOverdue * 100.0) / 100.0;
             long loanId        = row.getMicroloan().getLoanId();
 
             // In-app: every day

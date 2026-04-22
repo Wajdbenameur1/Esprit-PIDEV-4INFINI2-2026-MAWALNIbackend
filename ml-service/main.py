@@ -3,32 +3,50 @@ FastAPI ML Microservice — Mawalni
 Exposes endpoints:
   POST /recommend-plan     → BO3 XGBoost repayment plan recommendation
   POST /insurance-pricing  → BO4 Gradient Boosting premium rate prediction
-  POST /extract-signature  → AI signature extraction (remove background, keep ink only)
 """
 
 import os
-import io
 import json
 import joblib
 import numpy as np
-from fastapi import FastAPI, HTTPException, UploadFile, File
-from fastapi.responses import Response
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import Optional
+
+def to_python(obj):
+    """Recursively convert numpy types to native Python types."""
+    if isinstance(obj, dict):
+        return {k: to_python(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [to_python(v) for v in obj]
+    if isinstance(obj, (np.integer,)):
+        return int(obj)
+    if isinstance(obj, (np.floating,)):
+        return float(obj)
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    return obj
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 ML_DIR = os.path.join(os.path.dirname(__file__), "models")
 
-# ── Load models at startup ────────────────────────────────────────────────────
-bo3_model   = joblib.load(os.path.join(ML_DIR, "bo3_model.joblib"))
-bo3_encoder = joblib.load(os.path.join(ML_DIR, "bo3_label_encoder.joblib"))
-with open(os.path.join(ML_DIR, "bo3_metadata.json")) as f:
-    bo3_meta = json.load(f)
-
-bo4_reg = joblib.load(os.path.join(ML_DIR, "bo4_regression_model.joblib"))
-bo4_cls = joblib.load(os.path.join(ML_DIR, "bo4_classification_model.joblib"))
-with open(os.path.join(ML_DIR, "bo4_metadata.json")) as f:
-    bo4_meta = json.load(f)
+# ── Load models at startup (graceful fallback if missing) ─────────────────────
+try:
+    bo3_model   = joblib.load(os.path.join(ML_DIR, "bo3_model.joblib"))
+    bo3_encoder = joblib.load(os.path.join(ML_DIR, "bo3_label_encoder.joblib"))
+    with open(os.path.join(ML_DIR, "bo3_metadata.json")) as f:
+        bo3_meta = json.load(f)
+    bo4_reg = joblib.load(os.path.join(ML_DIR, "bo4_regression_model.joblib"))
+    bo4_cls = joblib.load(os.path.join(ML_DIR, "bo4_classification_model.joblib"))
+    with open(os.path.join(ML_DIR, "bo4_metadata.json")) as f:
+        bo4_meta = json.load(f)
+    MODELS_LOADED = True
+    print("[ML] Models loaded successfully from", ML_DIR)
+except Exception as e:
+    print(f"[ML] WARNING: Could not load models ({e}) — /recommend-plan and /insurance-pricing will return 503")
+    bo3_model = bo3_encoder = bo3_meta = bo4_reg = bo4_cls = bo4_meta = None
+    MODELS_LOADED = False
 
 # ── Plan labels & advantages ──────────────────────────────────────────────────
 PLAN_LABELS = {
@@ -77,7 +95,7 @@ class PlanRequest(BaseModel):
     max_cash_flow: float = 0.0
     cash_flow_stability: float = 1.5
     avg_debt_ratio: float = 0.35
-    loan_amount: float
+    loan_amount: float = 0.0
     loan_to_salary_ratio: Optional[float] = None
     loan_to_annual_salary: Optional[float] = None
     dscr_approx: Optional[float] = None
@@ -90,6 +108,8 @@ class PlanRequest(BaseModel):
 
 @app.post("/recommend-plan")
 def recommend_plan(req: PlanRequest):
+    if not MODELS_LOADED:
+        raise HTTPException(status_code=503, detail="Models not loaded")
     # Derived features
     loan_to_salary = req.loan_to_salary_ratio if req.loan_to_salary_ratio is not None \
         else (req.loan_amount / req.salary if req.salary > 0 else 99.0)
@@ -117,15 +137,15 @@ def recommend_plan(req: PlanRequest):
     plans = []
     for rank, (cls_idx, prob) in enumerate(indexed):
         method = CLASS_TO_METHOD[cls_idx]
-        pct = round(max(1.0, prob * 100), 1)
+        pct = float(round(max(1.0, float(prob) * 100), 1))  # convert numpy.float32 → Python float
         plans.append({
-            "method":            method,
-            "label":             PLAN_LABELS.get(method, method),
-            "score":             pct,
+            "method":             method,
+            "label":              PLAN_LABELS.get(method, method),
+            "score":              pct,
             "successProbability": pct,
-            "rank":              rank + 1,
-            "rankLabel":         RANK_LABELS[rank] if rank < len(RANK_LABELS) else "",
-            "advantages":        PLAN_ADVANTAGES.get(method, []),
+            "rank":               int(rank + 1),
+            "rankLabel":          RANK_LABELS[rank] if rank < len(RANK_LABELS) else "",
+            "advantages":         PLAN_ADVANTAGES.get(method, []),
         })
 
     best_method = plans[0]["method"] if plans else "CONSTANT_ANNUITY"
@@ -140,7 +160,9 @@ def recommend_plan(req: PlanRequest):
     else:
         summary = "Balanced profile — constant annuities recommended"
 
-    return {"plans": plans, "bestMethod": best_method, "profileSummary": summary}
+    return JSONResponse(content=to_python({
+        "plans": plans, "bestMethod": best_method, "profileSummary": summary
+    }))
 
 
 # ── BO4: Insurance Pricing ────────────────────────────────────────────────────
@@ -178,6 +200,8 @@ class InsuranceRequest(BaseModel):
 
 @app.post("/insurance-pricing")
 def insurance_pricing(req: InsuranceRequest):
+    if not MODELS_LOADED:
+        raise HTTPException(status_code=503, detail="Models not loaded")
     loan_to_salary  = req.loan_to_salary  if req.loan_to_salary  is not None \
         else (req.loan_amount / req.salary if req.salary > 0 else 99.0)
     loan_to_coverage = req.loan_to_coverage if req.loan_to_coverage is not None \
@@ -203,17 +227,17 @@ def insurance_pricing(req: InsuranceRequest):
 
     # Regression: predicted premium rate (%)
     pred_rate = float(bo4_reg.predict(features)[0])
-    pred_rate = round(max(0.10, min(2.0, pred_rate)), 2)
+    pred_rate = float(round(max(0.10, min(2.0, pred_rate)), 2))
 
     # Classification: risk quartile
     quartile = str(bo4_cls.predict(features)[0])
     if quartile not in QUARTILE_RATE:
         quartile = "Q3"
 
-    monthly_premium = round(req.coverage_amount * pred_rate / 100.0, 2)
-    annual_premium  = round(monthly_premium * 12, 2)
+    monthly_premium = float(round(req.coverage_amount * pred_rate / 100.0, 2))
+    annual_premium  = float(round(monthly_premium * 12, 2))
 
-    return {
+    return JSONResponse(content=to_python({
         "premiumRate":       pred_rate,
         "monthlyPremium":    monthly_premium,
         "annualPremium":     annual_premium,
@@ -221,100 +245,9 @@ def insurance_pricing(req: InsuranceRequest):
         "riskQuartile":      quartile,
         "riskExplanation":   QUARTILE_EXPLANATION.get(quartile, "Standard risk profile"),
         "source":            "bo4-gradient-boosting",
-    }
+    }))
 
 
 @app.get("/health")
 def health():
     return {"status": "ok", "models": ["bo3_xgboost", "bo4_gradient_boosting"]}
-
-
-# ── Signature Extraction ──────────────────────────────────────────────────────
-
-@app.post("/extract-signature")
-async def extract_signature(file: UploadFile = File(...)):
-    """
-    AI Signature Extraction Pipeline:
-    1. Read uploaded image (any format)
-    2. Convert to grayscale
-    3. Adaptive thresholding to isolate dark ink strokes
-    4. Morphological cleanup to remove noise
-    5. Find bounding box of signature strokes and crop tightly
-    6. Return PNG with transparent background — only black ink strokes
-    """
-    try:
-        import cv2
-        from PIL import Image
-    except ImportError:
-        raise HTTPException(status_code=500, detail="OpenCV/Pillow not installed")
-
-    # Read image bytes
-    data = await file.read()
-    nparr = np.frombuffer(data, np.uint8)
-    img_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-
-    if img_bgr is None:
-        raise HTTPException(status_code=400, detail="Cannot decode image")
-
-    # ── Step 1: Convert to grayscale ─────────────────────────────────────────
-    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
-
-    # ── Step 2: Denoise slightly ──────────────────────────────────────────────
-    gray = cv2.GaussianBlur(gray, (3, 3), 0)
-
-    # ── Step 3: Adaptive threshold — isolates dark ink on any background ─────
-    # ADAPTIVE_THRESH_GAUSSIAN_C handles uneven lighting (shadows, paper texture)
-    binary = cv2.adaptiveThreshold(
-        gray, 255,
-        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-        cv2.THRESH_BINARY_INV,   # ink = white (255), background = black (0)
-        blockSize=25,
-        C=10
-    )
-
-    # ── Step 4: Morphological cleanup — remove tiny noise dots ───────────────
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2, 2))
-    binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel, iterations=1)
-
-    # ── Step 5: Find bounding box of all ink pixels ───────────────────────────
-    coords = cv2.findNonZero(binary)
-    if coords is None:
-        # No ink found — return transparent image
-        out = Image.new("RGBA", (200, 80), (255, 255, 255, 0))
-        buf = io.BytesIO()
-        out.save(buf, format="PNG")
-        return Response(content=buf.getvalue(), media_type="image/png")
-
-    x, y, w, h = cv2.boundingRect(coords)
-
-    # Add small padding around signature
-    pad = 10
-    x = max(0, x - pad)
-    y = max(0, y - pad)
-    w = min(img_bgr.shape[1] - x, w + 2 * pad)
-    h = min(img_bgr.shape[0] - y, h + 2 * pad)
-
-    # Crop binary mask to signature area
-    binary_crop = binary[y:y+h, x:x+w]
-
-    # ── Step 6: Build RGBA image — black ink on transparent background ────────
-    # Alpha channel = binary mask (ink pixels are opaque, background transparent)
-    rgba = np.zeros((h, w, 4), dtype=np.uint8)
-    rgba[:, :, 0] = 0    # R = 0 (black ink)
-    rgba[:, :, 1] = 0    # G = 0
-    rgba[:, :, 2] = 0    # B = 0
-    rgba[:, :, 3] = binary_crop  # Alpha = ink mask
-
-    # Convert to PIL and save as PNG
-    pil_img = Image.fromarray(rgba, mode="RGBA")
-
-    # Optional: scale down if too large (max 400px wide for PDF embedding)
-    max_w = 400
-    if pil_img.width > max_w:
-        ratio = max_w / pil_img.width
-        new_h = int(pil_img.height * ratio)
-        pil_img = pil_img.resize((max_w, new_h), Image.LANCZOS)
-
-    buf = io.BytesIO()
-    pil_img.save(buf, format="PNG", optimize=True)
-    return Response(content=buf.getvalue(), media_type="image/png")

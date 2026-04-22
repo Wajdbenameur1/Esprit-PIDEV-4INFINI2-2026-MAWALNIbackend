@@ -29,6 +29,7 @@ public class InsuranceService {
     private final RepaymentRepository             repaymentRepository;
     private final RepaymentScheduleRowRepository  scheduleRepository;
     private final NotificationService             notificationService;
+    private final SystemConfigService             configService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -169,9 +170,10 @@ public class InsuranceService {
         boolean earlyCancel   = totalMonths < 12 || monthsElapsed < 12;
 
         if (earlyCancel) {
-            // Penalty = 20% of remaining premiums
+            // Penalty = configurable % of remaining premiums
+            double cancelRate = configService.getDouble(SystemConfigService.INSURANCE_CANCEL_RATE) / 100.0;
             double remainingPremiums = monthsRemaining * monthlyPremium;
-            penalty  = Math.round(remainingPremiums * 0.20 * 100.0) / 100.0;
+            penalty  = Math.round(remainingPremiums * cancelRate * 100.0) / 100.0;
             // Premiums already paid are forfeited (no refund)
             paidLost = Math.round(monthsElapsed * monthlyPremium * 100.0) / 100.0;
         }
@@ -207,7 +209,8 @@ public class InsuranceService {
         boolean earlyCancel  = totalMonths < 12 || monthsElapsed < 12;
 
         double remainingPremiums = monthsRemaining * monthlyPremium;
-        double penalty           = earlyCancel ? Math.round(remainingPremiums * 0.20 * 100.0) / 100.0 : 0.0;
+        double cancelRate        = configService.getDouble(SystemConfigService.INSURANCE_CANCEL_RATE) / 100.0;
+        double penalty           = earlyCancel ? Math.round(remainingPremiums * cancelRate * 100.0) / 100.0 : 0.0;
         double paidLost          = earlyCancel ? Math.round(monthsElapsed * monthlyPremium * 100.0) / 100.0 : 0.0;
 
         java.util.Map<String, Object> preview = new java.util.LinkedHashMap<>();
@@ -217,7 +220,7 @@ public class InsuranceService {
         preview.put("monthlyPremium",     monthlyPremium);
         preview.put("paidPremiumsLost",   paidLost);
         preview.put("remainingPremiums",  remainingPremiums);
-        preview.put("penaltyRate",        earlyCancel ? 20.0 : 0.0);
+        preview.put("penaltyRate",        earlyCancel ? configService.getDouble(SystemConfigService.INSURANCE_CANCEL_RATE) : 0.0);
         preview.put("cancellationPenalty", penalty);
         preview.put("totalCost",          Math.round((penalty + paidLost) * 100.0) / 100.0);
         return preview;

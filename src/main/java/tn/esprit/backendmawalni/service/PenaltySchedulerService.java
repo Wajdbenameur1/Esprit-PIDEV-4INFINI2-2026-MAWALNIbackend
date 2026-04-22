@@ -8,7 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.backendmawalni.entities.RepaymentScheduleRow;
 import tn.esprit.backendmawalni.repository.RepaymentRepository;
 import tn.esprit.backendmawalni.repository.RepaymentScheduleRowRepository;
-
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -27,9 +26,7 @@ public class PenaltySchedulerService {
 
     private final RepaymentScheduleRowRepository scheduleRepository;
     private final RepaymentRepository            repaymentRepository;
-
-    /** Penalty rate per month of delay (1.25% of instalment total). */
-    private static final double PENALTY_RATE_PER_MONTH = 0.0125;
+    private final SystemConfigService            configService;
 
     /**
      * Runs every day at 01:00 AM.
@@ -64,7 +61,8 @@ public class PenaltySchedulerService {
 
             // Calculate months overdue (at least 1)
             long monthsOverdue = Math.max(1, ChronoUnit.MONTHS.between(row.getDueDate(), today));
-            double penalty = Math.round(row.getTotal() * PENALTY_RATE_PER_MONTH * monthsOverdue * 100.0) / 100.0;
+            double penaltyRate = configService.getDouble(SystemConfigService.MICROLOAN_PENALTY_RATE) / 100.0;
+            double penalty = Math.round(row.getTotal() * penaltyRate * monthsOverdue * 100.0) / 100.0;
 
             if (penalty != (row.getPenaltyAmount() != null ? row.getPenaltyAmount() : 0.0)) {
                 row.setPenaltyAmount(penalty);
