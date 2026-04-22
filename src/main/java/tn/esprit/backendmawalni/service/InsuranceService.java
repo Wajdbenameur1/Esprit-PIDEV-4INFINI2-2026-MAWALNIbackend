@@ -19,6 +19,7 @@ public class InsuranceService {
 
     private final InsuranceRepository insuranceRepository;
     private final UserRepository      userRepository;
+    private final EmailService        emailService;
 
     public List<InsuranceResponseDTO> getAll() {
         return insuranceRepository.findAll().stream()
@@ -87,6 +88,9 @@ public class InsuranceService {
         dto.setStatus(i.getStatus());
         dto.setMicroloanId(i.getMicroloan() != null ? i.getMicroloan().getLoanId() : null);
         dto.setUserId(i.getUser()     != null ? i.getUser().getUserId()            : null);
+        dto.setCancellationRequested(i.isCancellationRequested());
+        dto.setRenewalRequested(i.isRenewalRequested());
+        dto.setExpiryAlertSent(i.isExpiryAlertSent());
         return dto;
     }
 
@@ -110,25 +114,91 @@ public class InsuranceService {
     }
     // ── Ajouter dans InsuranceService.java ───────────────────────────────────────
 
-    // Annulation par le client : vérifie que la police appartient bien à l'utilisateur
-    public InsuranceResponseDTO cancelByClient(Long insuranceId, String userEmail) {
-
+    // ── Client requests cancellation (sends request to admin) ────────────────
+    public InsuranceResponseDTO requestCancellation(Long insuranceId, String userEmail) {
         Insurance insurance = insuranceRepository.findById(insuranceId)
                 .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
-
-        // Vérifier que la police appartient à l'utilisateur connecté
-        if (insurance.getUser() == null ||
-                !insurance.getUser().getEmail().equalsIgnoreCase(userEmail)) {
+        if (insurance.getUser() == null || !insurance.getUser().getEmail().equalsIgnoreCase(userEmail))
             throw new IllegalStateException("You are not authorized to cancel this policy.");
-        }
-
-        // Vérifier que la police est encore active
-        if (!"ACTIVE".equals(insurance.getStatus().name())) {
-            throw new IllegalStateException(
-                    "This policy cannot be cancelled — current status: " + insurance.getStatus());
-        }
-
-        insurance.setStatus(InsuranceStatus.CANCELLED);
+        if (!"ACTIVE".equals(insurance.getStatus().name()))
+            throw new IllegalStateException("Only ACTIVE policies can be cancelled.");
+        insurance.setCancellationRequested(true);
         return toResponseDto(insuranceRepository.save(insurance));
+    }
+
+    // ── Client requests renewal at end date ───────────────────────────────────
+    public InsuranceResponseDTO requestRenewal(Long insuranceId, String userEmail) {
+        Insurance insurance = insuranceRepository.findById(insuranceId)
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
+        if (insurance.getUser() == null || !insurance.getUser().getEmail().equalsIgnoreCase(userEmail))
+            throw new IllegalStateException("You are not authorized to renew this policy.");
+        insurance.setRenewalRequested(true);
+        return toResponseDto(insuranceRepository.save(insurance));
+    }
+
+    // ── Admin approves cancellation ───────────────────────────────────────────
+    public InsuranceResponseDTO approveCancellation(Long insuranceId) {
+        Insurance insurance = insuranceRepository.findById(insuranceId)
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
+        insurance.setStatus(InsuranceStatus.CANCELLED);
+        insurance.setCancellationRequested(false);
+        return toResponseDto(insuranceRepository.save(insurance));
+    }
+
+    // ── Admin refuses cancellation ────────────────────────────────────────────
+    public InsuranceResponseDTO refuseCancellation(Long insuranceId) {
+        Insurance insurance = insuranceRepository.findById(insuranceId)
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
+        insurance.setCancellationRequested(false);
+        return toResponseDto(insuranceRepository.save(insurance));
+    }
+
+    // ── Admin approves renewal ────────────────────────────────────────────────
+    public InsuranceResponseDTO approveRenewal(Long insuranceId) {
+        Insurance insurance = insuranceRepository.findById(insuranceId)
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
+        // Extend by same duration
+        long months = java.time.temporal.ChronoUnit.MONTHS.between(insurance.getStartDate(), insurance.getEndDate());
+        insurance.setStartDate(insurance.getEndDate());
+        insurance.setEndDate(insurance.getEndDate().plusMonths(months));
+        insurance.setStatus(InsuranceStatus.ACTIVE);
+        insurance.setRenewalRequested(false);
+        insurance.setExpiryAlertSent(false);
+        return toResponseDto(insuranceRepository.save(insurance));
+    }
+
+    // ── Admin refuses renewal ─────────────────────────────────────────────────
+    public InsuranceResponseDTO refuseRenewal(Long insuranceId) {
+        Insurance insurance = insuranceRepository.findById(insuranceId)
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
+        insurance.setRenewalRequested(false);
+        return toResponseDto(insuranceRepository.save(insurance));
+    }
+
+    // ── Admin sends expiry alert email ────────────────────────────────────────
+    public InsuranceResponseDTO markAlertSent(Long insuranceId) {
+        Insurance insurance = insuranceRepository.findById(insuranceId)
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
+        insurance.setExpiryAlertSent(true);
+        return toResponseDto(insuranceRepository.save(insurance));
+    }
+
+    public void sendExpiryAlertEmail(Long insuranceId) {
+        Insurance ins = insuranceRepository.findById(insuranceId)
+                .orElseThrow(() -> new RuntimeException("Insurance not found: " + insuranceId));
+        if (ins.getUser() == null) return;
+        emailService.sendInsuranceExpiryAlertEmail(
+                ins.getUser().getEmail(),
+                ins.getUser().getName() != null ? ins.getUser().getName() : "Client",
+                insuranceId,
+                ins.getType(),
+                ins.getEndDate().toString(),
+                ins.getCoverageAmount()
+        );
+    }
+
+    // ── Annulation par le client (legacy — kept for compatibility) ────────────
+    public InsuranceResponseDTO cancelByClient(Long insuranceId, String userEmail) {
+        return requestCancellation(insuranceId, userEmail);
     }
 }

@@ -1,0 +1,125 @@
+<div class="container mt-4">
+
+  <!-- Spinner de chargement -->
+  <div *ngIf="isLoading" class="text-center py-5">
+    <div class="spinner-border text-primary" role="status"></div>
+    <p class="mt-2 text-muted">Chargement en cours...</p>
+  </div>
+
+  <ng-container *ngIf="!isLoading">
+
+    <h2 *ngIf="!isEditMode && !isViewMode">Choisir un pack de crédit</h2>
+    <h2 *ngIf="isEditMode">Modifier la demande n°{{ selectedProject?.projectId }}</h2>
+    <h2 *ngIf="isViewMode">Visualiser la demande n°{{ selectedProject?.projectId }}</h2>
+
+    <!-- ✅ Message succès -->
+    <div *ngIf="successMessage" class="alert alert-success mt-3">
+      {{ successMessage }}
+    </div>
+
+    <!-- Liste des packs : seulement si mode création -->
+    <div *ngIf="!isEditMode && !isViewMode">
+      <div *ngFor="let pack of packs" class="card mb-3">
+        <div class="card-body">
+          <h5>{{ pack.name }}</h5>
+          <button class="btn btn-primary" (click)="selectPack(pack)">Choisir ce pack</button>
+
+          <!-- Formulaire création -->
+          <div *ngIf="selectedPack?.packId === pack.packId && packForm">
+            <form [formGroup]="projectForm" (ngSubmit)="submitProject()">
+              <div *ngFor="let field of packForm?.fields" class="mb-3">
+                <label>{{ field.label }}</label>
+                <input type="text" class="form-control" [formControlName]="field.fieldKey">
+              </div>
+
+              <div *ngIf="packForm?.documents?.length > 0">
+                <h6>Documents requis :</h6>
+                <div *ngFor="let doc of packForm.documents" class="mb-3">
+                  <label>{{ doc }}</label>
+                  <input type="file" (change)="onFileChange($event)" class="form-control">
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-success" [disabled]="isSubmitting">
+                {{ isSubmitting ? 'Envoi...' : 'Soumettre' }}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Formulaire Modifier / Visualiser -->
+    <!-- ✅ FIX : on affiche même si packForm est null, avec un message d'erreur clair -->
+    <div *ngIf="(isEditMode || isViewMode)" class="card mt-4">
+      <div class="card-body">
+
+        <!-- ✅ Si packForm pas encore chargé -->
+        <div *ngIf="!packForm" class="text-center py-3">
+          <p class="text-muted">Chargement du formulaire...</p>
+        </div>
+
+        <ng-container *ngIf="packForm">
+          <h6>Formulaire pour : {{ selectedPack?.name }}</h6>
+
+          <!-- Mode édition -->
+          <form *ngIf="isEditMode" [formGroup]="projectForm" (ngSubmit)="submitProject()">
+            <div *ngFor="let field of packForm?.fields" class="mb-3">
+              <label>{{ field.label }}</label>
+              <input type="text" class="form-control" [formControlName]="field.fieldKey">
+            </div>
+
+            <div *ngIf="packForm?.documents?.length > 0">
+              <h6>Documents (remplacer si besoin) :</h6>
+              <div *ngFor="let doc of packForm.documents" class="mb-3">
+                <label>{{ doc }}</label>
+                <input type="file" (change)="onFileChange($event)" class="form-control">
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-success" [disabled]="isSubmitting">
+              {{ isSubmitting ? 'Mise à jour...' : 'Mettre à jour' }}
+            </button>
+          </form>
+
+          <!-- Mode visualisation -->
+          <div *ngIf="isViewMode">
+            <div *ngFor="let field of packForm?.fields" class="mb-3">
+              <strong>{{ field.label }} :</strong>
+              {{ projectForm.get(field.fieldKey)?.value || 'Non renseigné' }}
+            </div>
+
+            <div *ngIf="documents.length > 0" class="mt-4">
+              <h6>Documents uploadés :</h6>
+              <ul class="list-group">
+                <li *ngFor="let doc of documents"
+                    class="list-group-item d-flex justify-content-between align-items-center">
+                  <span>{{ doc.documentType }} - {{ doc.filePath.split('/').pop() }}</span>
+                  <a href="#" (click)="downloadDoc(doc); $event.preventDefault()"
+                     class="btn btn-sm btn-primary">
+                    Télécharger
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div *ngIf="documents.length === 0" class="alert alert-info mt-3">
+              Aucun document uploadé.
+            </div>
+          </div>
+        </ng-container>
+
+      </div>
+    </div>
+
+    <!-- Erreur -->
+    <div *ngIf="errorMessage" class="alert alert-danger mt-3">
+      {{ errorMessage }}
+    </div>
+
+    <button class="btn btn-secondary mt-3" (click)="goToMyRequests()">
+      Retour à mes demandes
+    </button>
+
+  </ng-container>
+</div>

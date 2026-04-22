@@ -14,38 +14,37 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CommentsController {
 
-    private  CommentsService commentsService;
+    private final CommentsService commentsService;  // ✅ final
 
-    // GET ALL
     @GetMapping
     public ResponseEntity<List<Comments>> getAllComments() {
         return ResponseEntity.ok(commentsService.getAllComments());
     }
 
-    // GET ONE
     @GetMapping("/{id}")
     public ResponseEntity<Comments> getComment(@PathVariable Long id) {
         return ResponseEntity.ok(commentsService.getCommentById(id));
     }
-
-    // CREATE / ADD
+    @GetMapping("/blog/{blogId}")
+    public ResponseEntity<List<Comments>> getCommentsByBlog(@PathVariable Long blogId) {
+        return ResponseEntity.ok(commentsService.getCommentsByBlogId(blogId));
+    }
     @PostMapping
     public ResponseEntity<Comments> addComment(@RequestBody Comments comment) {
         Comments created = commentsService.createComment(comment);
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
-    // UPDATE
-    /*@PutMapping("/{id}")
-    public ResponseEntity<Comments> updateComment(@PathVariable Long id, @RequestBody Comments comment) {
-        Comments updated = commentsService.updateComment(id, comment);
-        return ResponseEntity.ok(updated);
-    }*/
-
-    // DELETE
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteComment(@PathVariable Long id) {
         commentsService.deleteComment(id);
         return ResponseEntity.noContent().build();
     }
+    @PutMapping("/{id}")
+    public ResponseEntity<Comments> updateComment(@PathVariable Long id, @RequestBody Comments comment) {
+        Comments updated = commentsService.updateComment(id, comment);
+        return ResponseEntity.ok(updated);
+    }
+
+
 }

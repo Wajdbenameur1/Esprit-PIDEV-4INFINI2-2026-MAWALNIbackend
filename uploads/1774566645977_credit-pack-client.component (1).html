@@ -1,0 +1,40 @@
+<!-- SECTION DOCUMENTS CRÉATION — remplacer les deux blocs docs dans le HTML original -->
+
+<!-- ══ CRÉATION ══ -->
+<div *ngIf="packForm?.documents?.length > 0" class="cpc-docs-zone">
+  <div class="cpc-section-label">Documents requis</div>
+  <div class="cpc-docs-list">
+    <div *ngFor="let doc of packForm.documents; let i = index" class="cpc-doc-row">
+      <div class="cpc-doc-row-left">
+        <span class="cpc-doc-emoji">📄</span>
+        <span class="cpc-doc-name">{{ doc }}</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <!-- ✅ (change)="onFileChange($event, i)" — chaque slot a son index -->
+        <input type="file" (change)="onFileChange($event, i)" class="cpc-file-input">
+        <!-- Feedback visuel : nom du fichier sélectionné -->
+        <span *ngIf="getFileName(i)" style="font-size:12px; color:green;">✓ {{ getFileName(i) }}</span>
+        <span *ngIf="!getFileName(i)" style="font-size:12px; color:#999;">Aucun fichier</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ ÉDITION ══ -->
+<div *ngIf="packForm?.documents?.length > 0" class="cpc-docs-zone">
+  <div class="cpc-section-label">Remplacer les documents</div>
+  <div class="cpc-docs-list">
+    <div *ngFor="let doc of packForm.documents; let i = index" class="cpc-doc-row">
+      <div class="cpc-doc-row-left">
+        <span class="cpc-doc-emoji">📄</span>
+        <span class="cpc-doc-name">{{ doc }}</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <!-- ✅ même fix -->
+        <input type="file" (change)="onFileChange($event, i)" class="cpc-file-input">
+        <span *ngIf="getFileName(i)" style="font-size:12px; color:green;">✓ {{ getFileName(i) }}</span>
+        <span *ngIf="!getFileName(i)" style="font-size:12px; color:#999;">Aucun fichier</span>
+      </div>
+    </div>
+  </div>
+</div>

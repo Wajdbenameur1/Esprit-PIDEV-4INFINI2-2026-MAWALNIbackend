@@ -1,0 +1,373 @@
+<div class="pa-page">
+
+  <!-- ═══════════════════════ HEADER ═══════════════════════ -->
+  <div class="pa-header">
+    <div class="pa-header-text">
+      <h1>Demandes de crédit</h1>
+      <p>Consultez, approuvez ou rejetez les demandes clients</p>
+    </div>
+    <button class="pa-refresh-btn" (click)="loadProjects()" [disabled]="isLoading">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path d="M23 4v6h-6M1 20v-6h6"/>
+        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+      </svg>
+      Actualiser
+    </button>
+  </div>
+
+  <!-- ═══════════════════════ STATS ═══════════════════════ -->
+  <div class="pa-stats">
+    <div class="pa-stat pa-stat--all" (click)="setFilter('ALL')" [class.pa-stat--active]="activeFilter === 'ALL'">
+      <span class="pa-stat-num">{{ projects.length }}</span>
+      <span class="pa-stat-label">Total</span>
+    </div>
+    <div class="pa-stat pa-stat--pending" (click)="setFilter('PENDING')" [class.pa-stat--active]="activeFilter === 'PENDING'">
+      <span class="pa-stat-num">{{ countByStatus('PENDING') }}</span>
+      <span class="pa-stat-label">En attente</span>
+    </div>
+    <div class="pa-stat pa-stat--approved" (click)="setFilter('APPROVED')" [class.pa-stat--active]="activeFilter === 'APPROVED'">
+      <span class="pa-stat-num">{{ countByStatus('APPROVED') }}</span>
+      <span class="pa-stat-label">Approuvés</span>
+    </div>
+    <div class="pa-stat pa-stat--rejected" (click)="setFilter('REJECTED')" [class.pa-stat--active]="activeFilter === 'REJECTED'">
+      <span class="pa-stat-num">{{ countByStatus('REJECTED') }}</span>
+      <span class="pa-stat-label">Rejetés</span>
+    </div>
+  </div>
+
+  <div *ngIf="successMessage && !selectedProject" class="pa-alert pa-alert--success">{{ successMessage }}</div>
+  <div *ngIf="errorMessage && !selectedProject"   class="pa-alert pa-alert--error">{{ errorMessage }}</div>
+
+  <div *ngIf="isLoading" class="pa-loader">
+    <div class="pa-spinner"></div>
+    <p>Chargement des demandes…</p>
+  </div>
+
+  <!-- ═══════════════════════ TABLE ═══════════════════════ -->
+  <ng-container *ngIf="!isLoading">
+    <div *ngIf="filteredProjects.length === 0" class="pa-empty">
+      <span>📂</span>
+      <p>Aucune demande {{ activeFilter !== 'ALL' ? 'avec ce statut' : '' }}</p>
+    </div>
+
+    <div *ngIf="filteredProjects.length > 0" class="pa-table-wrap">
+      <table class="pa-table">
+        <thead>
+        <tr>
+          <th>Pack</th>
+          <th>Client</th>
+          <th>Montant max</th>
+          <th>Soumis le</th>
+          <th>Décision le</th>
+          <th>Statut</th>
+          <th>Action</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr *ngFor="let project of filteredProjects"
+            [class.pa-row--pending]="project.status === 'PENDING'"
+            [class.pa-row--approved]="project.status === 'APPROVED'"
+            [class.pa-row--rejected]="project.status === 'REJECTED'">
+          <td>{{ project.creditPack?.name || '—' }}</td>
+          <td>{{ project.user?.username || project.user?.email || 'Client #' + project.user?.userId }}</td>
+          <!-- ★ NOUVEAU : afficher maxAmount dans la table -->
+          <td>
+            <span *ngIf="project.maxAmount" style="color:#059669;font-weight:600;">
+              {{ project.maxAmount | number:'1.0-0' }} DT
+            </span>
+            <span *ngIf="!project.maxAmount" style="color:#9CA3AF;">—</span>
+          </td>
+          <td>{{ project.requestDate | date:'dd/MM/yyyy HH:mm' }}</td>
+          <td>{{ project.decisionDate ? (project.decisionDate | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
+          <td>
+            <span class="pa-badge"
+                  [class.pa-badge--pending]="project.status === 'PENDING'"
+                  [class.pa-badge--approved]="project.status === 'APPROVED'"
+                  [class.pa-badge--rejected]="project.status === 'REJECTED'">
+              {{ project.status }}
+            </span>
+          </td>
+          <td>
+            <button class="pa-btn-detail" (click)="openDetail(project)">Voir détails →</button>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+
+  <!-- ═══════════════════════ DRAWER OVERLAY ═══════════════════════ -->
+  <div *ngIf="selectedProject" class="pa-overlay" (click)="closeDetail()"></div>
+
+  <!-- ═══════════════════════ DRAWER ═══════════════════════ -->
+  <div *ngIf="selectedProject" class="pa-drawer">
+
+    <!-- Header drawer -->
+    <div class="pa-drawer-head">
+      <div>
+        <h2>{{ selectedProject.creditPack?.name || 'Demande' }}</h2>
+        <p>{{ selectedProject.requestDate | date:'dd/MM/yyyy HH:mm' }}</p>
+      </div>
+      <button class="pa-close-btn" (click)="closeDetail()">✕</button>
+    </div>
+
+    <!-- Meta strip -->
+    <div class="pa-meta-strip">
+      <div class="pa-meta-item">
+        <span class="pa-meta-label">Pack</span>
+        <span class="pa-meta-val">{{ selectedProject.creditPack?.name || '—' }}</span>
+      </div>
+      <div class="pa-meta-item">
+        <span class="pa-meta-label">Secteur</span>
+        <span class="pa-meta-val">{{ packForm?.sector || selectedProject.creditPack?.sector || '—' }}</span>
+      </div>
+      <div class="pa-meta-item">
+        <span class="pa-meta-label">Soumis le</span>
+        <span class="pa-meta-val">{{ selectedProject.requestDate | date:'dd/MM/yyyy HH:mm' }}</span>
+      </div>
+      <div class="pa-meta-item">
+        <span class="pa-meta-label">Statut</span>
+        <span class="pa-badge"
+              [class.pa-badge--pending]="selectedProject.status === 'PENDING'"
+              [class.pa-badge--approved]="selectedProject.status === 'APPROVED'"
+              [class.pa-badge--rejected]="selectedProject.status === 'REJECTED'">
+          {{ selectedProject.status }}
+        </span>
+      </div>
+      <div class="pa-meta-item" *ngIf="selectedProject.decisionDate">
+        <span class="pa-meta-label">Décision le</span>
+        <span class="pa-meta-val">{{ selectedProject.decisionDate | date:'dd/MM/yyyy HH:mm' }}</span>
+      </div>
+    </div>
+
+    <div *ngIf="isLoadingDetail" class="pa-loader">
+      <div class="pa-spinner"></div>
+      <p>Chargement des détails…</p>
+    </div>
+
+    <ng-container *ngIf="!isLoadingDetail">
+
+      <!-- ═══ BLOC GARANT & MONTANT MAX ════════════════════════════════ -->
+      <!--
+        ★ MODIFIÉ : ce bloc affiche maintenant guarantorAmount et maxAmount
+        (colonnes BDD dédiées) au lieu des anciennes variables de simulation.
+        Condition : garantorAmount présent (depuis selectedProject directement)
+      -->
+      <div *ngIf="selectedProject.guarantorAmount || guarantorAmount"
+           class="pa-section"
+           style="background:#F5F3FF;border-radius:10px;margin-bottom:12px;border:1px solid #DDD6FE;">
+
+        <h3 class="pa-section-title" style="color:#5B21B6;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2"
+               style="margin-right:6px;vertical-align:middle;">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+          </svg>
+          Informations garant & montant accordable
+        </h3>
+
+        <div class="pa-fields-grid">
+
+          <!-- ★ Montant garant déclaré -->
+          <div class="pa-field-item" *ngIf="selectedProject.guarantorAmount || guarantorAmount">
+            <span class="pa-field-label">Montant du garant déclaré</span>
+            <span class="pa-field-val" style="color:#5B21B6;font-weight:600;">
+              {{ (selectedProject.guarantorAmount || guarantorAmount) | number:'1.0-0' }} DT
+            </span>
+          </div>
+
+          <!-- ★ Montant maximum accordable (colonne BDD) -->
+          <div class="pa-field-item" *ngIf="selectedProject.maxAmount || calculatedMaxAmount">
+            <span class="pa-field-label">Montant max accordable</span>
+            <span class="pa-field-val" style="color:#059669;font-weight:700;font-size:15px;">
+              {{ (selectedProject.maxAmount || calculatedMaxAmount) | number:'1.0-2' }} DT
+            </span>
+          </div>
+
+          <!-- Ratio du pack -->
+          <div class="pa-field-item" *ngIf="selectedProject.creditPack?.maxRatioOnSalary">
+            <span class="pa-field-label">Ratio appliqué</span>
+            <span class="pa-field-val">
+              {{ (selectedProject.creditPack.maxRatioOnSalary * 100) | number:'1.0-0' }}%
+            </span>
+          </div>
+
+          <!-- Minimum garant exigé par le pack -->
+          <div class="pa-field-item" *ngIf="selectedProject.creditPack?.minGuarantorAmount > 0">
+            <span class="pa-field-label">Minimum garant exigé (pack)</span>
+            <span class="pa-field-val" style="color:#7C3AED;">
+              {{ selectedProject.creditPack.minGuarantorAmount | number:'1.0-0' }} DT
+            </span>
+          </div>
+
+          <!-- Type de justificatif garant -->
+          <div class="pa-field-item" *ngIf="guarantorDocType">
+            <span class="pa-field-label">Justificatif garant</span>
+            <span class="pa-field-val">
+              {{ guarantorDocType === 'SALARY_SLIP'        ? 'Fiche de paie'
+               : guarantorDocType === 'TAX_DECLARATION'    ? 'Déclaration fiscale'
+               : guarantorDocType === 'BANK_STATEMENT'     ? 'Relevé bancaire'
+               : guarantorDocType === 'PROPERTY_VALUATION' ? 'Estimation immobilière'
+               : guarantorDocType === 'BUSINESS_PLAN'      ? 'Bilan d\'entreprise'
+               :                                             guarantorDocType }}
+            </span>
+          </div>
+
+          <!-- Durée souhaitée -->
+          <div class="pa-field-item" *ngIf="durationMonths !== null">
+            <span class="pa-field-label">Durée souhaitée</span>
+            <span class="pa-field-val">{{ durationMonths }} mois</span>
+          </div>
+
+        </div>
+
+        <!-- ★ Formule expliquée pour l'admin -->
+        <div style="margin-top:12px;background:#EDE9FE;border-radius:8px;padding:10px 14px;font-size:13px;color:#5B21B6;">
+          <strong>Formule :</strong>
+          {{ (selectedProject.guarantorAmount || guarantorAmount) | number:'1.0-0' }} DT
+          × {{ ((selectedProject.creditPack?.maxRatioOnSalary || 0) * 100) | number:'1.0-0' }}%
+          = <strong>{{ (selectedProject.maxAmount || calculatedMaxAmount) | number:'1.0-2' }} DT</strong>
+          <span style="font-weight:400;color:#6D28D9;font-size:12px;">
+            — C'est ce montant que le module remboursement doit utiliser.
+          </span>
+        </div>
+
+        <!-- Badge garant suffisant / insuffisant -->
+        <div *ngIf="selectedProject.creditPack?.minGuarantorAmount > 0"
+             style="margin-top:8px;">
+          <div *ngIf="(selectedProject.guarantorAmount || guarantorAmount) >= selectedProject.creditPack.minGuarantorAmount"
+               style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:8px 14px;display:flex;align-items:center;gap:8px;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.5">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+            <span style="color:#166534;font-size:13px;font-weight:500;">
+              Garant suffisant — Seuil minimum du pack respecté
+            </span>
+          </div>
+          <div *ngIf="(selectedProject.guarantorAmount || guarantorAmount) < selectedProject.creditPack.minGuarantorAmount"
+               style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px 14px;display:flex;align-items:center;gap:8px;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+              <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <span style="color:#991B1B;font-size:13px;font-weight:500;">
+              ⚠ Garant insuffisant — En dessous du seuil minimum ({{ selectedProject.creditPack.minGuarantorAmount | number:'1.0-0' }} DT)
+            </span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ═══ CHAMPS DYNAMIQUES CLIENT ═════════════════════════════════ -->
+      <div class="pa-section">
+        <h3 class="pa-section-title">📋 Informations du client</h3>
+        <div *ngIf="visibleDynamicKeys().length === 0" class="pa-empty-inline">Aucun champ renseigné.</div>
+        <div class="pa-fields-grid">
+          <div *ngFor="let key of visibleDynamicKeys()" class="pa-field-item">
+            <span class="pa-field-label">{{ getFieldLabel(key) }}</span>
+            <span class="pa-field-val">{{ dynamicFields[key] || '—' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ DOCUMENTS ═════════════════════════════════════════════════ -->
+      <div class="pa-section" *ngIf="documents.length > 0">
+        <h3 class="pa-section-title">📎 Documents uploadés ({{ documents.length }})</h3>
+        <div class="pa-docs-list">
+
+          <!-- Documents du pack -->
+          <div *ngFor="let doc of packDocuments; let i = index" class="pa-doc-row">
+            <div class="pa-doc-left">
+              <span class="pa-doc-type">{{ doc.documentType }}</span>
+              <span class="pa-doc-filename">{{ doc.filePath?.split('/').pop() || 'document' }}</span>
+            </div>
+            <button class="pa-btn-dl" (click)="downloadDoc(doc)">↓ Télécharger</button>
+          </div>
+
+          <!-- Justificatif garant (dernier document) -->
+          <div *ngIf="guarantorDoc" class="pa-doc-row"
+               style="background:#F5F3FF;border:1px solid #DDD6FE;border-radius:8px;">
+            <div class="pa-doc-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2"
+                   style="flex-shrink:0;">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+              </svg>
+              <span class="pa-doc-type" style="color:#5B21B6;">
+                {{ guarantorDoc.documentType }}
+                <span style="font-size:10px;background:#EDE9FE;color:#7C3AED;padding:1px 6px;border-radius:4px;margin-left:4px;">
+                  Justificatif Garant
+                </span>
+              </span>
+              <span class="pa-doc-filename">{{ guarantorDoc.filePath?.split('/').pop() || 'document' }}</span>
+            </div>
+            <button class="pa-btn-dl" (click)="downloadDoc(guarantorDoc)"
+                    style="background:#7C3AED;color:#fff;border-color:#7C3AED;">
+              ↓ Télécharger
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="pa-section" *ngIf="documents.length === 0">
+        <h3 class="pa-section-title">📎 Documents uploadés</h3>
+        <div class="pa-empty-inline">Aucun document soumis.</div>
+      </div>
+
+      <!-- ═══ DÉCISION ADMIN ════════════════════════════════════════════ -->
+      <div class="pa-section pa-decision-zone">
+        <h3 class="pa-section-title">⚖️ Décision admin</h3>
+
+        <!-- ★ Rappel montant max avant décision -->
+        <div *ngIf="selectedProject.maxAmount || calculatedMaxAmount"
+             style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;gap:10px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2">
+            <line x1="12" y1="1" x2="12" y2="23"/>
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+          </svg>
+          <span style="color:#166534;font-size:13px;">
+            Montant à accorder si approuvé :
+            <strong style="font-size:15px;">{{ (selectedProject.maxAmount || calculatedMaxAmount) | number:'1.0-2' }} DT</strong>
+          </span>
+        </div>
+
+        <div class="pa-field-group">
+          <label class="pa-field-label">
+            Commentaire admin <span class="pa-optional">(optionnel)</span>
+          </label>
+          <textarea class="pa-textarea"
+                    [(ngModel)]="adminComment"
+                    rows="3"
+                    placeholder="Ex: Dossier incomplet, montant garant insuffisant…"
+                    [disabled]="!canDecide(selectedProject.status)"></textarea>
+        </div>
+
+        <div *ngIf="!canDecide(selectedProject.status)" class="pa-alert pa-alert--info">
+          Cette demande a déjà été traitée ({{ selectedProject.status }}). La décision ne peut plus être modifiée.
+        </div>
+
+        <div *ngIf="canDecide(selectedProject.status)" class="pa-decision-actions">
+          <button class="pa-btn-reject" (click)="decide('REJECTED')" [disabled]="isSubmitting">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="15" y1="9" x2="9" y2="15"/>
+              <line x1="9" y1="9" x2="15" y2="15"/>
+            </svg>
+            {{ isSubmitting ? '...' : 'Rejeter' }}
+          </button>
+          <button class="pa-btn-approve" (click)="decide('APPROVED')" [disabled]="isSubmitting">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+              <polyline points="22 4 12 14.01 9 11.01"/>
+            </svg>
+            {{ isSubmitting ? '...' : 'Approuver' }}
+          </button>
+        </div>
+
+        <div *ngIf="successMessage" class="pa-alert pa-alert--success mt-2">{{ successMessage }}</div>
+        <div *ngIf="errorMessage"   class="pa-alert pa-alert--error mt-2">{{ errorMessage }}</div>
+      </div>
+
+    </ng-container>
+  </div>
+
+</div>

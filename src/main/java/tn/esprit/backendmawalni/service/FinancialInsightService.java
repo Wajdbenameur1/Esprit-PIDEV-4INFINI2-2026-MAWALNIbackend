@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.FinancialInsight;
 import tn.esprit.backendmawalni.repository.FinancialInsightRepository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -26,19 +27,49 @@ public class FinancialInsightService {
                 .orElseThrow(() -> new RuntimeException("Financial Insight not found with id " + id));
     }
 
-    // CREATE
     public FinancialInsight createInsight(FinancialInsight insight) {
+
+        // 🔹 Obligatoire
+        if (insight.getIndicatorType() == null)
+            throw new RuntimeException("IndicatorType est obligatoire et doit être une valeur valide (FPI, RSI, CREDIT_SCORE, LIQUIDITY_INDEX)");
+
+        if (insight.getRelatedTopic() == null)
+            throw new RuntimeException("RelatedTopic est obligatoire et doit être une valeur valide (REPAYMENT, CREDIT, INTEREST, RISK)");
+
+        if (insight.getValue() < 0)
+            throw new RuntimeException("Value doit être positive");
+
+        insight.setGeneratedDate(LocalDateTime.now());
+
         return financialInsightRepository.save(insight);
     }
 
     // UPDATE
-    /*public FinancialInsight updateInsight(Long id, FinancialInsight insightDetails) {
+    // UPDATE avec contrôle de saisie
+    public FinancialInsight updateInsight(Long id, FinancialInsight insightDetails) {
+
         FinancialInsight insight = getInsightById(id);
+
+        // ✅ Contrôle avant mise à jour
+        if (insightDetails.getIndicatorType() == null)
+            throw new RuntimeException("IndicatorType est obligatoire et doit être valide");
+
+        if (insightDetails.getRelatedTopic() == null)
+            throw new RuntimeException("RelatedTopic est obligatoire et doit être valide");
+
+        if (insightDetails.getValue() < 0)
+            throw new RuntimeException("Value doit être positive");
+
+        // ✅ Mettre à jour les champs
         insight.setIndicatorType(insightDetails.getIndicatorType());
         insight.setValue(insightDetails.getValue());
         insight.setRelatedTopic(insightDetails.getRelatedTopic());
+
+        // ✅ Mettre la date automatiquement à l'heure actuelle
+        insight.setGeneratedDate(LocalDateTime.now());
+
         return financialInsightRepository.save(insight);
-    }*/
+    }
 
     // DELETE
     public void deleteInsight(Long id) {
@@ -53,4 +84,9 @@ public class FinancialInsightService {
         }
         return insight;
     }
+
+    public List<FinancialInsight> getInsightsByBlog(Long blogId) {
+        return financialInsightRepository.findByBlogId(blogId);
+    }
+
 }

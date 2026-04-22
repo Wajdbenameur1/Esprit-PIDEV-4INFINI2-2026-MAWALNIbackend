@@ -30,6 +30,7 @@ public class Microloan {
 
     // ← NEW FIELDS
     private Integer durationMonths;    // number of months for repayment
+    @Enumerated(EnumType.STRING)
     private RepaymentMethod repaymentMethod;   // CONSTANT_ANNUITY / CONSTANT_PRINCIPAL / IN_FINE / DEFERRED / EARLY_REPAYMENT
 
     @ManyToOne @JoinColumn(name = "user_id")

@@ -25,4 +25,10 @@ public class BlockedAccountResponseDTO {
     private Long userId;
     private String clientName;
     private String clientEmail;
+    private String productType;
+    private String interestCalculationMode;
+    private Double baseTmm;
+    private Double penaltyRate;
+    private Double refundedAmount;
+    private Integer elapsedYears;
 }
