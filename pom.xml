@@ -23,6 +23,12 @@
 
     <dependencies>
 
+        <dependency>
+            <groupId>net.sourceforge.tess4j</groupId>
+            <artifactId>tess4j</artifactId>
+            <version>5.11.0</version>
+        </dependency>
+
         <!-- WEB -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -113,8 +119,6 @@
             <type>pom</type>
         </dependency>
 
-
-
         <!-- TEST -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -201,12 +205,6 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webflux</artifactId>
         </dependency>
-
-
-
-
-
-
     </dependencies>
 
     <build>
