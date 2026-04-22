@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -34,4 +35,16 @@ public class PaymentProofResponseDTO {
     private Long uploadedByUserId;
     private String uploadedByName;
     private String reviewedByName;
+
+    // Champs métier pour admin
+    private Double expectedAmount;
+    private String expectedRib;
+
+    private Boolean amountMatches;
+    private Boolean ribMatches;
+    private Boolean referenceFound;
+    private Boolean paymentDateFound;
+
+    private String scoreLevel;
+    private List<String> mismatchReasons;
 }
