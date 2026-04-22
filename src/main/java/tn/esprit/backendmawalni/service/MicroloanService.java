@@ -34,6 +34,7 @@ public class MicroloanService {
     private final ProjectRepository projectRepository;
     private final RepaymentScheduleRowRepository scheduleRepository;
     private final NotificationService notificationService;
+    private final tn.esprit.backendmawalni.repository.RepaymentRepository repaymentRepository;
 
     // ── GET ALL ───────────────────────────────────────────────────────────────
     public List<MicroloanResponseDTO> getAll() {
@@ -47,6 +48,36 @@ public class MicroloanService {
                 .orElseThrow(() -> new RuntimeException("User not found: " + email));
         return microloanRepository.findByUser(user).stream()
                 .map(this::toResponseDto).collect(Collectors.toList());
+    }
+
+    /**
+     * Returns true if the client has a DISBURSED loan whose end date
+     * (requestDate + durationMonths) was more than 1 month ago AND
+     * still has unpaid instalments.
+     */
+    public boolean isOverdueLocked(String email) {
+        User user = userRepository.findByEmail(email).orElse(null);
+        if (user == null) return false;
+
+        java.time.LocalDate cutoff = java.time.LocalDate.now().minusMonths(1);
+
+        return microloanRepository.findByUser(user).stream()
+            .filter(loan -> loan.getStatus() == LoanStatus.DISBURSED)
+            .filter(loan -> loan.getRequestDate() != null && loan.getDurationMonths() != null)
+            .filter(loan -> {
+                java.time.LocalDate endDate = loan.getRequestDate().plusMonths(loan.getDurationMonths());
+                return endDate.isBefore(cutoff); // ended more than 1 month ago
+            })
+            .anyMatch(loan -> {
+                // Check if any instalment is still unpaid
+                java.util.Set<Integer> paidMonths = repaymentRepository
+                    .findByLoan_LoanId(loan.getLoanId()).stream()
+                    .filter(r -> "PAID".equals(r.getStatus()))
+                    .map(r -> r.getInstalmentMonth())
+                    .collect(java.util.stream.Collectors.toSet());
+                long totalMonths = loan.getDurationMonths();
+                return paidMonths.size() < totalMonths;
+            });
     }
 
     // ── GET ONE ───────────────────────────────────────────────────────────────

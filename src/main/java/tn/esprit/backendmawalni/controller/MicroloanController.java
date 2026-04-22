@@ -79,6 +79,16 @@ public class MicroloanController {
         return ResponseEntity.ok(microloanService.getByUserEmail(email));
     }
 
+    /** GET /api/microloans/my/overdue-locked
+     *  Returns { locked: true } if the client has a DISBURSED loan that ended
+     *  more than 1 month ago with unpaid instalments. */
+    @GetMapping("/my/overdue-locked")
+    public ResponseEntity<?> isOverdueLocked() {
+        String email = currentEmail();
+        if (email == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(Map.of("locked", microloanService.isOverdueLocked(email)));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<MicroloanResponseDTO> getMicroloan(@PathVariable Long id) {
         return ResponseEntity.ok(microloanService.getById(id));

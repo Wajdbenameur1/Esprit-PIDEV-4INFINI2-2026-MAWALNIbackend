@@ -7,25 +7,55 @@ Exposes two endpoints:
 
 import os
 import json
+import logging
 import joblib
 import numpy as np
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 
+logger = logging.getLogger("mawalni-ml")
+
 # ── Paths ─────────────────────────────────────────────────────────────────────
-ML_DIR = os.path.join(os.path.dirname(__file__), "models")
+ML_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
 
-# ── Load models at startup ────────────────────────────────────────────────────
-bo3_model   = joblib.load(os.path.join(ML_DIR, "bo3_model.joblib"))
-bo3_encoder = joblib.load(os.path.join(ML_DIR, "bo3_label_encoder.joblib"))
-with open(os.path.join(ML_DIR, "bo3_metadata.json")) as f:
-    bo3_meta = json.load(f)
+# ── Load models at startup (safe) ─────────────────────────────────────────────
+bo3_model   = None
+bo3_encoder = None
+bo3_meta    = {}
+bo4_reg     = None
+bo4_cls     = None
+bo4_meta    = {}
 
-bo4_reg = joblib.load(os.path.join(ML_DIR, "bo4_regression_model.joblib"))
-bo4_cls = joblib.load(os.path.join(ML_DIR, "bo4_classification_model.joblib"))
-with open(os.path.join(ML_DIR, "bo4_metadata.json")) as f:
-    bo4_meta = json.load(f)
+_models_loaded = False
+_load_error    = None
+
+def _load_models():
+    global bo3_model, bo3_encoder, bo3_meta
+    global bo4_reg, bo4_cls, bo4_meta
+    global _models_loaded, _load_error
+
+    try:
+        bo3_model   = joblib.load(os.path.join(ML_DIR, "bo3_model.joblib"))
+        bo3_encoder = joblib.load(os.path.join(ML_DIR, "bo3_label_encoder.joblib"))
+        with open(os.path.join(ML_DIR, "bo3_metadata.json")) as f:
+            bo3_meta = json.load(f)
+
+        bo4_reg = joblib.load(os.path.join(ML_DIR, "bo4_regression_model.joblib"))
+        bo4_cls = joblib.load(os.path.join(ML_DIR, "bo4_classification_model.joblib"))
+        with open(os.path.join(ML_DIR, "bo4_metadata.json")) as f:
+            bo4_meta = json.load(f)
+
+        _models_loaded = True
+        logger.info("[MawalniML] All models loaded successfully from %s", ML_DIR)
+
+    except FileNotFoundError as e:
+        _load_error = f"Model file not found: {e.filename}"
+        logger.error("[MawalniML] %s", _load_error)
+    except Exception as e:
+        _load_error = str(e)
+        logger.error("[MawalniML] Failed to load models: %s", _load_error)
+
 
 # ── Plan labels & advantages ──────────────────────────────────────────────────
 PLAN_LABELS = {
@@ -62,7 +92,15 @@ QUARTILE_EXPLANATION = {
     "Q5": "High-risk profile — maximum premium rate",
 }
 
-app = FastAPI(title="Mawalni ML Service", version="1.0.0")
+# ── App & lifespan ────────────────────────────────────────────────────────────
+from contextlib import asynccontextmanager
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    _load_models()
+    yield
+
+app = FastAPI(title="Mawalni ML Service", version="1.0.0", lifespan=lifespan)
 
 
 # ── BO3: Plan Recommendation ──────────────────────────────────────────────────
@@ -87,6 +125,12 @@ class PlanRequest(BaseModel):
 
 @app.post("/recommend-plan")
 def recommend_plan(req: PlanRequest):
+    if not _models_loaded:
+        raise HTTPException(
+            status_code=503,
+            detail=f"BO3 model unavailable: {_load_error or 'not loaded'}"
+        )
+
     # Derived features
     loan_to_salary = req.loan_to_salary_ratio if req.loan_to_salary_ratio is not None \
         else (req.loan_amount / req.salary if req.salary > 0 else 99.0)
@@ -106,8 +150,10 @@ def recommend_plan(req: PlanRequest):
         1.0 if req.is_married else 0.0,
     ]])
 
-    # Get class probabilities
-    proba = bo3_model.predict_proba(features)[0]  # shape: (5,)
+    try:
+        proba = bo3_model.predict_proba(features)[0]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Prediction error: {e}")
 
     # Build sorted plan list
     indexed = sorted(enumerate(proba), key=lambda x: x[1], reverse=True)
@@ -116,13 +162,13 @@ def recommend_plan(req: PlanRequest):
         method = CLASS_TO_METHOD[cls_idx]
         pct = round(max(1.0, prob * 100), 1)
         plans.append({
-            "method":            method,
-            "label":             PLAN_LABELS.get(method, method),
-            "score":             pct,
+            "method":             method,
+            "label":              PLAN_LABELS.get(method, method),
+            "score":              pct,
             "successProbability": pct,
-            "rank":              rank + 1,
-            "rankLabel":         RANK_LABELS[rank] if rank < len(RANK_LABELS) else "",
-            "advantages":        PLAN_ADVANTAGES.get(method, []),
+            "rank":               rank + 1,
+            "rankLabel":          RANK_LABELS[rank] if rank < len(RANK_LABELS) else "",
+            "advantages":         PLAN_ADVANTAGES.get(method, []),
         })
 
     best_method = plans[0]["method"] if plans else "CONSTANT_ANNUITY"
@@ -175,7 +221,13 @@ class InsuranceRequest(BaseModel):
 
 @app.post("/insurance-pricing")
 def insurance_pricing(req: InsuranceRequest):
-    loan_to_salary  = req.loan_to_salary  if req.loan_to_salary  is not None \
+    if not _models_loaded:
+        raise HTTPException(
+            status_code=503,
+            detail=f"BO4 model unavailable: {_load_error or 'not loaded'}"
+        )
+
+    loan_to_salary  = req.loan_to_salary if req.loan_to_salary is not None \
         else (req.loan_amount / req.salary if req.salary > 0 else 99.0)
     loan_to_coverage = req.loan_to_coverage if req.loan_to_coverage is not None \
         else (req.loan_amount / req.coverage_amount if req.coverage_amount > 0 else 1.0)
@@ -198,12 +250,13 @@ def insurance_pricing(req: InsuranceRequest):
         float(req.loan_duration), loan_to_salary, loan_to_coverage, dscr,
     ]])
 
-    # Regression: predicted premium rate (%)
-    pred_rate = float(bo4_reg.predict(features)[0])
-    pred_rate = round(max(0.10, min(2.0, pred_rate)), 2)
+    try:
+        pred_rate = float(bo4_reg.predict(features)[0])
+        pred_rate = round(max(0.10, min(2.0, pred_rate)), 2)
+        quartile  = str(bo4_cls.predict(features)[0])
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Prediction error: {e}")
 
-    # Classification: risk quartile
-    quartile = str(bo4_cls.predict(features)[0])
     if quartile not in QUARTILE_RATE:
         quartile = "Q3"
 
@@ -211,16 +264,23 @@ def insurance_pricing(req: InsuranceRequest):
     annual_premium  = round(monthly_premium * 12, 2)
 
     return {
-        "premiumRate":       pred_rate,
-        "monthlyPremium":    monthly_premium,
-        "annualPremium":     annual_premium,
-        "riskLevel":         QUARTILE_RISK.get(quartile, "MEDIUM"),
-        "riskQuartile":      quartile,
-        "riskExplanation":   QUARTILE_EXPLANATION.get(quartile, "Standard risk profile"),
-        "source":            "bo4-gradient-boosting",
+        "premiumRate":     pred_rate,
+        "monthlyPremium":  monthly_premium,
+        "annualPremium":   annual_premium,
+        "riskLevel":       QUARTILE_RISK.get(quartile, "MEDIUM"),
+        "riskQuartile":    quartile,
+        "riskExplanation": QUARTILE_EXPLANATION.get(quartile, "Standard risk profile"),
+        "source":          "bo4-gradient-boosting",
     }
 
 
+# ── Health ────────────────────────────────────────────────────────────────────
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "models": ["bo3_xgboost", "bo4_gradient_boosting"]}
+    return {
+        "status":        "ok" if _models_loaded else "degraded",
+        "models_loaded": _models_loaded,
+        "error":         _load_error,
+        "models":        ["bo3_xgboost", "bo4_gradient_boosting"],
+    }

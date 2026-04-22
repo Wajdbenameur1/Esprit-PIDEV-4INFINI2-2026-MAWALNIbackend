@@ -98,18 +98,37 @@ public class PlanRecommendationService {
         body.put("is_married",           p.isMarried);
 
         String json = mapper.writeValueAsString(body);
-        HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create(mlServiceUrl + "/recommend-plan"))
-                .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json))
-                .build();
+        System.out.println("[PlanRecommendation] Sending to FastAPI: " + json);
 
-        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() != 200)
-            throw new RuntimeException("FastAPI returned HTTP " + resp.statusCode());
+        // Use HttpURLConnection instead of HttpClient for better compatibility
+        java.net.URL url = new java.net.URL(mlServiceUrl + "/recommend-plan");
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+        conn.setRequestMethod("POST");
+        conn.setDoOutput(true);
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(10000);
+        conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+        conn.setRequestProperty("Accept", "application/json");
 
-        Map<String, Object> result = mapper.readValue(resp.body(), Map.class);
+        byte[] jsonBytes = json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        conn.setRequestProperty("Content-Length", String.valueOf(jsonBytes.length));
+
+        try (java.io.OutputStream os = conn.getOutputStream()) {
+            os.write(jsonBytes);
+            os.flush();
+        }
+
+        int status = conn.getResponseCode();
+        String responseBody;
+        try (java.io.InputStream is = status == 200 ? conn.getInputStream() : conn.getErrorStream();
+             java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(is, java.nio.charset.StandardCharsets.UTF_8))) {
+            responseBody = br.lines().collect(java.util.stream.Collectors.joining());
+        }
+
+        if (status != 200)
+            throw new RuntimeException("FastAPI returned HTTP " + status + " — body: " + responseBody);
+
+        Map<String, Object> result = mapper.readValue(responseBody, Map.class);
         return parseResult(result);
     }
 
