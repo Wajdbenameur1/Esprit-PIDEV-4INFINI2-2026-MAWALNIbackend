@@ -100,6 +100,10 @@ public class SecurityConfig implements WebMvcConfigurer {
 
                         // ── Tout le reste : JWT requis ────────────────────
                         .anyRequest().authenticated()
+
+
+
+
                 )
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)

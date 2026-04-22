@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -31,4 +32,21 @@ public class BlockedAccountResponseDTO {
     private Double penaltyRate;
     private Double refundedAmount;
     private Integer elapsedYears;
+
+    private String accountDisplayType;
+    private Boolean maturityReached;
+
+    private List<YearDetail> yearlyDetails;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class YearDetail {
+        private Integer yearNumber;
+        private Double amountBeforeYear;
+        private Double appliedRate;
+        private Double factorPower;
+        private Double amountAfterYear;
+    }
 }
