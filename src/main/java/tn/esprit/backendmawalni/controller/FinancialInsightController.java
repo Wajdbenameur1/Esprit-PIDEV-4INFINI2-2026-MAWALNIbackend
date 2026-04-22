@@ -21,9 +21,16 @@ public class FinancialInsightController {
 
     // GET ALL
     @GetMapping
-    public List<FinancialInsightDTO> getAllInsights() {
-        return financialInsightRepository.findAllAsDTO();
+    public ResponseEntity<?> getAllInsights() {
+        try {
+            List<FinancialInsightDTO> insights = financialInsightRepository.findAllAsDTO();
+            return ResponseEntity.ok(insights);
+        } catch (Exception e) {
+            e.printStackTrace(); // ← ajoute ça
+            return ResponseEntity.status(500).body(e.getMessage());
+        }
     }
+
 
     // GET ONE
     @GetMapping("/{id}")

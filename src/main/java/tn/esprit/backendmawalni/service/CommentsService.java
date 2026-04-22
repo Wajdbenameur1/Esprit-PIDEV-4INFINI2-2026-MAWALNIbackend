@@ -1,5 +1,9 @@
 package tn.esprit.backendmawalni.service;
 
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.entities.Comments;
 import tn.esprit.backendmawalni.entities.FinancialInsight;
@@ -16,11 +20,14 @@ public class CommentsService {
 
     private final CommentsRepository commentsRepository;
     private final FinancialInsightRepository financialInsightRepository;
+    private final JavaMailSender mailSender;
 
     public CommentsService(CommentsRepository commentsRepository,
-                           FinancialInsightRepository financialInsightRepository) {
+                           FinancialInsightRepository financialInsightRepository,
+                           JavaMailSender mailSender) {
         this.commentsRepository = commentsRepository;
         this.financialInsightRepository = financialInsightRepository;
+        this.mailSender = mailSender;
     }
 
     public List<Comments> getAllComments() {
@@ -35,7 +42,6 @@ public class CommentsService {
     public Comments createComment(Comments comment) {
         comment.setCreatedDate(LocalDateTime.now());
 
-        // Génération automatique du FinancialInsight
         FinancialInsight insight = new FinancialInsight();
         insight.setGeneratedDate(LocalDateTime.now());
 
@@ -61,10 +67,9 @@ public class CommentsService {
         }
 
         FinancialInsight savedInsight = financialInsightRepository.save(insight);
-        comment.setFinancialInsight(savedInsight);  // ← lier AVANT le premier save
-        return commentsRepository.save(comment);    // ← un seul save
+        comment.setFinancialInsight(savedInsight);
+        return commentsRepository.save(comment);
     }
-
 
     public Comments updateComment(Long id, Comments commentDetails) {
         Comments comment = getCommentById(id);
@@ -78,6 +83,53 @@ public class CommentsService {
 
     public void deleteComment(Long id) {
         commentsRepository.deleteById(id);
+    }
+
+    public void deleteCommentWithNotification(Long id, String reason) {
+        Comments comment = getCommentById(id);
+
+        System.out.println(">>> USER: " + comment.getUser());
+        System.out.println(">>> EMAIL: " + (comment.getUser() != null ? comment.getUser().getEmail() : "NULL"));
+        System.out.println(">>> BLOG: " + (comment.getBlog() != null ? comment.getBlog().getBlogTitle() : "NULL"));
+
+        String userEmail = comment.getUser() != null ? comment.getUser().getEmail() : null;
+        String userName = comment.getUser() != null ? comment.getUser().getName() : "Client";
+        String blogTitle = comment.getBlog() != null ? comment.getBlog().getBlogTitle() : "un blog";
+
+        commentsRepository.deleteById(id);
+
+        if (userEmail != null) {
+            try {
+                MimeMessage message = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+                helper.setTo(userEmail);
+                helper.setSubject("Votre commentaire a été supprimé - MAWALNI");
+                String html = """
+                <body style="font-family:Arial,sans-serif;background:#f4f6f9;padding:40px;">
+                  <div style="max-width:600px;margin:auto;background:#fff;border-radius:12px;overflow:hidden;">
+                    <div style="background:linear-gradient(135deg,#f5365c,#f56036);padding:30px;text-align:center;">
+                      <h1 style="color:#fff;margin:0;">Mawalni</h1>
+                    </div>
+                    <div style="padding:40px;">
+                      <h2 style="color:#2d3748;">Bonjour, %s!</h2>
+                      <p style="color:#718096;">Votre commentaire sur le blog <strong>"%s"</strong> a été supprimé.</p>
+                      <div style="background:#fff5f5;border-left:4px solid #fc8181;padding:14px;border-radius:6px;">
+                        <strong style="color:#c53030;">Raison : %s</strong>
+                      </div>
+                      <p style="color:#718096;margin-top:20px;">Merci de respecter les règles de la communauté MAWALNI.</p>
+                    </div>
+                  </div>
+                </body>
+            """.formatted(userName, blogTitle, reason);
+                helper.setText(html, true);
+                mailSender.send(message);
+                System.out.println(">>> EMAIL ENVOYÉ à " + userEmail);
+            } catch (MessagingException e) {
+                System.err.println(">>> ERREUR EMAIL: " + e.getMessage());
+            }
+        } else {
+            System.out.println(">>> EMAIL NON ENVOYÉ - userEmail est NULL");
+        }
     }
 
     public List<Comments> getCommentsByBlogId(Long blogId) {

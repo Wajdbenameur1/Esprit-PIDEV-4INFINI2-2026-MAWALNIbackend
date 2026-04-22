@@ -3,8 +3,12 @@ package tn.esprit.backendmawalni.controller;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.Comments;
+import tn.esprit.backendmawalni.entities.User;
+import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.service.CommentsService;
 
 import java.util.List;
@@ -15,6 +19,7 @@ import java.util.List;
 public class CommentsController {
 
     private final CommentsService commentsService;  // ✅ final
+    private final UserRepository userRepository;
 
     @GetMapping
     public ResponseEntity<List<Comments>> getAllComments() {
@@ -30,16 +35,27 @@ public class CommentsController {
         return ResponseEntity.ok(commentsService.getCommentsByBlogId(blogId));
     }
     @PostMapping
-    public ResponseEntity<Comments> addComment(@RequestBody Comments comment) {
+    public ResponseEntity<Comments> addComment(
+            @RequestBody Comments comment,
+            @AuthenticationPrincipal UserDetails userDetails) {
+
+        if (userDetails != null) {
+            User user = userRepository.findByEmail(userDetails.getUsername()).orElse(null);
+            comment.setUser(user);
+        }
+
         Comments created = commentsService.createComment(comment);
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteComment(@PathVariable Long id) {
-        commentsService.deleteComment(id);
+    public ResponseEntity<Void> deleteComment(
+            @PathVariable Long id,
+            @RequestParam(required = false, defaultValue = "Contenu inapproprié") String reason) {
+        commentsService.deleteCommentWithNotification(id, reason);
         return ResponseEntity.noContent().build();
     }
+
     @PutMapping("/{id}")
     public ResponseEntity<Comments> updateComment(@PathVariable Long id, @RequestBody Comments comment) {
         Comments updated = commentsService.updateComment(id, comment);

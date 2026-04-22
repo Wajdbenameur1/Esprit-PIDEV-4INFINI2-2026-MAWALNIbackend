@@ -1,9 +1,11 @@
 package tn.esprit.backendmawalni.dto;
 
+import lombok.Getter;
 import tn.esprit.backendmawalni.entities.enums.IndicatorType;
 import tn.esprit.backendmawalni.entities.enums.RelatedTopic;
 import java.time.LocalDateTime;
 
+@Getter
 public class FinancialInsightDTO {
     public Long insightId;
     public String indicatorType;
