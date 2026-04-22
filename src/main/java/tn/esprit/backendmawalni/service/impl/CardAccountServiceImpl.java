@@ -16,6 +16,7 @@ import tn.esprit.backendmawalni.service.ICardAccountService;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -45,16 +46,19 @@ public class CardAccountServiceImpl implements ICardAccountService {
         account.setAccountNumber(accountDTO.getAccountNumber());
         account.setCreatedAt(LocalDateTime.now());
         account.setStatus(accountDTO.getStatus() != null ? accountDTO.getStatus() : AccountStatus.ACTIVE);
-
-        // Solde initial : toujours 0 pour une carte virtuelle
-        // Le solde sera alimenté uniquement via des transactions RECHARGE
         account.setBalance(BigDecimal.ZERO);
 
-        // Assignation de l'utilisateur (optionnel)
         if (accountDTO.getUserId() != null) {
             User user = userRepository.findById(accountDTO.getUserId())
                     .orElseThrow(() -> new ResourceNotFoundException("User", "userId", accountDTO.getUserId()));
             account.setUser(user);
+        }
+
+        // Photo de référence si fournie à la création
+        if (accountDTO.getReferencePhoto() != null && !accountDTO.getReferencePhoto().isEmpty()) {
+            String base64 = accountDTO.getReferencePhoto();
+            if (base64.contains(",")) base64 = base64.split(",")[1];
+            account.setReferencePhoto(Base64.getDecoder().decode(base64));
         }
 
         CardAccount saved = accountRepository.save(account);
@@ -96,8 +100,6 @@ public class CardAccountServiceImpl implements ICardAccountService {
         CardAccount account = accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", id));
 
-        // Seul le statut est modifiable manuellement
-        // Le solde est géré automatiquement par les transactions
         if (accountDTO.getStatus() != null) {
             account.setStatus(accountDTO.getStatus());
         }
@@ -114,22 +116,51 @@ public class CardAccountServiceImpl implements ICardAccountService {
         CardAccount account = accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", id));
 
-        // Vérification : solde doit être à 0 avant suppression
         if (account.getBalance().compareTo(BigDecimal.ZERO) != 0) {
             throw new IllegalStateException(
-                    "Impossible de supprimer un compte avec un solde non nul (" + account.getBalance() + " DT)"
-            );
+                    "Impossible de supprimer un compte avec un solde non nul (" + account.getBalance() + " DT)");
         }
 
-        // Vérification : compte doit être CLOSED avant suppression
         if (account.getStatus() != AccountStatus.CLOSED) {
             throw new IllegalStateException(
-                    "Impossible de supprimer un compte actif — passez-le en CLOSED d'abord"
-            );
+                    "Impossible de supprimer un compte actif — passez-le en CLOSED d'abord");
         }
 
         accountRepository.delete(account);
         log.info("Card account deleted with ID: {}", id);
+    }
+
+    // ── Photo de référence ────────────────────────────────────────────────────
+
+    @Override
+    public void uploadPhoto(Long accountId, String base64Photo) {
+        log.info("Uploading reference photo for account ID: {}", accountId);
+
+        CardAccount account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", accountId));
+
+        // Supprime le préfixe data:image/jpeg;base64, si présent
+        String base64 = base64Photo;
+        if (base64.contains(",")) base64 = base64.split(",")[1];
+
+        account.setReferencePhoto(Base64.getDecoder().decode(base64));
+        accountRepository.save(account);
+        log.info("Reference photo saved for account ID: {}", accountId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] getPhoto(Long accountId) {
+        log.info("Fetching reference photo for account ID: {}", accountId);
+
+        CardAccount account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", accountId));
+
+        if (account.getReferencePhoto() == null) {
+            throw new IllegalStateException("Aucune photo de référence pour ce compte");
+        }
+
+        return account.getReferencePhoto();
     }
 
     // ── Requêtes métier ───────────────────────────────────────────────────────
@@ -137,7 +168,6 @@ public class CardAccountServiceImpl implements ICardAccountService {
     @Override
     @Transactional(readOnly = true)
     public List<CardAccountDTO> getAccountsByUser(Long userId) {
-        log.info("Fetching accounts for user ID: {}", userId);
         return accountRepository.findAll().stream()
                 .filter(a -> a.getUser() != null && a.getUser().getUserId().equals(userId))
                 .map(this::convertToDTO)
@@ -147,7 +177,6 @@ public class CardAccountServiceImpl implements ICardAccountService {
     @Override
     @Transactional(readOnly = true)
     public List<CardAccountDTO> getAccountsByStatus(AccountStatus status) {
-        log.info("Fetching accounts with status: {}", status);
         return accountRepository.findByStatus(status).stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
@@ -156,7 +185,6 @@ public class CardAccountServiceImpl implements ICardAccountService {
     @Override
     @Transactional(readOnly = true)
     public List<CardAccountDTO> getAccountsWithBalanceGreaterThan(BigDecimal minBalance) {
-        log.info("Fetching accounts with balance > {}", minBalance);
         return accountRepository.findByBalanceGreaterThan(minBalance).stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
@@ -179,13 +207,11 @@ public class CardAccountServiceImpl implements ICardAccountService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    // ── Opérations virtuelles appelées par AccountTransactionService ──────────
-    // Ces méthodes sont appelées UNIQUEMENT par le service de transaction
-    // Jamais exposées directement au client via un endpoint REST
+    // ── Opérations virtuelles ─────────────────────────────────────────────────
 
     @Override
     public CardAccountDTO creditFromTransaction(Long accountId, BigDecimal amount) {
-        log.info("Crediting {} DT to virtual account ID: {} (via transaction)", amount, accountId);
+        log.info("Crediting {} DT to virtual account ID: {}", amount, accountId);
 
         CardAccount account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", accountId));
@@ -200,7 +226,7 @@ public class CardAccountServiceImpl implements ICardAccountService {
 
     @Override
     public CardAccountDTO debitFromTransaction(Long accountId, BigDecimal amount) {
-        log.info("Debiting {} DT from virtual account ID: {} (via transaction)", amount, accountId);
+        log.info("Debiting {} DT from virtual account ID: {}", amount, accountId);
 
         CardAccount account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("CardAccount", "accountId", accountId));
@@ -211,8 +237,7 @@ public class CardAccountServiceImpl implements ICardAccountService {
 
         if (account.getBalance().compareTo(amount) < 0) {
             throw new IllegalStateException(
-                    "Solde insuffisant — disponible: " + account.getBalance() + " DT, demandé: " + amount + " DT"
-            );
+                    "Solde insuffisant — disponible: " + account.getBalance() + " DT, demandé: " + amount + " DT");
         }
 
         account.setBalance(account.getBalance().subtract(amount));
@@ -231,6 +256,8 @@ public class CardAccountServiceImpl implements ICardAccountService {
         if (account.getUser() != null) {
             dto.setUserId(account.getUser().getUserId());
         }
+        // On n'inclut PAS la photo dans le DTO standard (trop lourd)
+        // Elle est servie via GET /api/card-accounts/{id}/photo
         return dto;
     }
 }

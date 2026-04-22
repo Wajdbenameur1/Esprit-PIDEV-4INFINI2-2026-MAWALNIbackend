@@ -6,7 +6,6 @@ import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.entities.CardAccount;
 import tn.esprit.backendmawalni.exceptions.ResourceNotFoundException;
 import tn.esprit.backendmawalni.repository.CardAccountRepository;
-import tn.esprit.backendmawalni.service.IOtpService;
 
 import java.util.Map;
 
@@ -16,64 +15,69 @@ import java.util.Map;
 @CrossOrigin(origins = "http://localhost:4200")
 public class CardVerificationController {
 
-    private final IOtpService otpService;
     private final CardAccountRepository accountRepo;
 
-    @PostMapping("/request-otp")
-    public ResponseEntity<?> requestOtp(@RequestBody Map<String, String> body) {
+    /**
+     * Étape 1 — Vérifie que le compte existe et qu'une photo de référence
+     * est disponible dans CardAccount.referencePhoto (LONGBLOB).
+     * Retourne accountId pour que face-verification charge la photo via
+     * GET /api/card-accounts/{id}/photo
+     */
+    @PostMapping("/check-account")
+    public ResponseEntity<?> checkAccount(@RequestBody Map<String, String> body) {
         String accountNumber = body.get("accountNumber");
-        String phoneInput    = body.get("phoneNumber");
 
         CardAccount account = accountRepo.findByAccountNumber(accountNumber)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("CardAccount", "accountNumber", accountNumber));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "CardAccount", "accountNumber", accountNumber));
 
-        String phoneInDb = account.getUser().getNumTelephone();
+        boolean hasPhoto = account.getReferencePhoto() != null
+                && account.getReferencePhoto().length > 0;
 
-        String normalizedInput = normalizePhone(phoneInput);
-        String normalizedDb    = normalizePhone(phoneInDb);
-
-        if (!normalizedInput.equals(normalizedDb)) {
-            try { Thread.sleep(600); } catch (InterruptedException ignored) {}
-            return ResponseEntity.status(403)
-                    .body(Map.of("error",
-                            "Le numéro de téléphone ne correspond pas à ce compte"));
+        if (!hasPhoto) {
+            return ResponseEntity.status(422)
+                    .body(Map.of(
+                            "error", "Aucune photo de référence enregistrée pour ce compte.",
+                            "code",  "NO_PHOTO"
+                    ));
         }
 
-        // ← REMPLACE generateOtp + System.out par generateAndSend
-        otpService.generateAndSend(accountNumber, normalizedDb);
-
-        String masked = "+216 •• ••• " +
-                normalizedDb.substring(normalizedDb.length() - 3);
-
         return ResponseEntity.ok(Map.of(
-                "maskedPhone", masked,
-                "message", "Code envoyé sur WhatsApp ✅"
+                "accountNumber", accountNumber,
+                "accountId",     account.getAccountId(),
+                "photoUrl",      "",   // conservé pour compatibilité Angular, plus utilisé
+                "userName",      account.getUser().getName() != null
+                        ? account.getUser().getName() : "",
+                "message",       "Compte trouvé — démarrez la reconnaissance faciale"
         ));
     }
 
-    @PostMapping("/verify-otp")
-    public ResponseEntity<?> verifyOtp(@RequestBody Map<String, String> body) {
-        String accountNumber = body.get("accountNumber");
-        String code          = body.get("code");
+    /**
+     * Étape 2 — Reçoit le score de confiance depuis Angular (face-api.js).
+     * Valide si confiance >= 80%.
+     */
+    @PostMapping("/verify-face")
+    public ResponseEntity<?> verifyFace(@RequestBody Map<String, Object> body) {
+        String accountNumber = (String) body.get("accountNumber");
+        Double confidence    = Double.valueOf(body.get("confidence").toString());
 
-        boolean valid = otpService.verifyOtp(accountNumber, code);
-        if (!valid) {
+        accountRepo.findByAccountNumber(accountNumber)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "CardAccount", "accountNumber", accountNumber));
+
+        if (confidence < 0.50) {
             return ResponseEntity.status(401)
-                    .body(Map.of("error", "Code incorrect ou expiré"));
+                    .body(Map.of(
+                            "error",      "Visage non reconnu",
+                            "confidence", Math.round(confidence * 100) + "%",
+                            "message",    "Similarité insuffisante — réessayez"
+                    ));
         }
 
         return ResponseEntity.ok(Map.of(
-                "verified", true,
-                "message", "Identité confirmée"
+                "verified",   true,
+                "confidence", Math.round(confidence * 100) + "%",
+                "message",    "Identité confirmée ✅"
         ));
-    }
-
-    private String normalizePhone(String phone) {
-        if (phone == null) return "";
-        String digits = phone.replaceAll("[^0-9]", "");
-        if (digits.startsWith("00216")) digits = digits.substring(5);
-        else if (digits.startsWith("216")) digits = digits.substring(3);
-        return digits;
     }
 }

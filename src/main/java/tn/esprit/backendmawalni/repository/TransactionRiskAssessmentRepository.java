@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import tn.esprit.backendmawalni.entities.AccountTransaction;
 import tn.esprit.backendmawalni.entities.TransactionRiskAssessment;
 import tn.esprit.backendmawalni.entities.enums.RiskLevel;
 
@@ -33,9 +34,13 @@ public interface TransactionRiskAssessmentRepository extends JpaRepository<Trans
     // Trouver les transactions à risque élevé non traitées
     @Query("SELECT tra FROM TransactionRiskAssessment tra WHERE tra.riskLevel IN ('HIGH', 'CRITICAL') AND tra.isFlagged = true")
     List<TransactionRiskAssessment> findHighRiskFlaggedAssessments();
+
     @Query("SELECT t FROM TransactionRiskAssessment t " +
             "WHERE t.transaction.supplierCard.supplierCardId = :cardId " +
             "ORDER BY t.assessmentDate DESC " +
             "LIMIT 30")
     List<TransactionRiskAssessment> findLast30ByCardId(@Param("cardId") Long cardId);
+
+    // DSO-C1 — dernier assessment d'une transaction donnée (pour règle HIGH/CRITICAL)
+    Optional<TransactionRiskAssessment> findTopByTransactionOrderByAssessmentDateDesc(AccountTransaction transaction);
 }

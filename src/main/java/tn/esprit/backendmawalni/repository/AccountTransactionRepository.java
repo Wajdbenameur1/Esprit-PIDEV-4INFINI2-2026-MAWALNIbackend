@@ -8,8 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface AccountTransactionRepository extends JpaRepository<AccountTransaction, Long> {
@@ -26,6 +26,7 @@ public interface AccountTransactionRepository extends JpaRepository<AccountTrans
     // Trouver les transactions par carte et type
     List<AccountTransaction> findBySupplierCardSupplierCardIdAndTransactionType(
             Long supplierCardId, TransactionType transactionType);
+
     @Query("SELECT COALESCE(SUM(t.amount), 0) FROM AccountTransaction t " +
             "WHERE t.supplierCard.supplierCardId = :cardId " +
             "AND t.transactionDate >= :since " +
@@ -34,4 +35,13 @@ public interface AccountTransactionRepository extends JpaRepository<AccountTrans
             @Param("cardId") Long cardId,
             @Param("since") LocalDateTime since
     );
+
+    // DSO-C1 — moyenne des montants par carte (pour détecter montant anormal)
+    @Query("SELECT AVG(t.amount) FROM AccountTransaction t WHERE t.supplierCard.supplierCardId = :cardId")
+    Optional<BigDecimal> avgAmountByCardId(@Param("cardId") Long cardId);
+
+    // DSO-C1 — vélocité : nombre de transactions sur une carte depuis une date donnée
+    @Query("SELECT COUNT(t) FROM AccountTransaction t " +
+            "WHERE t.supplierCard.supplierCardId = :cardId AND t.transactionDate > :since")
+    long countByCardIdAndDateAfter(@Param("cardId") Long cardId, @Param("since") LocalDateTime since);
 }

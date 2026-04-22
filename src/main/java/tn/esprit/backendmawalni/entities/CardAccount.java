@@ -27,77 +27,43 @@ public class CardAccount {
 
     private LocalDateTime createdAt;
 
-    // Relation vers l'utilisateur (obligatoire pour ta requête)
+    @Lob
+    @Column(name = "reference_photo", columnDefinition = "LONGBLOB")
+    private byte[] referencePhoto;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    // Relation vers les cartes fournisseurs (bidirectionnelle, sans cascade)
     @OneToMany(mappedBy = "cardAccount")
     private List<SupplierCard> supplierCards = new ArrayList<>();
 
-    // Constructeur vide
-    public CardAccount() {
-    }
+    public CardAccount() {}
 
-    // Getters & Setters
-    public Long getAccountId() {
-        return accountId;
-    }
+    public Long getAccountId() { return accountId; }
+    public void setAccountId(Long accountId) { this.accountId = accountId; }
 
-    public void setAccountId(Long accountId) {
-        this.accountId = accountId;
-    }
+    public String getAccountNumber() { return accountNumber; }
+    public void setAccountNumber(String accountNumber) { this.accountNumber = accountNumber; }
 
-    public String getAccountNumber() {
-        return accountNumber;
-    }
+    public BigDecimal getBalance() { return balance; }
+    public void setBalance(BigDecimal balance) { this.balance = balance; }
 
-    public void setAccountNumber(String accountNumber) {
-        this.accountNumber = accountNumber;
-    }
+    public AccountStatus getStatus() { return status; }
+    public void setStatus(AccountStatus status) { this.status = status; }
 
-    public BigDecimal getBalance() {
-        return balance;
-    }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 
-    public void setBalance(BigDecimal balance) {
-        this.balance = balance;
-    }
+    public byte[] getReferencePhoto() { return referencePhoto; }
+    public void setReferencePhoto(byte[] referencePhoto) { this.referencePhoto = referencePhoto; }
 
-    public AccountStatus getStatus() {
-        return status;
-    }
+    public User getUser() { return user; }
+    public void setUser(User user) { this.user = user; }
 
-    public void setStatus(AccountStatus status) {
-        this.status = status;
-    }
+    public List<SupplierCard> getSupplierCards() { return supplierCards; }
+    public void setSupplierCards(List<SupplierCard> supplierCards) { this.supplierCards = supplierCards; }
 
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(LocalDateTime createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public User getUser() {
-        return user;
-    }
-
-    public void setUser(User user) {
-        this.user = user;
-    }
-
-    public List<SupplierCard> getSupplierCards() {
-        return supplierCards;
-    }
-
-    public void setSupplierCards(List<SupplierCard> supplierCards) {
-        this.supplierCards = supplierCards;
-    }
-
-    // Helpers (optionnels mais recommandés pour la cohérence)
     public void addSupplierCard(SupplierCard supplierCard) {
         supplierCards.add(supplierCard);
         supplierCard.setCardAccount(this);
