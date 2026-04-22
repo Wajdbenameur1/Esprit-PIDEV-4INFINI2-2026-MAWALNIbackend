@@ -5,8 +5,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.CommandDTO;
 import tn.esprit.backendmawalni.dto.DiscountResponseDTO;
+import tn.esprit.backendmawalni.dto.RelayPointDTO;
 import tn.esprit.backendmawalni.service.ICommandService;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -40,6 +42,11 @@ public class CommandController {
     @GetMapping
     public ResponseEntity<List<CommandDTO>> getAllCommands() {
         return ResponseEntity.ok(commandService.getAllCommands());
+    }
+
+    @GetMapping("/partner/{partnerEntrepriseId}")
+    public ResponseEntity<List<CommandDTO>> getCommandsByPartner(@PathVariable Long partnerEntrepriseId) {
+        return ResponseEntity.ok(commandService.getCommandsByPartner(partnerEntrepriseId));
     }
 
     @PutMapping("/{id}")
@@ -141,9 +148,51 @@ public class CommandController {
         ));
     }
 
+    // ── Livraison & Facture ───────────────────────────────────────────────────
+
+    @GetMapping("/relay-points")
+    public ResponseEntity<List<RelayPointDTO>> getRelayPoints() {
+        return ResponseEntity.ok(commandService.getRelayPoints());
+    }
+
+    @PatchMapping("/{id}/relay-point")
+    public ResponseEntity<?> chooseRelayPoint(@PathVariable Long id,
+                                               @RequestBody Map<String, String> body) {
+        try {
+            return ResponseEntity.ok(commandService.chooseRelayPoint(id, body.get("name"), body.get("address")));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PatchMapping("/{id}/delivery-status")
+    public ResponseEntity<?> updateDeliveryStatus(@PathVariable Long id,
+                                                   @RequestBody Map<String, String> body) {
+        try {
+            LocalDate date = body.get("estimatedDeliveryDate") != null
+                    ? LocalDate.parse(body.get("estimatedDeliveryDate")) : null;
+            return ResponseEntity.ok(commandService.updateDeliveryStatus(
+                    id, body.get("deliveryStatus"), date, body.get("deliveryNotes")));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/{id}/invoice")
+    public ResponseEntity<?> getInvoice(@PathVariable Long id) {
+        try {
+            byte[] pdf = commandService.generateInvoice(id);
+            return ResponseEntity.ok()
+                    .header("Content-Type", "application/pdf")
+                    .header("Content-Disposition", "attachment; filename=\"facture-" + id + ".pdf\"")
+                    .body(pdf);
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+        }
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
-    private double toDouble(Object val) {
-        if (val == null) return 0.0;
+    private double toDouble(Object val) {        if (val == null) return 0.0;
         try { return Double.parseDouble(val.toString()); }
         catch (NumberFormatException e) { return 0.0; }
     }

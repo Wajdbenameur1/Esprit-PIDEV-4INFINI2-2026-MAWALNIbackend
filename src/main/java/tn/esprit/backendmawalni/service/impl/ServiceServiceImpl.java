@@ -39,9 +39,14 @@ public class ServiceServiceImpl implements IServiceService {
                 .partnerEntrepriseId(s.getPartnerEntreprise() != null
                         ? s.getPartnerEntreprise().getPartnerEntrepriseId() : null)
                 .partnerName(s.getPartnerEntreprise() != null
-                        ? s.getPartnerEntreprise().getIdentification() : null)
+                        ? (s.getPartnerEntreprise().getCompanyName() != null && !s.getPartnerEntreprise().getCompanyName().isBlank()
+                            ? s.getPartnerEntreprise().getCompanyName()
+                            : s.getPartnerEntreprise().getIdentification())
+                        : null)
                 .partnerSector(s.getPartnerEntreprise() != null
                         ? s.getPartnerEntreprise().getSector() : null)
+                .companyName(s.getPartnerEntreprise() != null
+                        ? s.getPartnerEntreprise().getCompanyName() : null)
                 .hasImage(s.getImageData() != null && s.getImageData().length > 0)
                 .stockInitial(s.getStockInitial() != null ? s.getStockInitial() : 0)
                 .category(s.getCategory())

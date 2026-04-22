@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
@@ -30,4 +31,12 @@ public class CommandDTO {
     private Double        originalTotal;
     private String        originalAmount;
     private Integer       discountPercentage;
+
+    // Livraison
+    private String        deliveryStatus;
+    private String        deliveryType;
+    private LocalDate     estimatedDeliveryDate;
+    private String        deliveryNotes;
+    private String        relayPointName;
+    private String        relayPointAddress;
 }

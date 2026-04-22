@@ -9,6 +9,7 @@ public interface IPaymentService {
     PaymentDTO createPayment(PaymentDTO dto);
     PaymentDTO getPaymentById(Long id);
     List<PaymentDTO> getAllPayments();
+    List<PaymentDTO> getPaymentsByPartner(Long partnerEntrepriseId);
     PaymentDTO getPaymentByCommandId(Long commandId);
     PaymentDTO getPaymentByTransactionId(String transactionId);
     List<PaymentDTO> getPaymentsByStatus(PaymentStatus status);

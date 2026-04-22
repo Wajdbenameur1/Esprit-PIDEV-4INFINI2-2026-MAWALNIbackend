@@ -23,6 +23,7 @@ public class ServiceDTO {
     private Long          partnerEntrepriseId;
     private String        partnerName;
     private String        partnerSector;
+    private String        companyName;
 
     // Boolean (pas boolean) — Lombok @Builder génère .hasImage(value) correctement
     private Boolean       hasImage;
