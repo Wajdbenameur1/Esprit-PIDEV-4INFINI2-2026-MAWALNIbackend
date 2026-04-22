@@ -1,5 +1,8 @@
 package tn.esprit.backendmawalni.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import tn.esprit.backendmawalni.dto.OcrAnalysisResult;
@@ -10,16 +13,17 @@ import tn.esprit.backendmawalni.entities.PaymentProof;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
 import tn.esprit.backendmawalni.entities.enums.PaymentProofStatus;
+import tn.esprit.backendmawalni.entities.enums.Role;
 import tn.esprit.backendmawalni.repository.BlockedAccountRepository;
 import tn.esprit.backendmawalni.repository.PaymentProofRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,6 +35,7 @@ public class PaymentProofService {
     private final UserRepository userRepository;
     private final OcrAnalysisService ocrAnalysisService;
     private final BlockedAccountService blockedAccountService;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public PaymentProofService(PaymentProofRepository paymentProofRepository,
                                BlockedAccountRepository blockedAccountRepository,
@@ -46,18 +51,11 @@ public class PaymentProofService {
 
     public PaymentProofResponseDTO upload(Long blockedAccountId, MultipartFile file, String userEmail) {
         try {
-            System.out.println("UPLOAD START");
-            System.out.println("blockedAccountId = " + blockedAccountId);
-            System.out.println("userEmail = " + userEmail);
-            System.out.println("fileName = " + (file != null ? file.getOriginalFilename() : "null"));
-
             User user = userRepository.findByEmail(userEmail)
                     .orElseThrow(() -> new IllegalArgumentException("User not found with email: " + userEmail));
-            System.out.println("USER FOUND");
 
             BlockedAccount blockedAccount = blockedAccountRepository.findById(blockedAccountId)
                     .orElseThrow(() -> new IllegalArgumentException("Blocked account not found with id: " + blockedAccountId));
-            System.out.println("ACCOUNT FOUND");
 
             if (blockedAccount.getUser() == null || !blockedAccount.getUser().getUserId().equals(user.getUserId())) {
                 throw new IllegalStateException("You are not allowed to upload proof for this account");
@@ -73,23 +71,31 @@ public class PaymentProofService {
 
             String originalFileName = file.getOriginalFilename();
             String extension = getExtension(originalFileName);
-
             String storedFileName = UUID.randomUUID() + (extension.isBlank() ? "" : "." + extension);
 
-// absolute path under project root
             Path uploadDir = Paths.get(System.getProperty("user.dir"), "uploads", "payment-proofs");
             Files.createDirectories(uploadDir);
 
             Path filePath = uploadDir.resolve(storedFileName);
-
-// copy file manually instead of transferTo
             Files.copy(file.getInputStream(), filePath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            System.out.println("FILE SAVED TO: " + filePath.toAbsolutePath());
 
             File savedFile = filePath.toFile();
 
             OcrAnalysisResult analysis = ocrAnalysisService.analyzePaymentProof(savedFile, blockedAccount);
-            System.out.println("OCR DONE");
+
+            VerificationResult verification = verifyProofAgainstAccount(blockedAccount, analysis);
+
+            System.out.println("EXPECTED AMOUNT = " + blockedAccount.getAmount());
+            System.out.println("EXPECTED RIB = " + blockedAccount.getRib());
+            System.out.println("FINAL SCORE = " + verification.verificationScore());
+            System.out.println("SUSPICIOUS = " + verification.suspicious());
+            System.out.println("AMOUNT MATCHES = " + verification.amountMatches());
+            System.out.println("RIB MATCHES = " + verification.ribMatches());
+            System.out.println("REFERENCE FOUND = " + verification.referenceFound());
+            System.out.println("PAYMENT DATE FOUND = " + verification.paymentDateFound());
+
+            // ✅ Sérialiser mismatchReasons en JSON pour persister en base
+            String mismatchJson = serializeReasons(verification.mismatchReasons());
 
             PaymentProof paymentProof = PaymentProof.builder()
                     .originalFileName(originalFileName)
@@ -104,8 +110,14 @@ public class PaymentProofService {
                     .detectedRib(analysis.getDetectedRib())
                     .detectedReference(analysis.getDetectedReference())
                     .detectedPaymentDate(analysis.getDetectedPaymentDate())
-                    .verificationScore(analysis.getScore())
-                    .suspicious(analysis.getSuspicious())
+                    .verificationScore(verification.verificationScore())
+                    .suspicious(verification.suspicious())
+                    // ✅ Persister les résultats de vérification
+                    .amountMatches(verification.amountMatches())
+                    .ribMatches(verification.ribMatches())
+                    .referenceFound(verification.referenceFound())
+                    .paymentDateFound(verification.paymentDateFound())
+                    .mismatchReasonsJson(mismatchJson)
                     .status(PaymentProofStatus.PENDING_REVIEW)
                     .adminComment(null)
                     .blockedAccount(blockedAccount)
@@ -115,20 +127,18 @@ public class PaymentProofService {
                     .build();
 
             PaymentProof saved = paymentProofRepository.save(paymentProof);
-            System.out.println("PAYMENT PROOF SAVED");
 
             blockedAccount.setStatus(BlockedAccountStatus.PENDING_ADMIN_APPROVAL);
             blockedAccountRepository.save(blockedAccount);
-            System.out.println("ACCOUNT STATUS UPDATED");
 
             return toDTO(saved);
-
         } catch (Exception e) {
             System.out.println("ERROR IN upload()");
             e.printStackTrace();
             throw new RuntimeException("Upload payment proof failed: " + e.getMessage(), e);
         }
     }
+
     public List<PaymentProofResponseDTO> getMyProofs(Long blockedAccountId, String userEmail) {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new IllegalArgumentException("User not found with email: " + userEmail));
@@ -150,7 +160,7 @@ public class PaymentProofService {
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new IllegalArgumentException("User not found with email: " + adminEmail));
 
-        if (admin.getRole() == null || !admin.getRole().name().equals("ADMIN")) {
+        if (admin.getRole() == null || admin.getRole() != Role.Admin) {
             throw new IllegalStateException("Access denied: admin only");
         }
 
@@ -164,7 +174,7 @@ public class PaymentProofService {
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new IllegalArgumentException("Admin not found with email: " + adminEmail));
 
-        if (admin.getRole() == null || !admin.getRole().name().equals("ADMIN")) {
+        if (admin.getRole() == null || admin.getRole() != Role.Admin) {
             throw new IllegalStateException("Access denied: admin only");
         }
 
@@ -178,16 +188,15 @@ public class PaymentProofService {
             proof.setAdminComment(dto.getAdminComment());
             proof.setReviewedBy(admin);
             proof.setReviewedAt(LocalDateTime.now());
-
             paymentProofRepository.save(proof);
 
-            blockedAccountService.updateStatus(blockedAccount.getBlockedAccountId(), BlockedAccountStatus.ACTIVE);
+            blockedAccount.setStatus(BlockedAccountStatus.ACTIVE);
+            blockedAccountRepository.save(blockedAccount);
         } else {
             proof.setStatus(PaymentProofStatus.REJECTED);
             proof.setAdminComment(dto.getAdminComment());
             proof.setReviewedBy(admin);
             proof.setReviewedAt(LocalDateTime.now());
-
             paymentProofRepository.save(proof);
 
             blockedAccount.setStatus(BlockedAccountStatus.REJECTED);
@@ -197,7 +206,102 @@ public class PaymentProofService {
         return toDTO(proof);
     }
 
+    private VerificationResult verifyProofAgainstAccount(BlockedAccount blockedAccount, OcrAnalysisResult analysis) {
+        Double expectedAmount = blockedAccount.getAmount();
+        String expectedRib = blockedAccount.getRib();
+
+        Double detectedAmount = analysis.getDetectedAmount();
+        String detectedRib = analysis.getDetectedRib();
+        String detectedReference = analysis.getDetectedReference();
+        LocalDateTime detectedPaymentDate = analysis.getDetectedPaymentDate();
+
+        boolean amountMatches = false;
+        boolean ribMatches = false;
+        boolean referenceFound = detectedReference != null && !detectedReference.isBlank();
+        boolean paymentDateFound = detectedPaymentDate != null;
+
+        boolean suspicious = false;
+        double score = 0.0;
+        List<String> reasons = new ArrayList<>();
+
+        if (detectedAmount != null && expectedAmount != null) {
+            double diff = Math.abs(detectedAmount - expectedAmount);
+            if (diff < 0.01) {
+                amountMatches = true;
+                score += 40;
+            } else {
+                reasons.add("Detected amount does not match expected amount.");
+                suspicious = true;
+            }
+        } else {
+            reasons.add("Amount could not be verified.");
+            suspicious = true;
+        }
+
+        if (detectedRib != null && expectedRib != null) {
+            String detectedRibClean = detectedRib.replaceAll("\\s+", "");
+            String expectedRibClean = expectedRib.replaceAll("\\s+", "");
+
+            if (detectedRibClean.equals(expectedRibClean)) {
+                ribMatches = true;
+                score += 40;
+            } else {
+                reasons.add("Detected RIB does not match blocked account RIB.");
+                suspicious = true;
+            }
+        } else {
+            reasons.add("RIB could not be verified.");
+            suspicious = true;
+        }
+
+        if (referenceFound) {
+            score += 10;
+        } else {
+            reasons.add("Reference not detected.");
+        }
+
+        if (paymentDateFound) {
+            score += 10;
+        } else {
+            reasons.add("Payment date not detected.");
+        }
+
+        if (!amountMatches && !ribMatches) {
+            score = Math.min(score, 20);
+            suspicious = true;
+        } else if (!amountMatches || !ribMatches) {
+            score = Math.min(score, 55);
+            suspicious = true;
+        }
+
+        score = Math.max(0, Math.min(100, score));
+
+        return new VerificationResult(
+                score,
+                suspicious,
+                amountMatches,
+                ribMatches,
+                referenceFound,
+                paymentDateFound,
+                reasons
+        );
+    }
+
+    // ✅ toDTO() simplifié : lit directement depuis la base, ne recalcule plus rien
     private PaymentProofResponseDTO toDTO(PaymentProof proof) {
+        BlockedAccount account = proof.getBlockedAccount();
+
+        Double expectedAmount = account != null ? account.getAmount() : null;
+        String expectedRib = account != null ? account.getRib() : null;
+
+        // Lire les valeurs persistées — si null (anciens enregistrements), fallback à false
+        boolean amountMatches = Boolean.TRUE.equals(proof.getAmountMatches());
+        boolean ribMatches = Boolean.TRUE.equals(proof.getRibMatches());
+        boolean referenceFound = Boolean.TRUE.equals(proof.getReferenceFound());
+        boolean paymentDateFound = Boolean.TRUE.equals(proof.getPaymentDateFound());
+
+        List<String> mismatchReasons = deserializeReasons(proof.getMismatchReasonsJson());
+
         return PaymentProofResponseDTO.builder()
                 .paymentProofId(proof.getPaymentProofId())
                 .originalFileName(proof.getOriginalFileName())
@@ -214,11 +318,44 @@ public class PaymentProofService {
                 .suspicious(proof.getSuspicious())
                 .status(proof.getStatus() != null ? proof.getStatus().name() : null)
                 .adminComment(proof.getAdminComment())
-                .blockedAccountId(proof.getBlockedAccount() != null ? proof.getBlockedAccount().getBlockedAccountId() : null)
+                .blockedAccountId(account != null ? account.getBlockedAccountId() : null)
                 .uploadedByUserId(proof.getUploadedBy() != null ? proof.getUploadedBy().getUserId() : null)
                 .uploadedByName(proof.getUploadedBy() != null ? proof.getUploadedBy().getName() : null)
                 .reviewedByName(proof.getReviewedBy() != null ? proof.getReviewedBy().getName() : null)
+                .expectedAmount(expectedAmount)
+                .expectedRib(expectedRib)
+                .amountMatches(amountMatches)
+                .ribMatches(ribMatches)
+                .referenceFound(referenceFound)
+                .paymentDateFound(paymentDateFound)
+                .scoreLevel(getScoreLevel(proof.getVerificationScore()))
+                .mismatchReasons(mismatchReasons)
                 .build();
+    }
+
+    private String serializeReasons(List<String> reasons) {
+        if (reasons == null || reasons.isEmpty()) return "[]";
+        try {
+            return objectMapper.writeValueAsString(reasons);
+        } catch (JsonProcessingException e) {
+            return "[]";
+        }
+    }
+
+    private List<String> deserializeReasons(String json) {
+        if (json == null || json.isBlank()) return new ArrayList<>();
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
+    }
+
+    private String getScoreLevel(Double score) {
+        if (score == null) return "UNKNOWN";
+        if (score >= 80) return "STRONG";
+        if (score >= 60) return "MEDIUM";
+        return "LOW";
     }
 
     private String getExtension(String fileName) {
@@ -227,4 +364,14 @@ public class PaymentProofService {
         }
         return fileName.substring(fileName.lastIndexOf(".") + 1);
     }
+
+    private record VerificationResult(
+            Double verificationScore,
+            Boolean suspicious,
+            Boolean amountMatches,
+            Boolean ribMatches,
+            Boolean referenceFound,
+            Boolean paymentDateFound,
+            List<String> mismatchReasons
+    ) {}
 }

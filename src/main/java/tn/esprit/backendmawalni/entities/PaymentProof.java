@@ -5,6 +5,7 @@ import lombok.*;
 import tn.esprit.backendmawalni.entities.enums.PaymentProofStatus;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Entity
 @Data
@@ -37,6 +38,16 @@ public class PaymentProof {
 
     private Double verificationScore;
     private Boolean suspicious;
+
+    // ✅ Champs de vérification persistés
+    private Boolean amountMatches;
+    private Boolean ribMatches;
+    private Boolean referenceFound;
+    private Boolean paymentDateFound;
+
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String mismatchReasonsJson; // stocké en JSON string
 
     @Enumerated(EnumType.STRING)
     private PaymentProofStatus status;
