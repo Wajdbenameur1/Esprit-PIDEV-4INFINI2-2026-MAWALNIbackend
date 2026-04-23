@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.dto.FinancialReportDTO;
 import tn.esprit.backendmawalni.entities.*;
+import tn.esprit.backendmawalni.entities.enums.LoanStatus;
 import tn.esprit.backendmawalni.repository.*;
 
 import java.time.LocalDate;
@@ -52,6 +53,7 @@ public class FinancialSnapshotService {
     private final RevenueRepository           revenueRepo;
     private final ExpensesRepository          expensesRepo;
     private final ProjectRepository           projectRepo;
+    private final MicroloanRepository         microloanRepo;
     private final ObjectMapper                objectMapper;
 
     // ─── Calculer + sauvegarder dans FinancialSnapshot ───────────────────
@@ -142,6 +144,47 @@ public class FinancialSnapshotService {
         double annualRatePct = getDouble(df, "annualRate");
         double annualRate    = annualRatePct > 1 ? annualRatePct / 100.0 : annualRatePct;
         if (annualRate <= 0) annualRate = guessAnnualRate(creditMonths);
+
+        // ── Enrich with real Microloan data (DISBURSED or APPROVED for this project) ──
+        // Priority: microloan fields override dynamicFields when present,
+        // because the microloan holds the admin-approved values (interestRate, durationMonths)
+        // and the client-confirmed repayment plan (repaymentMethod).
+        // We do NOT modify any existing logic — we only override the credit variables
+        // if a matching microloan is found.
+        Optional<Microloan> loanOpt = microloanRepo
+                .findByProject_ProjectId(project.getProjectId())
+                .stream()
+                .filter(ml -> ml.getStatus() == LoanStatus.DISBURSED
+                        || ml.getStatus() == LoanStatus.APPROVED)
+                .findFirst();
+
+        if (loanOpt.isPresent()) {
+            Microloan ml = loanOpt.get();
+            // Real loan amount (admin-validated)
+            if (ml.getAmount() != null && ml.getAmount() > 0)
+                creditAmount = ml.getAmount();
+            // Real duration chosen by admin
+            if (ml.getDurationMonths() != null && ml.getDurationMonths() > 0)
+                creditMonths = ml.getDurationMonths();
+            // Real interest rate set by admin (stored as % e.g. 11.0)
+            if (ml.getInterestRate() != null && ml.getInterestRate() > 0) {
+                annualRate = ml.getInterestRate() > 1
+                        ? ml.getInterestRate() / 100.0
+                        : ml.getInterestRate();
+            }
+            // Recompute monthly payment from actual loan terms (constant annuity formula)
+            double mr = annualRate / 12.0;
+            if (mr > 0 && creditMonths > 0) {
+                creditMonthly = r2(creditAmount * mr / (1 - Math.pow(1 + mr, -creditMonths)));
+            } else if (creditMonths > 0) {
+                creditMonthly = r2(creditAmount / creditMonths);
+            }
+            // Repayment method — store in report for display
+            r.setRepaymentMethod(ml.getRepaymentMethod() != null
+                    ? ml.getRepaymentMethod().name() : null);
+            r.setLoanStatus(ml.getStatus().name());
+            r.setLoanId(ml.getLoanId());
+        }
 
         r.setCreditMonthlyPayment(creditMonthly);
         r.setCreditAmount(creditAmount);
