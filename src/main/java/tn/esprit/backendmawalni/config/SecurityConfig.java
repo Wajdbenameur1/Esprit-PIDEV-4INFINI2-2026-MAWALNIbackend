@@ -80,6 +80,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/client/payment/callback/**").permitAll()
                         .requestMatchers("/api/payment/paymee/webhook").permitAll()
                         .requestMatchers("/ws/**").permitAll()
+                        .requestMatchers("/api/credit-scoring/**").permitAll()
 
                         // ── Admin uniquement ──────────────────────────────
                         .requestMatchers("/api/admin/**").hasAuthority("ROLE_Admin")
