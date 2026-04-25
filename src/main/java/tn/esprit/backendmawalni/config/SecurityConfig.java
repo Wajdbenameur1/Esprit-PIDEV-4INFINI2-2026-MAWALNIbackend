@@ -55,12 +55,12 @@ public class SecurityConfig implements WebMvcConfigurer {
 
                         // ── Swagger / OpenAPI UI ──────────────────────────
                         .requestMatchers(
-                            "/swagger-ui.html",
-                            "/swagger-ui/**",
-                            "/v3/api-docs",
-                            "/v3/api-docs/**",
-                            "/swagger-resources/**",
-                            "/webjars/**"
+                                "/swagger-ui.html",
+                                "/swagger-ui/**",
+                                "/v3/api-docs",
+                                "/v3/api-docs/**",
+                                "/swagger-resources/**",
+                                "/webjars/**"
                         ).permitAll()
 
                         // ── APIs publiques ────────────────────────────────
@@ -82,15 +82,17 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/ws/**").permitAll()
                         .requestMatchers("/api/credit-scoring/**").permitAll()
 
+                        // ── Face ID — photo de référence publique ─────────
+                        // face-api.js charge l'image sans JWT via faceapi.fetchImage()
+                        .requestMatchers("/api/users/photo-proxy").permitAll()
+                        .requestMatchers("/api/card-verification/proxy-photo").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/card-accounts/*/photo").permitAll()
+
                         // ── Admin uniquement ──────────────────────────────
                         .requestMatchers("/api/admin/**").hasAuthority("ROLE_Admin")
 
                         // ── Endpoints protégés (JWT requis) ───────────────
-                        // ★ NOTIFICATIONS — déclaré EXPLICITEMENT avant anyRequest()
-                        //   Sans cette ligne, Spring Security peut retourner 403
-                        //   même quand le token est valide (ambiguïté d'ordre)
                         .requestMatchers("/api/notifications/**").authenticated()
-
                         .requestMatchers("/api/financial/**").authenticated()
                         .requestMatchers("/api/users/**").authenticated()
                         .requestMatchers("/api/card-accounts/**").authenticated()
@@ -101,10 +103,6 @@ public class SecurityConfig implements WebMvcConfigurer {
 
                         // ── Tout le reste : JWT requis ────────────────────
                         .anyRequest().authenticated()
-
-
-
-
                 )
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
