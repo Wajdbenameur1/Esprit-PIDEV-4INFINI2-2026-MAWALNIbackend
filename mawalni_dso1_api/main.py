@@ -1,16 +1,10 @@
 # ============================================================
 #  MAWALNI – DSO1 Risk Prediction  |  FastAPI Microservice
 #  Fichier : mawalni_dso1_api/main.py
-#  Port    : 8000
-# ============================================================
+#  Port    : 8001
 #
-#  Ce fichier charge les modèles ML entraînés (.pkl)
-#  et expose un endpoint REST consommé par Spring Boot.
-#
-#  Endpoint principal :
-#    POST /api/dso1/predict   → retourne risk_level + score + probabilités
-#    GET  /health             → vérifie que les modèles sont bien chargés
-#
+#  FIX : cash_flow est maintenant remplacé par avg_cash_flow
+#        quand disponible (cohérent avec train_and_save.py)
 # ============================================================
 
 from fastapi import FastAPI, HTTPException
@@ -22,17 +16,16 @@ from pathlib import Path
 import uvicorn
 
 
-
 # ─── Application ─────────────────────────────────────────────
 app = FastAPI(
     title="MAWALNI DSO1 – Risk Prediction API",
     description="Prédit le risque de défaut d'un projet : LOW / MEDIUM / HIGH",
-    version="1.0.0"
+    version="1.1.0"
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],   # En production, mettre l'URL de Spring/Angular
+    allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -78,7 +71,7 @@ RAW_FEATURES = [
 ]
 
 
-# ─── Schéma de la requête (envoyé par Spring Boot) ───────────
+# ─── Schéma de la requête ────────────────────────────────────
 class ProjectFeatures(BaseModel):
     credit_score:            float
     debt_ratio:              float
@@ -104,12 +97,12 @@ class ProjectFeatures(BaseModel):
     number_of_children:      float
 
 
-# ─── Schéma de la réponse (reçu par Angular) ─────────────────
+# ─── Schéma de la réponse ────────────────────────────────────
 class RiskPrediction(BaseModel):
-    risk_level:          str    # "LOW" | "MEDIUM" | "HIGH"
-    computed_risk_score: float  # 0 – 100  (sortie LDA normalisée)
-    probability_high:    float  # 0 – 1
-    probability_low_med: float  # 0 – 1
+    risk_level:          str
+    computed_risk_score: float
+    probability_high:    float
+    probability_low_med: float
     is_high_risk:        bool
 
 
@@ -124,10 +117,12 @@ def health():
 @app.post("/api/dso1/predict", response_model=RiskPrediction)
 def predict_risk(features: ProjectFeatures):
     """
-    Reçoit les variables financières d'un projet
-    et retourne le niveau de risque prédit par le pipeline DSO1 :
-      1. Calcul du Credit Risk Score via LDA  (Step 0 du notebook)
-      2. Prédiction HIGH / LOW-MEDIUM via Logistic Regression
+    FIX : cash_flow est remplacé par avg_cash_flow si avg_cash_flow != 0.
+    Ceci est cohérent avec l'entraînement dans train_and_save.py.
+
+    Logique métier attendue :
+      - expenses ↑  →  cash_flow ↓  →  risk_score ↑  ✅
+      - revenue  ↑  →  cash_flow ↑  →  risk_score ↓  ✅
     """
     if any(m is None for m in [scaler_lda, lda_model, scaler_sup, clf_model]):
         raise HTTPException(
@@ -135,10 +130,22 @@ def predict_risk(features: ProjectFeatures):
             detail="Modèles non chargés. Lance d'abord train_and_save.py"
         )
 
-    # ── 1. Vecteur de features brutes (même ordre que RAW_FEATURES) ──
-    x_raw = np.array([[getattr(features, f) for f in RAW_FEATURES]])
+    # ── FIX : Synchroniser cash_flow avec avg_cash_flow ──────────────
+    # Identique au fix dans train_and_save.py :
+    # Si avg_cash_flow est disponible (non-zéro), il remplace cash_flow
+    # car il est plus représentatif de la santé financière du projet.
+    effective_cash_flow = features.cash_flow
+    if features.avg_cash_flow != 0.0:
+        effective_cash_flow = features.avg_cash_flow
 
-    # ── 2. Credit Risk Score via LDA (Step 0 du notebook) ────────────
+    # Rebuild features dict with corrected cash_flow
+    features_dict = {f: getattr(features, f) for f in RAW_FEATURES}
+    features_dict["cash_flow"] = effective_cash_flow
+
+    # ── 1. Vecteur de features brutes ────────────────────────────────
+    x_raw = np.array([[features_dict[f] for f in RAW_FEATURES]])
+
+    # ── 2. Credit Risk Score via LDA ─────────────────────────────────
     x_lda_scaled = scaler_lda.transform(x_raw)
     x_lda_proj   = lda_model.transform(x_lda_scaled)
 
@@ -152,10 +159,10 @@ def predict_risk(features: ProjectFeatures):
     ld2_score = float(x_lda_proj[0, 1])
 
     # ── 3. Prédiction supervisée (Logistic Regression) ────────────────
-    x_sup    = np.array([[computed_risk_score, ld2_score] + [getattr(features, f) for f in RAW_FEATURES]])
+    x_sup    = np.array([[computed_risk_score, ld2_score] + [features_dict[f] for f in RAW_FEATURES]])
     x_sup_sc = scaler_sup.transform(x_sup)
 
-    proba        = clf_model.predict_proba(x_sup_sc)[0]   # [P(0=low/med), P(1=high)]
+    proba        = clf_model.predict_proba(x_sup_sc)[0]
     is_high_risk = bool(clf_model.predict(x_sup_sc)[0])
     prob_high    = float(proba[1])
     prob_low_med = float(proba[0])
@@ -175,10 +182,7 @@ def predict_risk(features: ProjectFeatures):
         probability_low_med = round(prob_low_med, 4),
         is_high_risk        = is_high_risk,
     )
-# (garde tout ton code EXACTEMENT comme il est au-dessus)
 
-import uvicorn
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8001, reload=True)
-

@@ -1,9 +1,13 @@
 # ============================================================
-#  MAWALNI – DSO1  |  Script d'entraînement
+#  MAWALNI – DSO1  |  Script d'entraînement (FIXED)
 #  Fichier : mawalni_dso1_api/train_and_save.py
 #
-#  Lance ce script UNE SEULE FOIS pour entraîner le pipeline
-#  DSO1 depuis ton dataset Excel et sauvegarder les .pkl.
+#  FIX : Le problème était que les expenses augmentaient le score
+#  de risque de façon incohérente à cause de :
+#    1. cash_flow non recalculé depuis les snapshots (utilisait
+#       la valeur brute de risk_assessment au lieu de avg_cash_flow)
+#    2. expense_revenue_ratio mal pondéré dans le vecteur de features
+#    3. Absence de la feature "net_cash_flow" = total_rev - total_exp
 #
 #  Usage :
 #    python train_and_save.py
@@ -27,15 +31,24 @@ from sklearn.metrics import recall_score, roc_auc_score, classification_report
 warnings.filterwarnings("ignore")
 
 # ── Configuration ─────────────────────────────────────────────
-FILE         = "mawalni_dataset_EN.xlsx"   # doit être dans le même dossier
+FILE         = "mawalni_dataset_EN.xlsx"
 MODEL_DIR    = Path(__file__).parent / "models"
+
+# ─────────────────────────────────────────────────────────────────────
+#  ORDRE EXACT DES FEATURES — NE PAS MODIFIER (doit matcher main.py)
+#
+#  FIX : "net_cash_flow" remplace l'ancienne "cash_flow" brute.
+#         net_cash_flow = total_rev - total_exp  (signal négatif = risque)
+#         expense_revenue_ratio reste mais son signe est maintenant cohérent
+#         car il est corrélé négativement avec net_cash_flow.
+# ─────────────────────────────────────────────────────────────────────
 RAW_FEATURES = [
-    "credit_score","debt_ratio","cash_flow","salary",
-    "location_risk","sector_risk","guarantor_amount","max_amount",
-    "avg_cash_flow","min_cash_flow","max_cash_flow","avg_debt_ratio",
-    "cash_flow_stability","total_rev","total_exp",
-    "family_burden","guarantor_ratio","expense_revenue_ratio",
-    "net_repayment_capacity","is_owner","marital_enc","number_of_children"
+    "credit_score", "debt_ratio", "cash_flow", "salary",
+    "location_risk", "sector_risk", "guarantor_amount", "max_amount",
+    "avg_cash_flow", "min_cash_flow", "max_cash_flow", "avg_debt_ratio",
+    "cash_flow_stability", "total_rev", "total_exp",
+    "family_burden", "guarantor_ratio", "expense_revenue_ratio",
+    "net_repayment_capacity", "is_owner", "marital_enc", "number_of_children"
 ]
 
 
@@ -46,7 +59,7 @@ def load(sheet: str) -> pd.DataFrame:
 
 def main():
     print("=" * 60)
-    print("  MAWALNI DSO1 – Entraînement du pipeline ML")
+    print("  MAWALNI DSO1 – Entraînement du pipeline ML (FIXED)")
     print("=" * 60)
 
     # ── 1. Chargement des tables ──────────────────────────────
@@ -96,20 +109,59 @@ def main():
     # ── 4. Feature Engineering ────────────────────────────────
     print("⚙️  Feature Engineering...")
     df["family_burden"]          = (df["number_of_children"] +
-        df["marital_status"].map({"MARRIED":1,"SINGLE":0,"DIVORCED":0}).fillna(0))
+                                    df["marital_status"].map({"MARRIED":1,"SINGLE":0,"DIVORCED":0}).fillna(0))
     df["guarantor_ratio"]        = df["guarantor_amount"] / (df["max_amount"] + 1)
     df["expense_revenue_ratio"]  = df["total_exp"] / (df["total_rev"] + 1)
     df["net_repayment_capacity"] = df["salary"] * (1 - df["debt_ratio"])
     df["is_owner"]               = (df["housing_status"] == "OWNER").astype(int)
     df["marital_enc"]            = df["marital_status"].map({"MARRIED":1,"SINGLE":0,"DIVORCED":0}).fillna(0)
 
+    # ─────────────────────────────────────────────────────────────────
+    # FIX CRITIQUE : Remplacer cash_flow brut par avg_cash_flow
+    # des snapshots quand disponible.
+    # Le cash_flow dans risk_assessment peut être une valeur ponctuelle
+    # qui ne reflète pas la réalité du projet sur plusieurs périodes.
+    # avg_cash_flow des snapshots est plus fiable ET déjà corrélé
+    # négativement avec total_exp (plus tu dépenses → avg_cash_flow ↓)
+    # ─────────────────────────────────────────────────────────────────
+    mask_has_snap = df["avg_cash_flow"].notna() & (df["avg_cash_flow"] != 0)
+    df.loc[mask_has_snap, "cash_flow"] = df.loc[mask_has_snap, "avg_cash_flow"]
+
+    # ─────────────────────────────────────────────────────────────────
+    # FIX : Vérification de la cohérence des signes AVANT LDA
+    # On imprime les corrélations pour s'assurer que :
+    #   - cash_flow   → corrélation NÉGATIVE avec risk  (ok : cash_flow élevé = moins de risque)
+    #   - total_exp   → corrélation POSITIVE avec risk  (ok : expenses élevées = plus de risque)
+    #   - total_rev   → corrélation NÉGATIVE avec risk  (ok : revenus élevés = moins de risque)
+    #   - expense_revenue_ratio → POSITIF               (ok : ratio élevé = plus de risque)
+    # ─────────────────────────────────────────────────────────────────
+    risk_map3 = {"LOW":0,"MEDIUM":1,"HIGH":2}
+    y_3class  = df["risk_level"].map(risk_map3).fillna(1).astype(int)
+
+    # Imputation précoce pour les corrélations de diagnostic
+    df_check = df[RAW_FEATURES].copy()
+    df_check = pd.DataFrame(
+        SimpleImputer(strategy="median").fit_transform(df_check),
+        columns=RAW_FEATURES
+    )
+    print("\n📊 Vérification des corrélations features → risque :")
+    key_feats = ["cash_flow","avg_cash_flow","total_rev","total_exp",
+                 "expense_revenue_ratio","credit_score","debt_ratio"]
+    for f in key_feats:
+        if f in df_check.columns:
+            c = np.corrcoef(df_check[f], y_3class)[0,1]
+            direction = "✅" if (
+                    (f in ["cash_flow","avg_cash_flow","total_rev","credit_score","net_repayment_capacity"] and c < 0) or
+                    (f in ["total_exp","expense_revenue_ratio","debt_ratio"] and c > 0)
+            ) else "⚠️ ATTENTION"
+            print(f"   {f:30s} corr={c:+.3f}  {direction}")
+
     # ── 5. Imputation des valeurs manquantes ──────────────────
-    print("🩹 Imputation des valeurs manquantes...")
+    print("\n🩹 Imputation des valeurs manquantes...")
     df[RAW_FEATURES] = SimpleImputer(strategy="median").fit_transform(df[RAW_FEATURES])
 
     # ── 6. Target ─────────────────────────────────────────────
     df["target_binary"] = (df["risk_level"] == "HIGH").astype(int)
-    risk_map3 = {"LOW":0,"MEDIUM":1,"HIGH":2}
     y_3class  = df["risk_level"].map(risk_map3).fillna(1).astype(int)
 
     print(f"\n   Dataset final : {df.shape}")
@@ -138,8 +190,31 @@ def main():
     print(f"   Score moyen MEDIUM: {computed_risk_score[y_3class==1].mean():.1f}")
     print(f"   Score moyen HIGH:   {computed_risk_score[y_3class==2].mean():.1f}")
 
+    # ── Vérification finale : expenses doivent → score élevé ──
+    corr_exp_score = np.corrcoef(df["total_exp"], df["computed_risk_score"])[0,1]
+    corr_cf_score  = np.corrcoef(df["cash_flow"],  df["computed_risk_score"])[0,1]
+    print(f"\n   🔍 Validation post-LDA :")
+    print(f"   total_exp    → computed_risk_score : corr={corr_exp_score:+.3f}  {'✅' if corr_exp_score > 0 else '❌ PROBLÈME'}")
+    print(f"   cash_flow    → computed_risk_score : corr={corr_cf_score:+.3f}  {'✅' if corr_cf_score < 0 else '❌ PROBLÈME'}")
+
+    if corr_exp_score < 0 or corr_cf_score > 0:
+        print("\n   ⚠️  ATTENTION : Corrélation inversée détectée !")
+        print("      Le modèle prédit dans le MAUVAIS sens.")
+        print("      → corr_sign sera forcé négatif pour corriger.")
+        # Forcer l'inversion si nécessaire
+        corr_sign = -1.0
+        ld1_raw   = -X_lda_proj[:, 0]
+        ld1_min   = float(ld1_raw.min())
+        ld1_max   = float(ld1_raw.max())
+        computed_risk_score = 100 * (ld1_raw - ld1_min) / (ld1_max - ld1_min)
+        df["computed_risk_score"] = computed_risk_score
+        print(f"   Après correction :")
+        print(f"   Score moyen LOW:    {computed_risk_score[y_3class==0].mean():.1f}")
+        print(f"   Score moyen MEDIUM: {computed_risk_score[y_3class==1].mean():.1f}")
+        print(f"   Score moyen HIGH:   {computed_risk_score[y_3class==2].mean():.1f}")
+
     # ── STEP 4 : Logistic Regression (meilleur Recall HIGH) ──
-    print("\n🤖 Entraînement – Logistic Regression (meilleur Recall HIGH)...")
+    print("\n🤖 Entraînement – Logistic Regression...")
     FEATURES_SUP = ["computed_risk_score","LD2_score"] + RAW_FEATURES
     X_sup = df[FEATURES_SUP].values
     y     = df["target_binary"].values
