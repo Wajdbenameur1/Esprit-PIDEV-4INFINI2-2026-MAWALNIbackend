@@ -15,23 +15,17 @@ import java.util.Optional;
 @Repository
 public interface TransactionRiskAssessmentRepository extends JpaRepository<TransactionRiskAssessment, Long> {
 
-    // Trouver l'évaluation par transaction
     Optional<TransactionRiskAssessment> findByTransactionTransactionId(Long transactionId);
 
-    // Trouver les évaluations par niveau de risque
     List<TransactionRiskAssessment> findByRiskLevel(RiskLevel riskLevel);
 
-    // Trouver les transactions signalées
     List<TransactionRiskAssessment> findByIsFlaggedTrue();
 
-    // Trouver les évaluations avec un score supérieur à
     List<TransactionRiskAssessment> findByRiskScoreGreaterThan(BigDecimal score);
 
-    // Compter les transactions par niveau de risque
     @Query("SELECT COUNT(tra) FROM TransactionRiskAssessment tra WHERE tra.riskLevel = :riskLevel")
     Long countByRiskLevel(@Param("riskLevel") RiskLevel riskLevel);
 
-    // Trouver les transactions à risque élevé non traitées
     @Query("SELECT tra FROM TransactionRiskAssessment tra WHERE tra.riskLevel IN ('HIGH', 'CRITICAL') AND tra.isFlagged = true")
     List<TransactionRiskAssessment> findHighRiskFlaggedAssessments();
 
@@ -41,6 +35,5 @@ public interface TransactionRiskAssessmentRepository extends JpaRepository<Trans
             "LIMIT 30")
     List<TransactionRiskAssessment> findLast30ByCardId(@Param("cardId") Long cardId);
 
-    // DSO-C1 — dernier assessment d'une transaction donnée (pour règle HIGH/CRITICAL)
     Optional<TransactionRiskAssessment> findTopByTransactionOrderByAssessmentDateDesc(AccountTransaction transaction);
 }
