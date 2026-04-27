@@ -43,7 +43,7 @@ import java.util.List;
 public class RiskPredictionAIService {
 
     // ── URL FastAPI  (définie dans application.properties) ────────────
-    @Value("${dso1.api.url:http://localhost:8000}")
+    @Value("${dso1.api.url:http://localhost:8001}")
     private String dso1ApiUrl;
 
     private final WebClient.Builder           webClientBuilder;
@@ -67,7 +67,7 @@ public class RiskPredictionAIService {
                     .build();
 
             RiskPredictionDTO result = client.post()
-                    .uri("/api/dso1/predict")
+                    .uri("http://localhost:8001/api/dso1/predict")
                     .bodyValue(req)
                     .retrieve()
                     .bodyToMono(RiskPredictionDTO.class)

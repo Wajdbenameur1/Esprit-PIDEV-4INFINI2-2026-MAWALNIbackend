@@ -19,6 +19,9 @@ from pydantic import BaseModel
 import numpy as np
 import pickle
 from pathlib import Path
+import uvicorn
+
+
 
 # ─── Application ─────────────────────────────────────────────
 app = FastAPI(
@@ -172,3 +175,10 @@ def predict_risk(features: ProjectFeatures):
         probability_low_med = round(prob_low_med, 4),
         is_high_risk        = is_high_risk,
     )
+# (garde tout ton code EXACTEMENT comme il est au-dessus)
+
+import uvicorn
+
+if __name__ == "__main__":
+    uvicorn.run("main:app", host="127.0.0.1", port=8001, reload=True)
+

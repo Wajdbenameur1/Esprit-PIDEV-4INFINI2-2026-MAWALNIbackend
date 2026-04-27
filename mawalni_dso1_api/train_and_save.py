@@ -179,7 +179,7 @@ def main():
         print(f"   {f.name}  ({f.stat().st_size} bytes)")
 
     print("\n🚀 Lance l'API avec :")
-    print("   uvicorn main:app --reload --port 8000")
+    print("   uvicorn main:app --reload --port 8001")
 
 
 if __name__ == "__main__":
