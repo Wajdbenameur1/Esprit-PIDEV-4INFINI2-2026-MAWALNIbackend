@@ -1,0 +1,27 @@
+{
+  "features": [
+    "salary",
+    "avg_cash_flow",
+    "min_cash_flow",
+    "max_cash_flow",
+    "cash_flow_stability",
+    "avg_debt_ratio",
+    "loan_amount",
+    "loan_to_salary_ratio",
+    "loan_to_annual_salary",
+    "dscr_approx",
+    "family_burden",
+    "guarantor_ratio",
+    "duration_months",
+    "is_owner",
+    "is_married"
+  ],
+  "classes": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4"
+  ],
+  "model_type": "XGBoost"
+}
