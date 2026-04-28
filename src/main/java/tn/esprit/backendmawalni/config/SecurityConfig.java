@@ -96,6 +96,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/users/**").authenticated()
                         .requestMatchers("/api/card-accounts/**").authenticated()
                         .requestMatchers("/api/supplier-cards/**").authenticated()
+                        .requestMatchers("/api/bo2/**").authenticated()
                         .requestMatchers("/api/fraud/**", "/ws-fraud/**").permitAll()
                         .requestMatchers("/api/transactions/**").authenticated()
                         .requestMatchers("/api/credit-packs/**").authenticated()
