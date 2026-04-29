@@ -26,7 +26,7 @@ public class CreditScoringService {
 
     private final RestTemplate restTemplate = new RestTemplate();
 
-    private static final String ML_URL = "http://localhost:8000/credit-score";
+    private static final String ML_URL = "http://localhost:8003/credit-score";
 
     public CreditScoringResponseDTO calculateScore(CreditScoringRequestDTO request) {
         return restTemplate.postForObject(
@@ -40,6 +40,46 @@ public class CreditScoringService {
     public CreditScoringResponseDTO calculateScoreByUserId(Long userId) {
         CreditScoringRequestDTO request = buildRequestFromDatabase(userId);
 
+        System.out.println("========== SCORING REQUEST DEBUG ==========");
+        System.out.println("userId = " + userId);
+        System.out.println("salary = " + request.getSalary());
+        System.out.println("email_verified = " + request.getEmail_verified());
+        System.out.println("bank_verified = " + request.getBank_verified());
+        System.out.println("id_verified = " + request.getId_verified());
+        System.out.println("payslip_verified = " + request.getPayslip_verified());
+        System.out.println("is_owner = " + request.getIs_owner());
+        System.out.println("is_married = " + request.getIs_married());
+        System.out.println("number_of_children = " + request.getNumber_of_children());
+        System.out.println("is_active = " + request.getIs_active());
+        System.out.println("total_loans = " + request.getTotal_loans());
+        System.out.println("loan_approval_rate = " + request.getLoan_approval_rate());
+        System.out.println("loan_rejection_rate = " + request.getLoan_rejection_rate());
+        System.out.println("avg_loan_amount = " + request.getAvg_loan_amount());
+        System.out.println("avg_interest_rate = " + request.getAvg_interest_rate());
+        System.out.println("avg_duration = " + request.getAvg_duration());
+        System.out.println("has_insurance = " + request.getHas_insurance());
+        System.out.println("total_repayments = " + request.getTotal_repayments());
+        System.out.println("late_payment_rate = " + request.getLate_payment_rate());
+        System.out.println("payment_reliability = " + request.getPayment_reliability());
+        System.out.println("total_paid_amount = " + request.getTotal_paid_amount());
+        System.out.println("avg_payment_amount = " + request.getAvg_payment_amount());
+        System.out.println("total_penalties = " + request.getTotal_penalties());
+        System.out.println("months_with_penalty = " + request.getMonths_with_penalty());
+        System.out.println("avg_risk_score = " + request.getAvg_risk_score());
+        System.out.println("avg_debt_ratio = " + request.getAvg_debt_ratio());
+        System.out.println("avg_cash_flow = " + request.getAvg_cash_flow());
+        System.out.println("avg_location_risk = " + request.getAvg_location_risk());
+        System.out.println("avg_sector_risk = " + request.getAvg_sector_risk());
+        System.out.println("high_risk_count = " + request.getHigh_risk_count());
+        System.out.println("low_risk_count = " + request.getLow_risk_count());
+        System.out.println("approved_reco = " + request.getApproved_reco());
+        System.out.println("nb_assessments = " + request.getNb_assessments());
+        System.out.println("avg_revenue = " + request.getAvg_revenue());
+        System.out.println("avg_cash_flow_fin = " + request.getAvg_cash_flow_fin());
+        System.out.println("avg_debt_ratio_fin = " + request.getAvg_debt_ratio_fin());
+        System.out.println("pct_positive_cf = " + request.getPct_positive_cf());
+        System.out.println("===========================================");
+
         CreditScoringResponseDTO response = restTemplate.postForObject(
                 ML_URL,
                 request,
@@ -49,6 +89,14 @@ public class CreditScoringService {
         if (response == null) {
             throw new RuntimeException("ML service did not return a response");
         }
+
+        System.out.println("========== SCORING RESPONSE DEBUG ==========");
+        System.out.println("probabilitySolvency = " + response.getProbabilitySolvency());
+        System.out.println("bankingScore = " + response.getBankingScore());
+        System.out.println("category = " + response.getCategory());
+        System.out.println("decision = " + response.getDecision());
+        System.out.println("note = " + response.getNote());
+        System.out.println("============================================");
 
         saveOrUpdateCreditScore(userId, response.getBankingScore());
 
