@@ -80,6 +80,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/client/payment/callback/**").permitAll()
                         .requestMatchers("/api/payment/paymee/webhook").permitAll()
                         .requestMatchers("/ws/**").permitAll()
+                        .requestMatchers("/api/credit-scoring/**").permitAll()
 
                         // ── Face ID — photo de référence publique ─────────
                         // face-api.js charge l'image sans JWT via faceapi.fetchImage()
