@@ -91,6 +91,8 @@ public class Notification {
         // ── General ────────────────────────────────────────────────────────
         INFO,
         WARNING,
-        SYSTEM
-    }
+        SYSTEM,
+        CHAT
+
+        }
 }

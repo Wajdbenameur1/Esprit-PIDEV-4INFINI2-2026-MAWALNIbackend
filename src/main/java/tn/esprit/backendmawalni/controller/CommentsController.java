@@ -10,6 +10,7 @@ import tn.esprit.backendmawalni.entities.Comments;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.service.CommentsService;
+import tn.esprit.backendmawalni.dto.SuggestionResponse;
 
 import java.util.List;
 
@@ -60,6 +61,14 @@ public class CommentsController {
     public ResponseEntity<Comments> updateComment(@PathVariable Long id, @RequestBody Comments comment) {
         Comments updated = commentsService.updateComment(id, comment);
         return ResponseEntity.ok(updated);
+    }
+
+
+    @GetMapping("/suggest")
+    public ResponseEntity<List<SuggestionResponse>> suggest(
+            @RequestParam String text,
+            @RequestParam(defaultValue = "3") int topK) {
+        return ResponseEntity.ok(commentsService.getSimilarComments(text, topK));
     }
 
 
