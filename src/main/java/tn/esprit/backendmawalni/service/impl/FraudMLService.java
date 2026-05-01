@@ -16,7 +16,7 @@ public class FraudMLService {
     private final RestTemplate restTemplate;
     private final AccountTransactionRepository transactionRepo;
 
-    private static final String ML_API_URL = "http://localhost:8000/predict";
+    private static final String ML_API_URL = "http://localhost:5050/predict";
 
     public FraudMLResponseDTO predict(AccountTransaction tx) {
         try {
