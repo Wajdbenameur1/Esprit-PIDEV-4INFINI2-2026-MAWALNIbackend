@@ -213,11 +213,15 @@ public class BlockedAccountService {
             ba.setPenaltyRate(0.0);
 
             if (ba.getStatus() == BlockedAccountStatus.ACTIVE) {
-                Double currentTmm = tmmService.getCurrentTmm();
-                Double appliedRate = calculateInterestRateFromTmm(currentTmm);
-
-                ba.setBaseTmm(currentTmm);
-                ba.setInterestRate(appliedRate);
+                try {
+                    Double currentTmm = tmmService.getCurrentTmm();
+                    ba.setBaseTmm(currentTmm);
+                    ba.setInterestRate(calculateInterestRateFromTmm(currentTmm));
+                } catch (Exception e) {
+                    System.out.println("[BlockedAccount] TMM unavailable, using fallback 7.97%");
+                    ba.setBaseTmm(7.97);
+                    ba.setInterestRate(calculateInterestRateFromTmm(7.97));
+                }
             } else {
                 ba.setBaseTmm(null);
                 ba.setInterestRate(null);
@@ -228,11 +232,15 @@ public class BlockedAccountService {
             ba.setPenaltyRate(LONG_TERM_PENALTY_RATE);
 
             if (ba.getStatus() == BlockedAccountStatus.ACTIVE) {
-                Double currentTmm = tmmService.getCurrentTmm();
-                Double appliedRate = calculateInterestRateFromTmm(currentTmm);
-
-                ba.setBaseTmm(currentTmm);
-                ba.setInterestRate(appliedRate);
+                try {
+                    Double currentTmm = tmmService.getCurrentTmm();
+                    ba.setBaseTmm(currentTmm);
+                    ba.setInterestRate(calculateInterestRateFromTmm(currentTmm));
+                } catch (Exception e) {
+                    System.out.println("[BlockedAccount] TMM unavailable, using fallback 7.97%");
+                    ba.setBaseTmm(7.97);
+                    ba.setInterestRate(calculateInterestRateFromTmm(7.97));
+                }
             } else {
                 ba.setInterestRate(null);
                 ba.setBaseTmm(null);
@@ -406,7 +414,13 @@ public class BlockedAccountService {
                     throw new IllegalStateException("Duration is required before activation");
                 }
 
-                Double currentTmm = tmmService.getCurrentTmm();
+                Double currentTmm;
+                try {
+                    currentTmm = tmmService.getCurrentTmm();
+                } catch (Exception e) {
+                    System.out.println("[BlockedAccount] TMM unavailable in updateStatus, using fallback 7.97%");
+                    currentTmm = 7.97;
+                }
                 System.out.println("CURRENT TMM = " + currentTmm);
 
                 Double appliedRate = calculateInterestRateFromTmm(currentTmm);

@@ -71,7 +71,9 @@ public class TmmService {
             return cachedTmm;
         }
 
-        throw new RuntimeException("Impossible de récupérer le TMM depuis la source officielle.", lastError);
+        // Fallback : valeur par défaut si le site BCT est inaccessible
+        System.out.println("TMM unavailable — using default fallback value 7.97%");
+        return 7.97;
     }
 
     private String fetchHtml() throws IOException, InterruptedException {
