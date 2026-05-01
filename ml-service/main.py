@@ -251,3 +251,40 @@ def insurance_pricing(req: InsuranceRequest):
 @app.get("/health")
 def health():
     return {"status": "ok", "models": ["bo3_xgboost", "bo4_gradient_boosting"]}
+
+
+# ── Comment Suggestion ────────────────────────────────────────────────────────
+
+class SuggestionRequest(BaseModel):
+    text: str
+    top_k: int = 3
+
+
+COMMENT_TEMPLATES = [
+    "This article provides great insights on {topic}.",
+    "Very informative! I learned a lot about {topic}.",
+    "Thanks for sharing this perspective on {topic}.",
+    "I agree with the points made about {topic}.",
+    "Could you elaborate more on {topic}?",
+    "This is a helpful overview of {topic}.",
+    "Interesting take on {topic}, worth reading.",
+    "I found the section on {topic} particularly useful.",
+    "Great explanation of {topic} for beginners.",
+    "This changed my understanding of {topic}.",
+]
+
+
+@app.post("/api/comments/suggest")
+def suggest_comments(req: SuggestionRequest):
+    text = req.text.strip()
+    top_k = max(1, min(req.top_k, 5))
+
+    # Extract a short topic hint from the input text (first 3 words)
+    words = text.split()
+    topic = " ".join(words[:3]) if words else "this topic"
+
+    suggestions = []
+    for template in COMMENT_TEMPLATES[:top_k]:
+        suggestions.append(template.format(topic=topic))
+
+    return {"suggestions": suggestions}

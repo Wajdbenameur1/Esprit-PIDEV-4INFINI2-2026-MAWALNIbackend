@@ -80,6 +80,11 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/client/payment/callback/**").permitAll()
                         .requestMatchers("/api/payment/paymee/webhook").permitAll()
                         .requestMatchers("/ws/**").permitAll()
+                        .requestMatchers("/api/chat/upload").authenticated()
+                        .requestMatchers("/api/chat/send-media").authenticated()
+                        .requestMatchers("/api/chat/**").authenticated()
+
+                        .requestMatchers("/api/credit-scoring/**").permitAll()
 
                         // ── Face ID — photo de référence publique ─────────
                         // face-api.js charge l'image sans JWT via faceapi.fetchImage()
@@ -96,6 +101,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/users/**").authenticated()
                         .requestMatchers("/api/card-accounts/**").authenticated()
                         .requestMatchers("/api/supplier-cards/**").authenticated()
+                        .requestMatchers("/api/bo2/**").authenticated()
                         .requestMatchers("/api/fraud/**", "/ws-fraud/**").permitAll()
                         .requestMatchers("/api/transactions/**").authenticated()
                         .requestMatchers("/api/account-transactions/**").authenticated()
@@ -175,4 +181,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                 .addResourceLocations("file:uploads/")
                 .setCachePeriod(3600);
     }
+
+
+
 }

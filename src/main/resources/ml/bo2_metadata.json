@@ -1,0 +1,57 @@
+{
+  "cluster_features": [
+    "salary",
+    "avg_cash_flow",
+    "min_cash_flow",
+    "max_cash_flow",
+    "cash_flow_stability",
+    "avg_debt_ratio",
+    "loan_amount",
+    "loan_to_salary_ratio",
+    "dscr_approx",
+    "family_burden",
+    "guarantor_ratio",
+    "duration_months"
+  ],
+  "top_global_items": [
+    914,
+    536,
+    99,
+    329,
+    638
+  ],
+  "top_by_cluster": {
+    "0": [
+      47,
+      65,
+      462,
+      15,
+      96
+    ],
+    "1": [
+      536,
+      247,
+      342,
+      488,
+      566
+    ],
+    "2": [
+      48,
+      164,
+      218,
+      265,
+      329
+    ],
+    "3": [
+      99,
+      189,
+      191,
+      203,
+      604
+    ]
+  },
+  "n_users": 265,
+  "n_services": 631,
+  "k_clusters": 4,
+  "top_n_recs": 5
+}

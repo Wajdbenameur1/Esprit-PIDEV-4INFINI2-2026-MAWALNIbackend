@@ -1117,4 +1117,35 @@ public class EmailService {
             </body></html>
         """.formatted(userName, roleLabel, email, password, loginUrl);
     }
+
+
+
+
+    @Async
+    public void sendCommentDeletedEmail(String toEmail, String userName,
+                                        String blogTitle, String reason) {
+        String html = """
+        <body style="font-family:Arial,sans-serif;background:#f4f6f9;padding:40px;">
+          <div style="max-width:600px;margin:auto;background:#fff;border-radius:12px;overflow:hidden;">
+            <div style="background:linear-gradient(135deg,#f5365c,#f56036);padding:30px;text-align:center;">
+              <h1 style="color:#fff;margin:0;">Mawalni</h1>
+            </div>
+            <div style="padding:40px;">
+              <h2 style="color:#2d3748;">Bonjour, %s!</h2>
+              <p style="color:#718096;">Votre commentaire sur le blog <strong>"%s"</strong> a été supprimé.</p>
+              <div style="background:#fff5f5;border-left:4px solid #fc8181;padding:14px;border-radius:6px;">
+                <strong style="color:#c53030;">Raison : %s</strong>
+              </div>
+              <p style="color:#718096;margin-top:20px;">Merci de respecter les règles de la communauté MAWALNI.</p>
+            </div>
+          </div>
+        </body>
+    """.formatted(userName, blogTitle, reason);
+        sendHtmlEmail(toEmail, "Votre commentaire a été supprimé - MAWALNI", html);
+    }
+
+
+
+
+
 }

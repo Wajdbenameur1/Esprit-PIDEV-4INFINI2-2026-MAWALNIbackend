@@ -19,14 +19,20 @@ public class DatabaseMigrationConfig {
 
     @PostConstruct
     public void migrate() {
+        // ── notification.type ─────────────────────────────────────────────────
         try {
-            // Widen notification.type column to accept new enum string values
-            // (Hibernate won't alter an existing column's length automatically)
             jdbc.execute("ALTER TABLE notification MODIFY COLUMN type VARCHAR(60) NOT NULL");
             log.info("[Migration] notification.type column widened to VARCHAR(60)");
         } catch (Exception e) {
-            // Already correct size or column doesn't exist yet — safe to ignore
             log.debug("[Migration] notification.type alter skipped: {}", e.getMessage());
+        }
+
+        // ── chat_message.content → LONGTEXT (pour stocker base64 médias) ──────
+        try {
+            jdbc.execute("ALTER TABLE chat_message MODIFY COLUMN content LONGTEXT NOT NULL");
+            log.info("[Migration] chat_message.content widened to LONGTEXT");
+        } catch (Exception e) {
+            log.debug("[Migration] chat_message.content alter skipped: {}", e.getMessage());
         }
     }
 }

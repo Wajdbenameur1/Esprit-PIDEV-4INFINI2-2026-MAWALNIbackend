@@ -31,11 +31,51 @@ public class SignatureExtractionService {
      * Tries ml-service OpenCV as enhancement if available.
      */
     public byte[] extractSignature(String imagePath) {
-        // Always use Java Otsu first — reliable, no external dependency
-        byte[] result = javaFallback(imagePath);
-        if (result != null && result.length > 0) return result;
-        // Last resort: try ml-service
-        try { return callMlService(imagePath); } catch (Exception e) { return new byte[0]; }
+        // Normalize path
+        String path = imagePath.startsWith("/") ? imagePath.substring(1) : imagePath;
+        java.io.File file = Paths.get(path).toFile();
+
+        if (!file.exists()) {
+            log.warn("[SignatureExtraction] File not found: {}", path);
+            return new byte[0];
+        }
+
+        // Step 1: Try Otsu extraction for clean transparent PNG
+        byte[] extracted = javaFallback(imagePath);
+        if (extracted != null && extracted.length > 500) {
+            // Verify the extracted image has visible pixels
+            if (hasVisiblePixels(extracted)) {
+                return extracted;
+            }
+        }
+
+        // Step 2: Raw image fallback — always works, shows original photo
+        try {
+            log.info("[SignatureExtraction] Using raw image for: {}", path);
+            return Files.readAllBytes(file.toPath());
+        } catch (Exception e) {
+            log.error("[SignatureExtraction] Raw fallback failed: {}", e.getMessage());
+            return new byte[0];
+        }
+    }
+
+    /** Check if a PNG has any non-transparent pixels */
+    private boolean hasVisiblePixels(byte[] pngBytes) {
+        try {
+            java.io.ByteArrayInputStream bais = new java.io.ByteArrayInputStream(pngBytes);
+            java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(bais);
+            if (img == null) return false;
+            int w = img.getWidth(), h = img.getHeight();
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int alpha = (img.getRGB(x, y) >> 24) & 0xFF;
+                    if (alpha > 30) return true;
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ── Call Python /extract-signature ────────────────────────────────────────
@@ -145,12 +185,20 @@ public class SignatureExtractionService {
             }
 
             // ── Step 6: Crop to bounding box of ink ───────────────────────────
-            result = cropToBoundingBox(result);
+            java.awt.image.BufferedImage cropped = cropToBoundingBox(result);
+            // If crop produced nothing meaningful, use the full processed image
+            if (cropped.getWidth() < 5 || cropped.getHeight() < 5) {
+                cropped = result;
+            }
 
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            javax.imageio.ImageIO.write(result, "PNG", baos);
-            return baos.toByteArray();
-
+            javax.imageio.ImageIO.write(cropped, "PNG", baos);
+            byte[] bytes = baos.toByteArray();
+            // If result is empty, return raw file bytes as last resort
+            if (bytes.length < 100) {
+                return Files.readAllBytes(file.toPath());
+            }
+            return bytes;
         } catch (Exception e) {
             log.error("[SignatureExtraction] failed: {}", e.getMessage());
             return new byte[0];
