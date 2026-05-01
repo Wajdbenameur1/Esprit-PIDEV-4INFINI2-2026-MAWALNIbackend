@@ -19,20 +19,20 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
  *    - /user/{userId}/queue/notifications  → message privé par user
  *
  *  Le frontend Angular s'abonne à :
- *    /user/queue/notifications
+ *    /user/queue/notificationsz
  *  Spring résout automatiquement l'userId depuis le Principal JWT.
  */
 @Configuration
 @EnableWebSocketMessageBroker
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
+    // 50 MB — pour supporter les médias base64 (images, audio, PDF)
+    private static final int MAX_MSG_SIZE = 50 * 1024 * 1024;
+
     @Override
     public void configureMessageBroker(MessageBrokerRegistry config) {
-        // Broker en mémoire pour les destinations /topic et /queue
         config.enableSimpleBroker("/topic", "/queue");
-        // Préfixe pour les messages envoyés par le client vers le serveur
         config.setApplicationDestinationPrefixes("/app");
-        // Préfixe utilisé par convertAndSendToUser()
         config.setUserDestinationPrefix("/user");
     }
 
@@ -41,7 +41,20 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry
                 .addEndpoint("/ws")
                 .setAllowedOriginPatterns("http://localhost:4200", "http://localhost:*")
-                // SockJS = fallback HTTP long-polling si le navigateur ne supporte pas WS
-                .withSockJS();
+                .withSockJS()
+                .setMessageCodec(null)
+                .setHttpMessageCacheSize(1000)
+                .setStreamBytesLimit(MAX_MSG_SIZE)
+                .setHttpMessageCacheSize(1000)
+                .setDisconnectDelay(30 * 1000);
+    }
+
+    @Override
+    public void configureWebSocketTransport(
+            org.springframework.web.socket.config.annotation.WebSocketTransportRegistration registration) {
+        registration
+                .setMessageSizeLimit(MAX_MSG_SIZE)
+                .setSendBufferSizeLimit(MAX_MSG_SIZE)
+                .setSendTimeLimit(60 * 1000);
     }
 }

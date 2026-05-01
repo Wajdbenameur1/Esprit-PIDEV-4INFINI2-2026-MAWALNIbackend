@@ -20,7 +20,7 @@ public class ChatMessage {
     @JoinColumn(name = "receiver_id")
     private User receiver;
 
-    @Column(nullable = false, length = 2000)
+    @Column(nullable = false, columnDefinition = "LONGTEXT")
     private String content;
 
     private LocalDateTime sentAt;

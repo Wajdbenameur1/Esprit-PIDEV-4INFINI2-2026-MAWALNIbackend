@@ -76,9 +76,6 @@ public class CommentsService {
         Comments comment = getCommentById(id);
         comment.setContent(commentDetails.getContent());
         comment.setSentimentScore(commentDetails.getSentimentScore());
-        comment.setBlog(commentDetails.getBlog());
-        comment.setUser(commentDetails.getUser());
-        comment.setFinancialInsight(commentDetails.getFinancialInsight());
         return commentsRepository.save(comment);
     }
 

@@ -4,10 +4,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.backendmawalni.dto.BlogDTO;
 import tn.esprit.backendmawalni.entities.Blog;
 import tn.esprit.backendmawalni.service.BlogService;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/blogs")
@@ -17,25 +19,27 @@ public class BlogController {
     private final BlogService blogService;
 
     @GetMapping
-    public List<Blog> getAllBlogs() {
-        return blogService.getAllBlogs();
+    public List<BlogDTO> getAllBlogs() {
+        return blogService.getAllBlogs().stream()
+                .map(BlogDTO::from)
+                .collect(Collectors.toList());
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Blog> getBlog(@PathVariable Long id) {
-        return ResponseEntity.ok(blogService.getBlogById(id));
+    public ResponseEntity<BlogDTO> getBlog(@PathVariable Long id) {
+        return ResponseEntity.ok(BlogDTO.from(blogService.getBlogById(id)));
     }
 
     @PostMapping
-    public ResponseEntity<Blog> addBlog(@RequestBody Blog blog) {
+    public ResponseEntity<BlogDTO> addBlog(@RequestBody Blog blog) {
         Blog created = blogService.createBlog(blog);
-        return new ResponseEntity<>(created, HttpStatus.CREATED);
+        return new ResponseEntity<>(BlogDTO.from(created), HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Blog> updateBlog(@PathVariable Long id, @RequestBody Blog blog) {
+    public ResponseEntity<BlogDTO> updateBlog(@PathVariable Long id, @RequestBody Blog blog) {
         Blog updated = blogService.updateBlog(id, blog);
-        return ResponseEntity.ok(updated);
+        return ResponseEntity.ok(BlogDTO.from(updated));
     }
 
     @DeleteMapping("/{id}")
@@ -45,13 +49,13 @@ public class BlogController {
     }
 
     @PostMapping("/{id}/like")
-    public ResponseEntity<Blog> likeBlog(@PathVariable Long id) {
-        return ResponseEntity.ok(blogService.likeBlog(id));
+    public ResponseEntity<BlogDTO> likeBlog(@PathVariable Long id) {
+        return ResponseEntity.ok(BlogDTO.from(blogService.likeBlog(id)));
     }
 
     @PostMapping("/{id}/dislike")
-    public ResponseEntity<Blog> dislikeBlog(@PathVariable Long id) {
-        return ResponseEntity.ok(blogService.dislikeBlog(id));
+    public ResponseEntity<BlogDTO> dislikeBlog(@PathVariable Long id) {
+        return ResponseEntity.ok(BlogDTO.from(blogService.dislikeBlog(id)));
     }
 
 }

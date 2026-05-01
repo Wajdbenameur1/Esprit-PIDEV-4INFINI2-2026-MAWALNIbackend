@@ -1,6 +1,7 @@
 package tn.esprit.backendmawalni.service;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,7 @@ import tn.esprit.backendmawalni.repository.UserRepository;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChatService {
@@ -33,28 +35,32 @@ public class ChatService {
         msg.setReceiver(receiver);
         msg.setContent(content);
         ChatMessage saved = chatRepo.save(msg);
+        log.info("[Chat] Saved id={} sender={} receiver={} len={}", saved.getId(), senderId, receiverId, content.length());
 
         ChatMessageDTO dto = toDTO(saved);
 
         // ── Envoyer en temps réel au destinataire via WebSocket ──────────
-        // Même pattern que NotificationService : on utilise l'EMAIL
-        messagingTemplate.convertAndSendToUser(
-                receiver.getEmail(),
-                "/queue/chat",
-                dto
-        );
+        messagingTemplate.convertAndSendToUser(receiver.getEmail(), "/queue/chat", dto);
 
-        // ── Notifier le destinataire via la cloche (rouge) ───────────────
-        notificationService.send(
-                receiverId,
-                NotificationType.INFO,
+        // ── Notifier via la cloche ────────────────────────────────────────
+        String notifPreview;
+        if (content.startsWith("MEDIA:")) {
+            String[] parts = content.split("\\|", 3);
+            String type = parts.length > 0 ? parts[0].replace("MEDIA:", "") : "fichier";
+            String name = parts.length > 1 ? parts[1] : "fichier";
+            notifPreview = switch (type) {
+                case "image" -> "🖼️ " + name;
+                case "audio" -> "🎤 Message vocal";
+                case "pdf"   -> "📄 " + name;
+                default      -> "📎 " + name;
+            };
+        } else {
+            notifPreview = content.length() > 80 ? content.substring(0, 80) + "..." : content;
+        }
+
+        notificationService.send(receiverId, NotificationType.INFO,
                 "💬 New message from " + sender.getName(),
-                content.length() > 80 ? content.substring(0, 80) + "..." : content,
-                "/client/chat",
-                senderId,   // ← entityId = ID du sender (client)
-                "CHAT"
-        );
-
+                notifPreview, "/client/chat", senderId, "CHAT");
 
         return dto;
     }
