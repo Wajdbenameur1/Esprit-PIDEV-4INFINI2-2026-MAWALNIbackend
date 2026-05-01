@@ -2,17 +2,18 @@ package tn.esprit.backendmawalni.service.impl;
 
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.backendmawalni.dto.FraudAlertDTO;
+import tn.esprit.backendmawalni.dto.FraudMLResponseDTO;
 import tn.esprit.backendmawalni.dto.FraudScoreDTO;
 import tn.esprit.backendmawalni.entities.AccountTransaction;
 import tn.esprit.backendmawalni.entities.enums.CardStatus;
-import tn.esprit.backendmawalni.entities.enums.RiskLevel;
 import tn.esprit.backendmawalni.repository.AccountTransactionRepository;
 import tn.esprit.backendmawalni.repository.TransactionRiskAssessmentRepository;
 import tn.esprit.backendmawalni.service.IFraudScoreService;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,95 +26,117 @@ public class FraudScoreServiceImpl implements IFraudScoreService {
 
     private final AccountTransactionRepository transactionRepo;
     private final TransactionRiskAssessmentRepository riskRepo;
+    private final FraudMLService fraudMLService;
+    private final SimpMessagingTemplate messagingTemplate;
 
+    // ── Score une seule transaction par ID ────────────────────────
     @Override
+    @Transactional(readOnly = true)
     public FraudScoreDTO scoreTransaction(Long transactionId) {
         AccountTransaction tx = transactionRepo.findById(transactionId)
                 .orElseThrow(() -> new EntityNotFoundException("Transaction not found: " + transactionId));
-        return computeScore(tx);
+        return buildDTO(tx);
     }
 
+    // ── Score toutes les transactions d'une carte ─────────────────
     @Override
+    @Transactional(readOnly = true)
     public List<FraudScoreDTO> scoreAllByCard(Long cardId) {
         return transactionRepo.findBySupplierCardSupplierCardId(cardId)
                 .stream()
-                .map(this::computeScore)
+                .map(this::buildDTO)
                 .sorted(Comparator.comparingInt(FraudScoreDTO::getFraudScore).reversed())
                 .collect(Collectors.toList());
     }
 
+    // ── Toutes les transactions avec score >= 40 ──────────────────
     @Override
+    @Transactional(readOnly = true)
     public List<FraudScoreDTO> getHighRiskTransactions() {
         return transactionRepo.findAll()
                 .stream()
-                .map(this::computeScore)
+                .map(this::buildDTO)
                 .filter(dto -> dto.getFraudScore() >= 40)
                 .sorted(Comparator.comparingInt(FraudScoreDTO::getFraudScore).reversed())
                 .collect(Collectors.toList());
     }
 
-    private FraudScoreDTO computeScore(AccountTransaction tx) {
-        int[] score = {0};
-        List<String> rules = new ArrayList<>();
+    // ── Logique centrale : appel ML uniquement ────────────────────
+    private FraudScoreDTO buildDTO(AccountTransaction tx) {
 
-        // Règle 1 — montant anormal (> 3x la moyenne de la carte)
-        transactionRepo.avgAmountByCardId(tx.getSupplierCard().getSupplierCardId())
-                .ifPresent(avg -> {
-                    if (avg.compareTo(BigDecimal.ZERO) > 0) {
-                        BigDecimal threshold = avg.multiply(new BigDecimal("3"));
-                        if (tx.getAmount().compareTo(threshold) > 0) {
-                            score[0] += 30;
-                            rules.add("Montant anormal (+"
-                                    + tx.getAmount().subtract(avg).setScale(0, RoundingMode.HALF_UP)
-                                    + " DT vs moyenne)");
-                        }
-                    }
-                });
+        // Appel FastAPI → RandomForest entraîné sur le dataset réel
+        FraudMLResponseDTO ml = fraudMLService.predict(tx);
 
-        // Règle 2 — transaction nocturne (23h–6h)
-        int hour = tx.getTransactionDate().getHour();
-        if (hour >= 23 || hour < 6) {
-            score[0] += 20;
-            rules.add("Heure nocturne (" + hour + "h)");
-        }
+        int fraudScore = ml.getFraudScore();
+        String label   = ml.getLabel();
 
-        // Règle 3 — CardStatus : BLOCKED ou EXPIRED
+        // Explication lisible des features envoyées au modèle
+        List<String> details = buildExplanation(tx, ml);
+
         CardStatus cardStatus = tx.getSupplierCard().getStatus();
-        if (cardStatus == CardStatus.BLOCKED || cardStatus == CardStatus.EXPIRED) {
-            score[0] += 25;
-            rules.add("Carte " + cardStatus.name());
-        }
 
-        // Règle 4 — RiskLevel : HIGH uniquement (pas de CRITICAL dans l'enum)
-        riskRepo.findTopByTransactionOrderByAssessmentDateDesc(tx)
-                .ifPresent(risk -> {
-                    if (risk.getRiskLevel() == RiskLevel.HIGH) {
-                        score[0] += 15;
-                        rules.add("Risk level existant : HIGH");
-                    }
-                });
-
-        // Règle 5 — vélocité : 3+ tx en moins d'1h sur la même carte
-        LocalDateTime oneHourAgo = tx.getTransactionDate().minusHours(1);
-        long recentCount = transactionRepo.countByCardIdAndDateAfter(
-                tx.getSupplierCard().getSupplierCardId(), oneHourAgo);
-        if (recentCount >= 3) {
-            score[0] += 10;
-            rules.add("Vélocité élevée : " + recentCount + " transactions en 1h");
-        }
-
-        int finalScore = Math.min(score[0], 100);
-        String label = finalScore >= 70 ? "FRAUD" : finalScore >= 40 ? "SUSPICIOUS" : "NORMAL";
-
-        return FraudScoreDTO.builder()
+        FraudScoreDTO result = FraudScoreDTO.builder()
                 .transactionId(tx.getTransactionId())
                 .amount(tx.getAmount())
-                .fraudScore(finalScore)
+                .fraudScore(fraudScore)
                 .fraudLabel(label)
-                .triggeredRules(rules)
+                .triggeredRules(details)
                 .transactionDate(tx.getTransactionDate())
                 .cardStatus(cardStatus != null ? cardStatus.name() : "UNKNOWN")
                 .cardId(tx.getSupplierCard().getSupplierCardId())
                 .build();
+
+        // Push WebSocket si le modèle détecte un risque
+        if (fraudScore >= 40) {
+            messagingTemplate.convertAndSend("/topic/fraud-alerts",
+                    new FraudAlertDTO(
+                            tx.getTransactionId(),
+                            tx.getAmount(),
+                            fraudScore,
+                            label,
+                            details,
+                            LocalDateTime.now(),
+                            tx.getSupplierCard().getSupplierCardId()
+                    )
+            );
+        }
+
+        return result;
+    }
+
+    // ── Génère l'explication des features utilisées par le modèle ─
+    private List<String> buildExplanation(AccountTransaction tx, FraudMLResponseDTO ml) {
+        List<String> details = new ArrayList<>();
+
+        // Probabilité brute du modèle
+        details.add(String.format("Probabilité fraude ML : %.1f%%",
+                ml.getFraudProbability() * 100));
+
+        // Heure de la transaction
+        int hour = tx.getTransactionDate().getHour();
+        boolean isNight = hour >= 23 || hour < 6;
+        details.add("Heure transaction : " + hour + "h" + (isNight ? " (nocturne)" : ""));
+
+        // Statut carte
+        CardStatus status = tx.getSupplierCard().getStatus();
+        if (status != null) {
+            details.add("Statut carte : " + status.name());
+        }
+
+        // Ratio montant / moyenne
+        transactionRepo.avgAmountByCardId(tx.getSupplierCard().getSupplierCardId())
+                .ifPresent(avg -> {
+                    if (avg.compareTo(java.math.BigDecimal.ZERO) > 0) {
+                        double ratio = tx.getAmount().doubleValue() / avg.doubleValue();
+                        details.add(String.format("Ratio montant/moyenne : %.2fx", ratio));
+                    }
+                });
+
+        // Risk assessment si présent
+        if (tx.getRiskAssessment() != null && tx.getRiskAssessment().getRiskLevel() != null) {
+            details.add("Risk assessment : " + tx.getRiskAssessment().getRiskLevel().name());
+        }
+
+        return details;
     }
 }

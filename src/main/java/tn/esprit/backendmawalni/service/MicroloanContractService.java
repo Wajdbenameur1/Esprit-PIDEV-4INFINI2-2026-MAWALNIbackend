@@ -435,7 +435,8 @@ public class MicroloanContractService {
                 byte[] imgBytes = loadSignatureBytes(admin.getSignatureUrl());
                 if (imgBytes != null && imgBytes.length > 0) {
                     Image sigImg = new Image(ImageDataFactory.create(imgBytes))
-                            .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
+                            .setMaxWidth(180).setMaxHeight(80).setMarginTop(4).setMarginBottom(4)
+                            .setBackgroundColor(new DeviceRgb(255, 255, 255));
                     lenderSig.add(sigImg);
                 } else { lenderSig.add(new Paragraph(" ").setFontSize(20)); }
             } catch (Exception e) { lenderSig.add(new Paragraph(" ").setFontSize(20)); }
@@ -463,7 +464,8 @@ public class MicroloanContractService {
                 byte[] imgBytes = loadSignatureBytes(client.getSignatureUrl());
                 if (imgBytes != null && imgBytes.length > 0) {
                     Image sigImg = new Image(ImageDataFactory.create(imgBytes))
-                            .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
+                            .setMaxWidth(180).setMaxHeight(80).setMarginTop(4).setMarginBottom(4)
+                            .setBackgroundColor(new DeviceRgb(255, 255, 255));
                     borrowerSig.add(sigImg);
                 } else { borrowerSig.add(new Paragraph(" ").setFontSize(20)); }
             } catch (Exception e) { borrowerSig.add(new Paragraph(" ").setFontSize(20)); }

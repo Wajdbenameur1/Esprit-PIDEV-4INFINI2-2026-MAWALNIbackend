@@ -64,6 +64,9 @@ public class FinancialReportDTO {
     // ── Alertes & recommandations ─────────────────────────────────────────
     private List<Alert>  alerts;
     private List<String> recommendations;
+    private Long   loanId;           // e.g. 1  → links to /api/microloans/1/plan
+    private String loanStatus;       // "DISBURSED" | "APPROVED"
+    private String repaymentMethod;
 
     // ════════════════════════════════════════════════════════════════════
     @Data

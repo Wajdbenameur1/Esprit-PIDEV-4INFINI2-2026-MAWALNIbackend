@@ -329,7 +329,8 @@ public class InsuranceContractService {
                 byte[] imgBytes = loadSignatureBytes(admin.getSignatureUrl());
                 if (imgBytes != null && imgBytes.length > 0) {
                     Image sigImg = new Image(ImageDataFactory.create(imgBytes))
-                            .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
+                            .setMaxWidth(180).setMaxHeight(80).setMarginTop(4).setMarginBottom(4)
+                            .setBackgroundColor(new DeviceRgb(255, 255, 255));
                     insurerSig.add(sigImg);
                 } else { insurerSig.add(new Paragraph(" ").setFontSize(20)); }
             } catch (Exception e) { insurerSig.add(new Paragraph(" ").setFontSize(20)); }
@@ -350,7 +351,8 @@ public class InsuranceContractService {
                 byte[] imgBytes = loadSignatureBytes(client.getSignatureUrl());
                 if (imgBytes != null && imgBytes.length > 0) {
                     Image sigImg = new Image(ImageDataFactory.create(imgBytes))
-                            .setMaxWidth(140).setMaxHeight(60).setMarginTop(4).setMarginBottom(4);
+                            .setMaxWidth(180).setMaxHeight(80).setMarginTop(4).setMarginBottom(4)
+                            .setBackgroundColor(new DeviceRgb(255, 255, 255));
                     insuredSig.add(sigImg);
                 } else { insuredSig.add(new Paragraph(" ").setFontSize(20)); }
             } catch (Exception e) { insuredSig.add(new Paragraph(" ").setFontSize(20)); }
