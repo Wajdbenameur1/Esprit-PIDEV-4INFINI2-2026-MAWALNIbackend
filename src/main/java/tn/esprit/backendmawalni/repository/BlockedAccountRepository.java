@@ -8,9 +8,19 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public interface BlockedAccountRepository extends JpaRepository<BlockedAccount, Long> {
+
     List<BlockedAccount> findByUser_UserId(Long userId);
 
-    List<BlockedAccount> findByStatusAndEndDateBefore(BlockedAccountStatus status, LocalDateTime dateTime);
+    List<BlockedAccount> findByStatusAndEndDateBefore(
+            BlockedAccountStatus status,
+            LocalDateTime dateTime
+    );
+
+    List<BlockedAccount> findByStatusAndEndDateBetween(
+            BlockedAccountStatus status,
+            LocalDateTime start,
+            LocalDateTime end
+    );
 
     boolean existsByRib(String rib);
 }

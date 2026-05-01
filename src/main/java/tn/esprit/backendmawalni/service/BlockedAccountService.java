@@ -3,7 +3,6 @@ package tn.esprit.backendmawalni.service;
 import org.springframework.stereotype.Service;
 import tn.esprit.backendmawalni.dto.BlockedAccountRequestDTO;
 import tn.esprit.backendmawalni.dto.BlockedAccountResponseDTO;
-//import tn.esprit.backendmawalni.dto.BlockedAccountYearDetailDTO;
 import tn.esprit.backendmawalni.entities.BlockedAccount;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.BlockedAccountProductType;
@@ -11,28 +10,31 @@ import tn.esprit.backendmawalni.entities.enums.BlockedAccountStatus;
 import tn.esprit.backendmawalni.entities.enums.InterestCalculationMode;
 import tn.esprit.backendmawalni.repository.BlockedAccountRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
 @Service
 public class BlockedAccountService {
 
-    private static final double FIXED_SAVINGS_RATE = 5.0;
     private static final double LONG_TERM_PENALTY_RATE = 30.0;
 
     private final BlockedAccountRepository blockedAccountRepository;
     private final UserRepository userRepository;
     private final TmmService tmmService;
+    private final NotificationService notificationService;
 
     public BlockedAccountService(BlockedAccountRepository blockedAccountRepository,
                                  UserRepository userRepository,
-                                 TmmService tmmService) {
+                                 TmmService tmmService,
+                                 NotificationService notificationService) {
         this.blockedAccountRepository = blockedAccountRepository;
         this.userRepository = userRepository;
         this.tmmService = tmmService;
+        this.notificationService = notificationService;
     }
 
     private BlockedAccountResponseDTO toDTO(BlockedAccount ba) {
@@ -63,7 +65,6 @@ public class BlockedAccountService {
                     .elapsedYears(ba.getElapsedYearsAtWithdrawal())
                     .accountDisplayType(getAccountDisplayType(ba))
                     .maturityReached(maturityReached)
-                    //.yearlyDetails(buildYearlyDetails(ba))
                     .build();
 
         } catch (Exception e) {
@@ -88,44 +89,9 @@ public class BlockedAccountService {
         if (ba == null || ba.getDurationMonths() == null) {
             return "UNKNOWN";
         }
+
         return ba.getDurationMonths() >= 36 ? "COMPTE_BLOQUE" : "COMPTE_EPARGNE";
     }
-
-    /*private List<BlockedAccountYearDetailDTO> buildYearlyDetails(BlockedAccount ba) {
-        List<BlockedAccountYearDetailDTO> details = new ArrayList<>();
-
-        if (ba == null || ba.getAmount() == null || ba.getDurationMonths() == null || ba.getInterestRate() == null) {
-            return details;
-        }
-
-        if (ba.getProductType() != BlockedAccountProductType.COMPTE_BLOQUE_LONG_TERME) {
-            return details;
-        }
-
-        if (ba.getStatus() == BlockedAccountStatus.PENDING || ba.getStatus() == BlockedAccountStatus.REJECTED) {
-            return details;
-        }
-
-        int years = ba.getDurationMonths() / 12;
-        double factor = 1 + (ba.getInterestRate() / 100.0);
-        double currentAmount = ba.getAmount();
-
-        for (int year = 1; year <= years; year++) {
-            double before = currentAmount;
-            double factorPower = Math.pow(factor, year);
-            currentAmount = currentAmount * factorPower;
-
-            details.add(BlockedAccountYearDetailDTO.builder()
-                    .yearNumber(year)
-                    .amountBeforeYear(roundAmount(before))
-                    .appliedRate(roundAmount(ba.getInterestRate()))
-                    .factorPower(roundAmount(factorPower))
-                    .amountAfterYear(roundAmount(currentAmount))
-                    .build());
-        }
-
-        return details;
-    }*/
 
     private Double calculateFinalAmount(BlockedAccount ba) {
         if (ba == null || ba.getAmount() == null || ba.getDurationMonths() == null) {
@@ -140,18 +106,24 @@ public class BlockedAccountService {
             return roundAmount(ba.getAmount());
         }
 
-        if (ba.getStatus() == BlockedAccountStatus.PENDING_PAYMENT || ba.getStatus() == BlockedAccountStatus.REJECTED) {
+        /*
+         * Compte pas encore actif:
+         * on garde le capital affiché comme finalAmount,
+         * mais baseTmm + interestRate sont bien stockés en DB.
+         */
+        if (ba.getStatus() == BlockedAccountStatus.PENDING_PAYMENT
+                || ba.getStatus() == BlockedAccountStatus.PENDING_ADMIN_APPROVAL
+                || ba.getStatus() == BlockedAccountStatus.REJECTED) {
             return roundAmount(ba.getAmount());
         }
 
-        // compte épargne < 3 ans
         if (ba.getProductType() == BlockedAccountProductType.EPARGNE_FIXE) {
             double result = ba.getAmount()
                     + (ba.getAmount() * (ba.getInterestRate() / 100.0) * ba.getDurationMonths() / 12.0);
+
             return roundAmount(result);
         }
 
-        // compte bloqué >= 3 ans
         int years = ba.getDurationMonths() / 12;
         int remainingMonths = ba.getDurationMonths() % 12;
 
@@ -174,12 +146,13 @@ public class BlockedAccountService {
         if (value == null) {
             return 0.0;
         }
+
         return Math.round(value * 100.0) / 100.0;
     }
 
     private Double calculateInterestRateFromTmm(Double tmm) {
-        if (tmm == null) {
-            return 0.0;
+        if (tmm == null || tmm <= 0) {
+            throw new IllegalStateException("TMM invalide. Impossible de calculer le taux appliqué.");
         }
 
         double rate = tmm - 2.0;
@@ -188,7 +161,7 @@ public class BlockedAccountService {
             rate = 1.0;
         }
 
-        return Math.round(rate * 100.0) / 100.0;
+        return roundAmount(rate);
     }
 
     private String generateUniqueRib() {
@@ -197,55 +170,53 @@ public class BlockedAccountService {
 
         do {
             StringBuilder sb = new StringBuilder();
+
             for (int i = 0; i < 20; i++) {
                 sb.append(random.nextInt(10));
             }
+
             rib = sb.toString();
+
         } while (blockedAccountRepository.existsByRib(rib));
 
         return rib;
     }
 
+    /*
+     * Correction principale:
+     * TMM يتسجل وقت إنشاء الحساب، موش مربوط بـ ACTIVE.
+     * TmmService هو اللي يجيب TMM الرسمي / cache / fallback حسب الكود الموجود عندك.
+     */
     private void applyProductRules(BlockedAccount ba, Integer durationMonths) {
+        if (ba == null) {
+            throw new IllegalArgumentException("Blocked account is required");
+        }
+
+        if (durationMonths == null || durationMonths <= 0) {
+            throw new IllegalArgumentException("Duration is required and must be greater than 0");
+        }
+
         if (isShortTerm(durationMonths)) {
             ba.setProductType(BlockedAccountProductType.EPARGNE_FIXE);
             ba.setInterestCalculationMode(InterestCalculationMode.FIXED_SIMPLE);
             ba.setPenaltyRate(0.0);
-
-            if (ba.getStatus() == BlockedAccountStatus.ACTIVE) {
-                try {
-                    Double currentTmm = tmmService.getCurrentTmm();
-                    ba.setBaseTmm(currentTmm);
-                    ba.setInterestRate(calculateInterestRateFromTmm(currentTmm));
-                } catch (Exception e) {
-                    System.out.println("[BlockedAccount] TMM unavailable, using fallback 7.97%");
-                    ba.setBaseTmm(7.97);
-                    ba.setInterestRate(calculateInterestRateFromTmm(7.97));
-                }
-            } else {
-                ba.setBaseTmm(null);
-                ba.setInterestRate(null);
-            }
         } else {
             ba.setProductType(BlockedAccountProductType.COMPTE_BLOQUE_LONG_TERME);
             ba.setInterestCalculationMode(InterestCalculationMode.TMM_COMPOUND);
             ba.setPenaltyRate(LONG_TERM_PENALTY_RATE);
-
-            if (ba.getStatus() == BlockedAccountStatus.ACTIVE) {
-                try {
-                    Double currentTmm = tmmService.getCurrentTmm();
-                    ba.setBaseTmm(currentTmm);
-                    ba.setInterestRate(calculateInterestRateFromTmm(currentTmm));
-                } catch (Exception e) {
-                    System.out.println("[BlockedAccount] TMM unavailable, using fallback 7.97%");
-                    ba.setBaseTmm(7.97);
-                    ba.setInterestRate(calculateInterestRateFromTmm(7.97));
-                }
-            } else {
-                ba.setInterestRate(null);
-                ba.setBaseTmm(null);
-            }
         }
+
+        Double currentTmm = tmmService.getCurrentTmm();
+        Double appliedRate = calculateInterestRateFromTmm(currentTmm);
+
+        ba.setBaseTmm(currentTmm);
+        ba.setInterestRate(appliedRate);
+
+        System.out.println("[BlockedAccount] Product rules applied");
+        System.out.println("[BlockedAccount] baseTmm = " + ba.getBaseTmm());
+        System.out.println("[BlockedAccount] interestRate = " + ba.getInterestRate());
+        System.out.println("[BlockedAccount] productType = " + ba.getProductType());
+        System.out.println("[BlockedAccount] interestCalculationMode = " + ba.getInterestCalculationMode());
     }
 
     private void closeExpiredBlockedAccounts() {
@@ -293,7 +264,20 @@ public class BlockedAccountService {
 
         applyProductRules(ba, dto.getDurationMonths());
 
-        return toDTO(blockedAccountRepository.save(ba));
+        BlockedAccount saved = blockedAccountRepository.saveAndFlush(ba);
+
+        notificationService.notifyAdminsInfo(
+                "🏦 New blocked account",
+                (saved.getUser() != null ? saved.getUser().getName() : "Client")
+                        + " created a new blocked account of "
+                        + String.format("%.2f", saved.getAmount() != null ? saved.getAmount() : 0.0)
+                        + " TND. RIB: " + saved.getRib(),
+                "/admin/account-blocked-admin",
+                saved.getBlockedAccountId(),
+                "BLOCKED_ACCOUNT"
+        );
+
+        return toDTO(saved);
     }
 
     public BlockedAccountResponseDTO addBlockedAccount(Long userId, BlockedAccountRequestDTO dto) {
@@ -319,11 +303,14 @@ public class BlockedAccountService {
 
         applyProductRules(ba, dto.getDurationMonths());
 
-        return toDTO(blockedAccountRepository.save(ba));
+        BlockedAccount saved = blockedAccountRepository.saveAndFlush(ba);
+        return toDTO(saved);
     }
 
     public List<BlockedAccountResponseDTO> getAll() {
         try {
+            closeExpiredBlockedAccounts();
+
             System.out.println("GET ALL BLOCKED ACCOUNTS START");
 
             List<BlockedAccount> accounts = blockedAccountRepository.findAll();
@@ -360,7 +347,10 @@ public class BlockedAccountService {
 
     public BlockedAccountResponseDTO update(Long id, BlockedAccountRequestDTO dto) {
         BlockedAccount ba = blockedAccountRepository.findById(id).orElse(null);
-        if (ba == null) return null;
+
+        if (ba == null) {
+            return null;
+        }
 
         if (ba.getStatus() == BlockedAccountStatus.ACTIVE
                 || ba.getStatus() == BlockedAccountStatus.CLOSED
@@ -371,7 +361,8 @@ public class BlockedAccountService {
         ba.setAmount(dto.getAmount());
         ba.setDurationMonths(dto.getDurationMonths());
 
-        LocalDateTime startDate = ba.getStartDate();
+        LocalDateTime startDate = ba.getStartDate() != null ? ba.getStartDate() : LocalDateTime.now();
+        ba.setStartDate(startDate);
 
         if (dto.getDurationMonths() != null) {
             ba.setEndDate(startDate.plusMonths(dto.getDurationMonths()));
@@ -392,7 +383,8 @@ public class BlockedAccountService {
 
         applyProductRules(ba, dto.getDurationMonths());
 
-        return toDTO(blockedAccountRepository.save(ba));
+        BlockedAccount saved = blockedAccountRepository.saveAndFlush(ba);
+        return toDTO(saved);
     }
 
     public BlockedAccountResponseDTO updateStatus(Long id, BlockedAccountStatus status) {
@@ -402,6 +394,7 @@ public class BlockedAccountService {
             System.out.println("STATUS = " + status);
 
             BlockedAccount ba = blockedAccountRepository.findById(id).orElse(null);
+
             if (ba == null) {
                 System.out.println("ACCOUNT NOT FOUND");
                 return null;
@@ -410,34 +403,31 @@ public class BlockedAccountService {
             System.out.println("ACCOUNT FOUND, CURRENT STATUS = " + ba.getStatus());
 
             if (status == BlockedAccountStatus.ACTIVE) {
-                if (ba.getDurationMonths() == null) {
+                if (ba.getDurationMonths() == null || ba.getDurationMonths() <= 0) {
                     throw new IllegalStateException("Duration is required before activation");
                 }
 
-                Double currentTmm;
-                try {
-                    currentTmm = tmmService.getCurrentTmm();
-                } catch (Exception e) {
-                    System.out.println("[BlockedAccount] TMM unavailable in updateStatus, using fallback 7.97%");
-                    currentTmm = 7.97;
-                }
-                System.out.println("CURRENT TMM = " + currentTmm);
-
-                Double appliedRate = calculateInterestRateFromTmm(currentTmm);
-                System.out.println("APPLIED RATE = " + appliedRate);
-
-                if (isShortTerm(ba.getDurationMonths())) {
-                    ba.setProductType(BlockedAccountProductType.EPARGNE_FIXE);
-                    ba.setInterestCalculationMode(InterestCalculationMode.FIXED_SIMPLE);
-                    ba.setBaseTmm(currentTmm);
-                    ba.setInterestRate(appliedRate);
-                    ba.setPenaltyRate(0.0);
+                /*
+                 * وقت activation:
+                 * إذا TMM موجود من creation، نخليوه كيف ما هو.
+                 * إذا compte قديم وما فيهش TMM، نحسبوه توا.
+                 */
+                if (ba.getBaseTmm() == null || ba.getInterestRate() == null) {
+                    applyProductRules(ba, ba.getDurationMonths());
                 } else {
-                    ba.setProductType(BlockedAccountProductType.COMPTE_BLOQUE_LONG_TERME);
-                    ba.setInterestCalculationMode(InterestCalculationMode.TMM_COMPOUND);
-                    ba.setBaseTmm(currentTmm);
-                    ba.setInterestRate(appliedRate);
-                    ba.setPenaltyRate(LONG_TERM_PENALTY_RATE);
+                    if (isShortTerm(ba.getDurationMonths())) {
+                        ba.setProductType(BlockedAccountProductType.EPARGNE_FIXE);
+                        ba.setInterestCalculationMode(InterestCalculationMode.FIXED_SIMPLE);
+                        ba.setPenaltyRate(0.0);
+                    } else {
+                        ba.setProductType(BlockedAccountProductType.COMPTE_BLOQUE_LONG_TERME);
+                        ba.setInterestCalculationMode(InterestCalculationMode.TMM_COMPOUND);
+                        ba.setPenaltyRate(LONG_TERM_PENALTY_RATE);
+                    }
+
+                    System.out.println("[BlockedAccount] Existing TMM kept");
+                    System.out.println("[BlockedAccount] baseTmm = " + ba.getBaseTmm());
+                    System.out.println("[BlockedAccount] interestRate = " + ba.getInterestRate());
                 }
 
                 ba.setStatus(BlockedAccountStatus.ACTIVE);
@@ -453,11 +443,14 @@ public class BlockedAccountService {
 
             if (status == BlockedAccountStatus.REJECTED) {
                 ba.setStatus(BlockedAccountStatus.REJECTED);
-                return toDTO(blockedAccountRepository.saveAndFlush(ba));
+                BlockedAccount saved = blockedAccountRepository.saveAndFlush(ba);
+                return toDTO(saved);
             }
 
             ba.setStatus(status);
-            return toDTO(blockedAccountRepository.saveAndFlush(ba));
+            BlockedAccount saved = blockedAccountRepository.saveAndFlush(ba);
+            return toDTO(saved);
+
         } catch (Exception e) {
             System.out.println("=== ERROR IN updateStatus() ===");
             e.printStackTrace();
@@ -501,6 +494,41 @@ public class BlockedAccountService {
             System.out.println("ERROR IN getByCurrentUser() FOR EMAIL = " + userEmail);
             e.printStackTrace();
             throw e;
+        }
+    }
+    @Scheduled(cron = "0 * * * * *")
+    @Transactional
+    public void notifyAdminsForAccountsExpiringInOneMonth() {
+        LocalDateTime targetStart = LocalDateTime.now()
+                .plusMonths(1)
+                .withHour(0)
+                .withMinute(0)
+                .withSecond(0)
+                .withNano(0);
+
+        LocalDateTime targetEnd = targetStart.plusDays(1);
+
+        List<BlockedAccount> accounts = blockedAccountRepository.findByStatusAndEndDateBetween(
+                BlockedAccountStatus.ACTIVE,
+                targetStart,
+                targetEnd
+        );
+
+        for (BlockedAccount account : accounts) {
+            notificationService.notifyAdminsInfo(
+                    "⏳ Blocked account expires soon",
+                    "Blocked account of "
+                            + (account.getUser() != null ? account.getUser().getName() : "Client")
+                            + " will mature in one month. End date: "
+                            + (account.getEndDate() != null ? account.getEndDate().toLocalDate() : "-")
+                            + ". Amount: "
+                            + String.format("%.2f", account.getAmount() != null ? account.getAmount() : 0.0)
+                            + " TND. RIB: "
+                            + account.getRib(),
+                    "/admin/account-blocked-admin",
+                    account.getBlockedAccountId(),
+                    "BLOCKED_ACCOUNT_EXPIRING_SOON"
+            );
         }
     }
 
