@@ -1,5 +1,6 @@
 package tn.esprit.backendmawalni.repository;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -15,7 +16,11 @@ import java.util.Optional;
 @Repository
 public interface AccountTransactionRepository extends JpaRepository<AccountTransaction, Long> {
 
+    @EntityGraph(attributePaths = {"supplierCard"})
     List<AccountTransaction> findBySupplierCardSupplierCardId(Long supplierCardId);
+
+    @EntityGraph(attributePaths = {"supplierCard"})
+    List<AccountTransaction> findAll();
 
     List<AccountTransaction> findByTransactionType(TransactionType transactionType);
 
