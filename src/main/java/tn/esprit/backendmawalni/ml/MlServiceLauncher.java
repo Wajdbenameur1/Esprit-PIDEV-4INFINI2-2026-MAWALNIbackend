@@ -35,13 +35,21 @@ public class MlServiceLauncher {
 
     private Process uvicornProcess;
 
+    // Fichiers modèles des collègues (.joblib)
     private static final String[] MODEL_FILES = {
-        "bo3_model.joblib",
-        "bo3_label_encoder.joblib",
-        "bo3_metadata.json",
-        "bo4_regression_model.joblib",
-        "bo4_classification_model.joblib",
-        "bo4_metadata.json",
+            "bo3_model.joblib",
+            "bo3_label_encoder.joblib",
+            "bo3_metadata.json",
+            "bo4_regression_model.joblib",
+            "bo4_classification_model.joblib",
+            "bo4_metadata.json",
+    };
+
+    // Fichiers modèles fraud-ml (Elbheyem — .pkl)
+    private static final String[] FRAUD_MODEL_FILES = {
+            "fraud_model.pkl",
+            "pca.pkl",
+            "scaler.pkl"
     };
 
     @PostConstruct
@@ -77,30 +85,35 @@ public class MlServiceLauncher {
     // ── Prepare temp directory ────────────────────────────────────────────────
 
     private Path prepareTempDir() throws Exception {
-        // Use a fixed temp dir so we don't recreate it on every restart
         Path workDir = Path.of(System.getProperty("java.io.tmpdir"), "mawalni-ml-service");
         Files.createDirectories(workDir);
         Path modelsDir = workDir.resolve("models");
         Files.createDirectories(modelsDir);
 
-        // Copy main.py from ml-service folder (next to pom.xml)
-        Path mainPy = findMlServiceDir().resolve("main.py");
+        Path mlServiceDir = findMlServiceDir();
+
+        // Cherche main.py OU fraud_api.py selon le dossier trouvé
+        Path mainPy = mlServiceDir.resolve("main.py");
+        if (!Files.exists(mainPy)) {
+            mainPy = mlServiceDir.resolve("fraud_api.py");
+        }
         if (Files.exists(mainPy)) {
+            // Toujours copier sous le nom main.py pour que uvicorn fonctionne
             Files.copy(mainPy, workDir.resolve("main.py"), StandardCopyOption.REPLACE_EXISTING);
+            log.info("[MlService] Copied {} → main.py", mainPy.getFileName());
         } else {
-            // Fallback: write embedded main.py
             writeEmbeddedMainPy(workDir.resolve("main.py"));
         }
 
         // Copy requirements.txt
-        Path reqTxt = findMlServiceDir().resolve("requirements.txt");
+        Path reqTxt = mlServiceDir.resolve("requirements.txt");
         if (Files.exists(reqTxt)) {
             Files.copy(reqTxt, workDir.resolve("requirements.txt"), StandardCopyOption.REPLACE_EXISTING);
         } else {
             writeEmbeddedRequirements(workDir.resolve("requirements.txt"));
         }
 
-        // Copy model files from classpath resources/ml/
+        // Copy model files des collègues depuis classpath resources/ml/
         for (String file : MODEL_FILES) {
             Path dest = modelsDir.resolve(file);
             try {
@@ -114,17 +127,43 @@ public class MlServiceLauncher {
             }
         }
 
+        // Copy fraud-ml model files (.pkl) depuis le dossier fraud-ml du projet
+        for (String file : FRAUD_MODEL_FILES) {
+            Path src = mlServiceDir.resolve(file);
+            if (Files.exists(src)) {
+                Files.copy(src, workDir.resolve(file), StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(src, modelsDir.resolve(file), StandardCopyOption.REPLACE_EXISTING);
+                log.info("[MlService] Copied fraud model: {}", file);
+            } else {
+                log.debug("[MlService] Fraud model not found (normal si pas fraud-ml): {}", file);
+            }
+        }
+
         log.info("[MlService] Work directory: {}", workDir);
         return workDir;
     }
 
     private Path findMlServiceDir() {
-        // Try relative to working directory (when running from IDE or mvn)
+        // 1. Cherche d'abord fraud-ml (Elbheyem)
+        for (String candidate : List.of("fraud-ml", "../fraud-ml")) {
+            Path p = Path.of(candidate);
+            if (Files.exists(p.resolve("fraud_api.py"))) {
+                log.info("[MlService] Found fraud-ml directory: {}", p.toAbsolutePath());
+                return p;
+            }
+        }
+
+        // 2. Cherche ensuite ml-service (collègues) — inchangé
         for (String candidate : List.of("ml-service", "../ml-service", "backend-mawalni/ml-service")) {
             Path p = Path.of(candidate);
-            if (Files.exists(p.resolve("main.py"))) return p;
+            if (Files.exists(p.resolve("main.py"))) {
+                log.info("[MlService] Found ml-service directory: {}", p.toAbsolutePath());
+                return p;
+            }
         }
-        return Path.of("ml-service"); // default
+
+        log.warn("[MlService] No ML service directory found — using fallback 'ml-service'");
+        return Path.of("ml-service");
     }
 
     // ── Launch uvicorn ────────────────────────────────────────────────────────
@@ -134,10 +173,10 @@ public class MlServiceLauncher {
 
         String python = detectPython();
         List<String> cmd = List.of(
-            python, "-m", "uvicorn", "main:app",
-            "--host", "0.0.0.0",
-            "--port", String.valueOf(mlPort),
-            "--log-level", "info"
+                python, "-m", "uvicorn", "main:app",
+                "--host", "0.0.0.0",
+                "--port", String.valueOf(mlPort),
+                "--log-level", "info"
         );
 
         log.info("[MlService] Starting: {}", String.join(" ", cmd));
@@ -149,7 +188,6 @@ public class MlServiceLauncher {
 
         uvicornProcess = pb.start();
 
-        // Stream output in background thread
         Thread logThread = new Thread(() -> {
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(uvicornProcess.getInputStream()))) {
@@ -167,17 +205,15 @@ public class MlServiceLauncher {
         Path reqFile = workDir.resolve("requirements.txt");
         if (!Files.exists(reqFile)) return;
 
-        // Always reinstall to ensure all deps (including python-multipart) are present
         log.info("[MlService] Installing/verifying Python dependencies...");
         try {
             ProcessBuilder pipPb = new ProcessBuilder(
-                detectPython(), "-m", "pip", "install", "-r", reqFile.toString(), "-q", "--exists-action", "i"
+                    detectPython(), "-m", "pip", "install", "-r", reqFile.toString(), "-q", "--exists-action", "i"
             );
             pipPb.redirectErrorStream(true);
             pipPb.environment().putAll(System.getenv());
             Process pip = pipPb.start();
 
-            // Log pip output
             try (BufferedReader r = new BufferedReader(new InputStreamReader(pip.getInputStream()))) {
                 String line;
                 while ((line = r.readLine()) != null) log.debug("[pip] {}", line);
@@ -212,7 +248,7 @@ public class MlServiceLauncher {
     private boolean isRunning() {
         try {
             HttpURLConnection conn = (HttpURLConnection)
-                new URL("http://localhost:" + mlPort + "/health").openConnection();
+                    new URL("http://localhost:" + mlPort + "/health").openConnection();
             conn.setConnectTimeout(500);
             return conn.getResponseCode() == 200;
         } catch (Exception e) {
@@ -223,12 +259,10 @@ public class MlServiceLauncher {
     // ── Python detection ──────────────────────────────────────────────────────
 
     private String detectPython() {
-        // Use configured path if provided
         if (configuredPython != null && !configuredPython.isBlank()) {
             log.info("[MlService] Using configured Python: {}", configuredPython);
             return configuredPython;
         }
-        // On Windows, try 'py' launcher first (most reliable), then 'python'
         for (String candidate : List.of("py", "python", "python3", "python3.13", "python3.11", "python3.10")) {
             try {
                 ProcessBuilder pb = new ProcessBuilder(candidate, "--version");
@@ -245,16 +279,15 @@ public class MlServiceLauncher {
         return "python";
     }
 
-    // ── Embedded fallbacks (if ml-service folder not found) ──────────────────
+    // ── Embedded fallbacks ────────────────────────────────────────────────────
 
     private void writeEmbeddedRequirements(Path dest) throws IOException {
         String content = "fastapi==0.111.0\nuvicorn[standard]==0.29.0\njoblib==1.4.2\n" +
-                         "scikit-learn==1.4.2\nxgboost==2.0.3\nnumpy==1.26.4\npydantic==2.7.1\n";
+                "scikit-learn==1.4.2\nxgboost==2.0.3\nnumpy==1.26.4\npydantic==2.7.1\n";
         Files.writeString(dest, content);
     }
 
     private void writeEmbeddedMainPy(Path dest) throws IOException {
-        // Copy from ml-service/main.py if it exists on classpath, otherwise write minimal stub
         try {
             ClassPathResource res = new ClassPathResource("ml-service/main.py");
             try (InputStream is = res.getInputStream()) {
@@ -262,9 +295,8 @@ public class MlServiceLauncher {
                 return;
             }
         } catch (Exception ignored) {}
-        // Minimal stub that returns fallback responses
         Files.writeString(dest,
-            "from fastapi import FastAPI\napp = FastAPI()\n" +
-            "@app.get('/health')\ndef h(): return {'status':'ok'}\n");
+                "from fastapi import FastAPI\napp = FastAPI()\n" +
+                        "@app.get('/health')\ndef h(): return {'status':'ok'}\n");
     }
 }
