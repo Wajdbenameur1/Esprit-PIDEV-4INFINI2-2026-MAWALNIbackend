@@ -5,9 +5,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.backendmawalni.dto.PaymentDTO;
+import tn.esprit.backendmawalni.entities.AccountTransaction;
 import tn.esprit.backendmawalni.entities.Payment;
 import tn.esprit.backendmawalni.entities.SupplierCard;
 import tn.esprit.backendmawalni.entities.enums.PaymentStatus;
+import tn.esprit.backendmawalni.entities.enums.TransactionType;
+import tn.esprit.backendmawalni.repository.AccountTransactionRepository;
 import tn.esprit.backendmawalni.repository.CommandRepository;
 import tn.esprit.backendmawalni.repository.PaymentRepository;
 import tn.esprit.backendmawalni.repository.SupplierCardRepository;
@@ -23,9 +26,10 @@ import java.util.stream.Collectors;
 @Slf4j
 public class PaymentServiceImpl implements IPaymentService {
 
-    private final PaymentRepository      paymentRepository;
-    private final CommandRepository      commandRepository;
-    private final SupplierCardRepository supplierCardRepository;
+    private final PaymentRepository          paymentRepository;
+    private final CommandRepository          commandRepository;
+    private final SupplierCardRepository     supplierCardRepository;
+    private final AccountTransactionRepository transactionRepository;
 
     // ─── Mapping Entity → DTO ────────────────────────────────────────────────
     private PaymentDTO toDTO(Payment p) {
@@ -147,6 +151,25 @@ public class PaymentServiceImpl implements IPaymentService {
 
         Payment saved = paymentRepository.save(entity);
         log.info("Paiement créé ID={}", saved.getPaymentId());
+
+        // ── Créer une AccountTransaction de type PURCHASE ─────────────────────
+        try {
+            AccountTransaction tx = new AccountTransaction();
+            tx.setAmount(ttc);
+            tx.setTransactionType(TransactionType.PURCHASE);
+            tx.setTransactionDate(LocalDateTime.now());
+            tx.setSupplierCard(savedCard);
+            // Description : nom de la commande ou montant
+            String desc = dto.getCommandId() != null
+                    ? "Achat shop — commande #" + dto.getCommandId()
+                    : "Achat shop — " + dto.getAmount() + " TND";
+            tx.setDescription(desc);
+            tx.setIsPartnerTransaction(false);
+            transactionRepository.save(tx);
+            log.info("AccountTransaction PURCHASE créée pour paiement ID={}", saved.getPaymentId());
+        } catch (Exception e) {
+            log.warn("Impossible de créer AccountTransaction pour paiement {}: {}", saved.getPaymentId(), e.getMessage());
+        }
 
         // ── Mettre la commande en PAID ────────────────────────────────────────
         if (dto.getCommandId() != null) {
