@@ -368,10 +368,10 @@ public class CommandServiceImpl implements ICommandService {
 
             Cell invoiceCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                     .setBackgroundColor(primary).setPadding(20).setTextAlignment(TextAlignment.RIGHT);
-            invoiceCell.add(new Paragraph("FACTURE").setFont(bold).setFontSize(20).setFontColor(white));
-            invoiceCell.add(new Paragraph("N° FAC-2026-" + String.format("%04d", commandId))
+            invoiceCell.add(new Paragraph("INVOICE").setFont(bold).setFontSize(20).setFontColor(white));
+            invoiceCell.add(new Paragraph("No. FAC-2026-" + String.format("%04d", commandId))
                     .setFont(bold).setFontSize(11).setFontColor(white));
-            invoiceCell.add(new Paragraph("Date : " + (command.getCreatedAt() != null
+            invoiceCell.add(new Paragraph("Date: " + (command.getCreatedAt() != null
                     ? command.getCreatedAt().toLocalDate().toString() : "N/A"))
                     .setFont(regular).setFontSize(9).setFontColor(new DeviceRgb(191, 219, 254)));
             header.addCell(invoiceCell);
@@ -385,7 +385,7 @@ public class CommandServiceImpl implements ICommandService {
             statusRow.addCell(emptyCell);
             Cell statusCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                     .setBackgroundColor(new DeviceRgb(220, 252, 231)).setPadding(8).setTextAlignment(TextAlignment.CENTER);
-            statusCell.add(new Paragraph("✓  PAYÉE").setFont(bold).setFontSize(11).setFontColor(green));
+            statusCell.add(new Paragraph("✓  PAID").setFont(bold).setFontSize(11).setFontColor(green));
             statusRow.addCell(statusCell);
             document.add(statusRow);
 
@@ -397,7 +397,7 @@ public class CommandServiceImpl implements ICommandService {
 
             Cell fromCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                     .setBackgroundColor(lightGray).setPadding(14);
-            fromCell.add(new Paragraph("DE").setFont(bold).setFontSize(8).setFontColor(gray));
+            fromCell.add(new Paragraph("FROM").setFont(bold).setFontSize(8).setFontColor(gray));
             fromCell.add(new Paragraph("Mawalni Platform").setFont(bold).setFontSize(11).setFontColor(dark));
             fromCell.add(new Paragraph("Tunis, Tunisie").setFont(regular).setFontSize(9).setFontColor(gray));
             fromCell.add(new Paragraph("contact@mawalni.tn").setFont(regular).setFontSize(9).setFontColor(gray));
@@ -405,7 +405,7 @@ public class CommandServiceImpl implements ICommandService {
 
             Cell toCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                     .setBackgroundColor(new DeviceRgb(239, 246, 255)).setPadding(14);
-            toCell.add(new Paragraph("FACTURÉ À").setFont(bold).setFontSize(8).setFontColor(gray));
+            toCell.add(new Paragraph("BILLED TO").setFont(bold).setFontSize(8).setFontColor(gray));
             if (command.getUser() != null) {
                 toCell.add(new Paragraph(command.getUser().getName()).setFont(bold).setFontSize(11).setFontColor(dark));
                 if (command.getUser().getEmail() != null)
@@ -423,13 +423,13 @@ public class CommandServiceImpl implements ICommandService {
                 Cell delivCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                         .setBackgroundColor(new DeviceRgb(254, 249, 195)).setPadding(10);
                 String delivMode = command.getDeliveryType() == DeliveryType.HOME_DELIVERY
-                        ? "Livraison à domicile" : "Point relais";
+                        ? "Home Delivery" : "Relay Point";
                 String delivDetail = command.getRelayPointName() != null
                         ? " — " + command.getRelayPointName() + " (" + command.getRelayPointAddress() + ")" : "";
-                delivCell.add(new Paragraph("MODE DE LIVRAISON : " + delivMode + delivDetail)
+                delivCell.add(new Paragraph("DELIVERY METHOD: " + delivMode + delivDetail)
                         .setFont(bold).setFontSize(9).setFontColor(new DeviceRgb(120, 53, 15)));
                 if (command.getEstimatedDeliveryDate() != null)
-                    delivCell.add(new Paragraph("Date estimée : " + command.getEstimatedDeliveryDate())
+                    delivCell.add(new Paragraph("Estimated date: " + command.getEstimatedDeliveryDate())
                             .setFont(regular).setFontSize(9).setFontColor(new DeviceRgb(120, 53, 15)));
                 delivTable.addCell(delivCell);
                 document.add(delivTable);
@@ -441,7 +441,7 @@ public class CommandServiceImpl implements ICommandService {
             Table table = new Table(colWidths).setWidth(UnitValue.createPercentValue(100));
 
             // En-têtes
-            for (String h : new String[]{"ARTICLE / SERVICE", "QTÉ", "PRIX UNIT. (HT)", "TOTAL (HT)"}) {
+            for (String h : new String[]{"ITEM / SERVICE", "QTY", "UNIT PRICE (EXCL. TAX)", "TOTAL (EXCL. TAX)"}) {
                 table.addHeaderCell(new Cell()
                         .add(new Paragraph(h).setFont(bold).setFontSize(9).setFontColor(white))
                         .setBackgroundColor(headerBg)
@@ -483,15 +483,15 @@ public class CommandServiceImpl implements ICommandService {
                     .setWidth(UnitValue.createPercentValue(100));
 
             if (command.isDiscountApplied()) {
-                addTotalRow(totalsRight, "Remise Option " + command.getDiscountOption(),
+                addTotalRow(totalsRight, "Discount Option " + command.getDiscountOption(),
                         "- " + String.format("%.2f TND", command.getOriginalTotal() - amountHT),
                         regular, green, new DeviceRgb(240, 253, 244));
             }
-            addTotalRow(totalsRight, "Sous-total HT", String.format("%.2f TND", amountHT), regular, dark, white);
-            addTotalRow(totalsRight, "TVA (7%)", String.format("%.2f TND", tax), regular, gray, lightGray);
+            addTotalRow(totalsRight, "Subtotal (excl. tax)", String.format("%.2f TND", amountHT), regular, dark, white);
+            addTotalRow(totalsRight, "VAT (7%)", String.format("%.2f TND", tax), regular, gray, lightGray);
 
             // Ligne TTC en surbrillance
-            Cell ttcLabel = new Cell().add(new Paragraph("TOTAL TTC").setFont(bold).setFontSize(12).setFontColor(white))
+            Cell ttcLabel = new Cell().add(new Paragraph("TOTAL INCL. TAX").setFont(bold).setFontSize(12).setFontColor(white))
                     .setBackgroundColor(primary).setPadding(12).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
             Cell ttcValue = new Cell().add(new Paragraph(String.format("%.2f TND", ttc)).setFont(bold).setFontSize(12).setFontColor(white).setTextAlignment(TextAlignment.RIGHT))
                     .setBackgroundColor(primary).setPadding(12).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
@@ -506,9 +506,9 @@ public class CommandServiceImpl implements ICommandService {
             Table footer = new Table(new float[]{1f}).setWidth(UnitValue.createPercentValue(100));
             Cell footerCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                     .setBackgroundColor(headerBg).setPadding(14).setTextAlignment(TextAlignment.CENTER);
-            footerCell.add(new Paragraph("Merci pour votre confiance — Mawalni © 2026")
+            footerCell.add(new Paragraph("Thank you for your trust — Mawalni © 2026")
                     .setFont(bold).setFontSize(10).setFontColor(white));
-            footerCell.add(new Paragraph("Cette facture est générée automatiquement et fait foi.")
+            footerCell.add(new Paragraph("This invoice is automatically generated and is legally binding.")
                     .setFont(italic).setFontSize(8).setFontColor(new DeviceRgb(147, 197, 253)));
             footer.addCell(footerCell);
             document.add(footer);
@@ -516,7 +516,7 @@ public class CommandServiceImpl implements ICommandService {
             document.close();
             return baos.toByteArray();
         } catch (Exception e) {
-            throw new RuntimeException("Erreur génération facture : " + e.getMessage(), e);
+            throw new RuntimeException("Invoice generation error: " + e.getMessage(), e);
         }
     }
 

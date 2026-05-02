@@ -157,16 +157,16 @@ public class CommissionServiceImpl implements ICommissionService {
             brandRow.addCell(nameCell);
             logoCell.add(brandRow);
 
-            logoCell.add(new Paragraph("Rapport de Commission Mensuel").setFont(regular).setFontSize(9)
+            logoCell.add(new Paragraph("Monthly Commission Report").setFont(regular).setFontSize(9)
                     .setFontColor(new DeviceRgb(147, 197, 253)));
             header.addCell(logoCell);
 
             Cell titleCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                     .setBackgroundColor(primary).setPadding(20).setTextAlignment(TextAlignment.RIGHT);
-            titleCell.add(new Paragraph("COMMISSION").setFont(bold).setFontSize(20).setFontColor(white));
-            titleCell.add(new Paragraph("Période : " + report.getPeriod())
+            titleCell.add(new Paragraph("COMMISSION REPORT").setFont(bold).setFontSize(20).setFontColor(white));
+            titleCell.add(new Paragraph("Period: " + report.getPeriod())
                     .setFont(bold).setFontSize(11).setFontColor(white));
-            titleCell.add(new Paragraph("Taux : " + (int)(report.getCommissionRate() * 100) + "%")
+            titleCell.add(new Paragraph("Rate: " + (int)(report.getCommissionRate() * 100) + "%")
                     .setFont(regular).setFontSize(9).setFontColor(new DeviceRgb(191, 219, 254)));
             header.addCell(titleCell);
             document.add(header);
@@ -179,20 +179,20 @@ public class CommissionServiceImpl implements ICommissionService {
 
             Cell partnerCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                     .setBackgroundColor(lightGray).setPadding(14);
-            partnerCell.add(new Paragraph("PARTENAIRE").setFont(bold).setFontSize(8).setFontColor(gray));
+            partnerCell.add(new Paragraph("PARTNER").setFont(bold).setFontSize(8).setFontColor(gray));
             partnerCell.add(new Paragraph(report.getCompanyName()).setFont(bold).setFontSize(13).setFontColor(dark));
-            partnerCell.add(new Paragraph("Responsable : " + report.getPartnerName())
+            partnerCell.add(new Paragraph("Manager: " + report.getPartnerName())
                     .setFont(regular).setFontSize(9).setFontColor(gray));
             infoTable.addCell(partnerCell);
 
             Cell summaryCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                     .setBackgroundColor(new DeviceRgb(255, 237, 213)).setPadding(14);
-            summaryCell.add(new Paragraph("RÉSUMÉ").setFont(bold).setFontSize(8).setFontColor(gray));
-            summaryCell.add(new Paragraph("Ventes totales : " + String.format("%.2f TND", report.getTotalSales()))
+            summaryCell.add(new Paragraph("SUMMARY").setFont(bold).setFontSize(8).setFontColor(gray));
+            summaryCell.add(new Paragraph("Total Sales: " + String.format("%.2f TND", report.getTotalSales()))
                     .setFont(bold).setFontSize(11).setFontColor(dark));
-            summaryCell.add(new Paragraph("Commission (2%) : " + String.format("%.2f TND", report.getCommissionAmount()))
+            summaryCell.add(new Paragraph("Commission (2%): " + String.format("%.2f TND", report.getCommissionAmount()))
                     .setFont(bold).setFontSize(11).setFontColor(orange));
-            summaryCell.add(new Paragraph("Net partenaire : " + String.format("%.2f TND", report.getNetAmount()))
+            summaryCell.add(new Paragraph("Net Partner: " + String.format("%.2f TND", report.getNetAmount()))
                     .setFont(bold).setFontSize(11).setFontColor(new DeviceRgb(22, 163, 74)));
             infoTable.addCell(summaryCell);
             document.add(infoTable);
@@ -200,13 +200,13 @@ public class CommissionServiceImpl implements ICommissionService {
             document.add(new Paragraph(" ").setMarginBottom(10));
 
             // ── PAYMENTS TABLE ───────────────────────────────────────────────
-            document.add(new Paragraph("Détail des paiements").setFont(bold).setFontSize(12).setFontColor(dark)
+            document.add(new Paragraph("Payment Details").setFont(bold).setFontSize(12).setFontColor(dark)
                     .setMarginBottom(6));
 
             Table table = new Table(UnitValue.createPercentArray(new float[]{15, 25, 20, 15, 25}))
                     .setWidth(UnitValue.createPercentValue(100));
 
-            for (String h : new String[]{"ID", "Service", "Client", "Montant", "Date"}) {
+            for (String h : new String[]{"ID", "Service", "Client", "Amount", "Date"}) {
                 table.addHeaderCell(new Cell()
                         .add(new Paragraph(h).setFont(bold).setFontSize(9).setFontColor(white))
                         .setBackgroundColor(headerBg).setPadding(8)
@@ -228,7 +228,7 @@ public class CommissionServiceImpl implements ICommissionService {
 
             if (report.getPayments().isEmpty()) {
                 Cell emptyCell = new Cell(1, 5)
-                        .add(new Paragraph("Aucun paiement sur cette période").setFont(italic)
+                        .add(new Paragraph("No payments in this period").setFont(italic)
                                 .setFontSize(10).setFontColor(gray).setTextAlignment(TextAlignment.CENTER))
                         .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setPadding(14);
                 table.addCell(emptyCell);
@@ -240,9 +240,9 @@ public class CommissionServiceImpl implements ICommissionService {
             Table footer = new Table(new float[]{1f}).setWidth(UnitValue.createPercentValue(100));
             Cell footerCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                     .setBackgroundColor(headerBg).setPadding(14).setTextAlignment(TextAlignment.CENTER);
-            footerCell.add(new Paragraph("Mawalni © 2026 — Rapport généré automatiquement")
+            footerCell.add(new Paragraph("Mawalni © 2026 — Automatically generated report")
                     .setFont(bold).setFontSize(10).setFontColor(white));
-            footerCell.add(new Paragraph("Ce document est confidentiel et destiné uniquement au partenaire concerné.")
+            footerCell.add(new Paragraph("This document is confidential and intended solely for the partner concerned.")
                     .setFont(italic).setFontSize(8).setFontColor(new DeviceRgb(147, 197, 253)));
             footer.addCell(footerCell);
             document.add(footer);
@@ -250,7 +250,7 @@ public class CommissionServiceImpl implements ICommissionService {
             document.close();
             return baos.toByteArray();
         } catch (Exception e) {
-            throw new RuntimeException("Erreur génération PDF commission : " + e.getMessage(), e);
+            throw new RuntimeException("PDF commission generation error: " + e.getMessage(), e);
         }
     }
 
@@ -271,9 +271,8 @@ public class CommissionServiceImpl implements ICommissionService {
     private String currentSemesterLabel() {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime start = now.minusDays(30);
-        // Format : "03 Mai 2026 → 02 Juin 2026"
-        String[] months = {"Jan","Fév","Mar","Avr","Mai","Juin",
-                           "Juil","Août","Sep","Oct","Nov","Déc"};
+        String[] months = {"Jan","Feb","Mar","Apr","May","Jun",
+                           "Jul","Aug","Sep","Oct","Nov","Dec"};
         String from = String.format("%02d %s %d",
                 start.getDayOfMonth(), months[start.getMonthValue()-1], start.getYear());
         String to   = String.format("%02d %s %d",

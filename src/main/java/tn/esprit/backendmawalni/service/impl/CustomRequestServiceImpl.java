@@ -358,9 +358,9 @@ public class CustomRequestServiceImpl implements ICustomRequestService {
             logoCell.add(new Paragraph("Marketplace Financiere pour PMEs Tunisiennes").setFont(regular).setFontSize(9).setFontColor(new DeviceRgb(147, 197, 253)));
             header.addCell(logoCell);
             Cell invoiceCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setBackgroundColor(primary).setPadding(20).setTextAlignment(TextAlignment.RIGHT);
-            invoiceCell.add(new Paragraph("FACTURE").setFont(bold).setFontSize(20).setFontColor(white));
-            invoiceCell.add(new Paragraph("N° CMD-2026-" + String.format("%04d", requestId)).setFont(bold).setFontSize(11).setFontColor(white));
-            invoiceCell.add(new Paragraph("Date : " + (req.getCreatedAt() != null ? req.getCreatedAt().toLocalDate().toString() : "N/A")).setFont(regular).setFontSize(9).setFontColor(new DeviceRgb(191, 219, 254)));
+            invoiceCell.add(new Paragraph("INVOICE").setFont(bold).setFontSize(20).setFontColor(white));
+            invoiceCell.add(new Paragraph("No. CMD-2026-" + String.format("%04d", requestId)).setFont(bold).setFontSize(11).setFontColor(white));
+            invoiceCell.add(new Paragraph("Date: " + (req.getCreatedAt() != null ? req.getCreatedAt().toLocalDate().toString() : "N/A")).setFont(regular).setFontSize(9).setFontColor(new DeviceRgb(191, 219, 254)));
             header.addCell(invoiceCell);
             document.add(header);
 
@@ -369,7 +369,7 @@ public class CustomRequestServiceImpl implements ICustomRequestService {
             Table statusRow = new Table(UnitValue.createPercentArray(new float[]{70, 30})).setWidth(UnitValue.createPercentValue(100));
             statusRow.addCell(new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
             Cell statusCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setBackgroundColor(new DeviceRgb(220, 252, 231)).setPadding(8).setTextAlignment(TextAlignment.CENTER);
-            statusCell.add(new Paragraph("PAYEE").setFont(bold).setFontSize(11).setFontColor(green));
+            statusCell.add(new Paragraph("PAID").setFont(bold).setFontSize(11).setFontColor(green));
             statusRow.addCell(statusCell);
             document.add(statusRow);
             document.add(new Paragraph(" ").setMarginBottom(6));
@@ -377,7 +377,7 @@ public class CustomRequestServiceImpl implements ICustomRequestService {
             // INFOS
             Table infoTable = new Table(UnitValue.createPercentArray(new float[]{50, 50})).setWidth(UnitValue.createPercentValue(100));
             Cell fromCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setBackgroundColor(lightGray).setPadding(14);
-            fromCell.add(new Paragraph("DE").setFont(bold).setFontSize(8).setFontColor(gray));
+            fromCell.add(new Paragraph("FROM").setFont(bold).setFontSize(8).setFontColor(gray));
             fromCell.add(new Paragraph("Mawalni Platform").setFont(bold).setFontSize(11).setFontColor(dark));
             if (accepted != null && accepted.getPartnerEntreprise() != null) {
                 String pName = accepted.getPartnerEntreprise().getCompanyName() != null ? accepted.getPartnerEntreprise().getCompanyName() : accepted.getPartnerEntreprise().getIdentification();
@@ -386,7 +386,7 @@ public class CustomRequestServiceImpl implements ICustomRequestService {
             fromCell.add(new Paragraph("Tunisie").setFont(regular).setFontSize(9).setFontColor(gray));
             infoTable.addCell(fromCell);
             Cell toCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setBackgroundColor(new DeviceRgb(239, 246, 255)).setPadding(14);
-            toCell.add(new Paragraph("FACTURE A").setFont(bold).setFontSize(8).setFontColor(gray));
+            toCell.add(new Paragraph("BILLED TO").setFont(bold).setFontSize(8).setFontColor(gray));
             if (req.getClient() != null) {
                 toCell.add(new Paragraph(req.getClient().getName()).setFont(bold).setFontSize(11).setFontColor(dark));
                 if (req.getClient().getEmail() != null)
@@ -400,11 +400,11 @@ public class CustomRequestServiceImpl implements ICustomRequestService {
             if (req.getDeliveryType() != null) {
                 Table delivTable = new Table(new float[]{1f}).setWidth(UnitValue.createPercentValue(100));
                 Cell delivCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setBackgroundColor(new DeviceRgb(254, 249, 195)).setPadding(10);
-                String delivMode = req.getDeliveryType() == DeliveryType.HOME_DELIVERY ? "Livraison a domicile" : "Point relais";
+                String delivMode = req.getDeliveryType() == DeliveryType.HOME_DELIVERY ? "Home Delivery" : "Relay Point";
                 String delivDetail = req.getRelayPointName() != null ? " - " + req.getRelayPointName() + " (" + req.getRelayPointAddress() + ")" : "";
-                delivCell.add(new Paragraph("MODE DE LIVRAISON : " + delivMode + delivDetail).setFont(bold).setFontSize(9).setFontColor(new DeviceRgb(120, 53, 15)));
+                delivCell.add(new Paragraph("DELIVERY METHOD: " + delivMode + delivDetail).setFont(bold).setFontSize(9).setFontColor(new DeviceRgb(120, 53, 15)));
                 if (req.getEstimatedDeliveryDate() != null)
-                    delivCell.add(new Paragraph("Date estimee : " + req.getEstimatedDeliveryDate()).setFont(regular).setFontSize(9).setFontColor(new DeviceRgb(120, 53, 15)));
+                    delivCell.add(new Paragraph("Estimated date: " + req.getEstimatedDeliveryDate()).setFont(regular).setFontSize(9).setFontColor(new DeviceRgb(120, 53, 15)));
                 delivTable.addCell(delivCell);
                 document.add(delivTable);
                 document.add(new Paragraph(" ").setMarginBottom(6));
@@ -413,7 +413,7 @@ public class CustomRequestServiceImpl implements ICustomRequestService {
             // TABLEAU ARTICLES
             float[] cols = {220f, 60f, 100f, 100f};
             Table table = new Table(cols).setWidth(UnitValue.createPercentValue(100));
-            for (String h : new String[]{"ARTICLE / SERVICE", "QTE", "PRIX UNIT. (HT)", "TOTAL (HT)"}) {
+            for (String h : new String[]{"ITEM / SERVICE", "QTY", "UNIT PRICE (EXCL. TAX)", "TOTAL (EXCL. TAX)"}) {
                 table.addHeaderCell(new Cell().add(new Paragraph(h).setFont(bold).setFontSize(9).setFontColor(white)).setBackgroundColor(headerBg).setPadding(10).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
             }
             boolean alt = false;
@@ -441,11 +441,11 @@ public class CustomRequestServiceImpl implements ICustomRequestService {
                 Table totals = new Table(UnitValue.createPercentArray(new float[]{60, 40})).setWidth(UnitValue.createPercentValue(100));
                 totals.addCell(new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
                 Table totalsRight = new Table(UnitValue.createPercentArray(new float[]{60, 40})).setWidth(UnitValue.createPercentValue(100));
-                totalsRight.addCell(new Cell().add(new Paragraph("Sous-total HT").setFont(regular).setFontSize(10).setFontColor(dark)).setBackgroundColor(white).setPadding(8).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
+                totalsRight.addCell(new Cell().add(new Paragraph("Subtotal (excl. tax)").setFont(regular).setFontSize(10).setFontColor(dark)).setBackgroundColor(white).setPadding(8).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
                 totalsRight.addCell(new Cell().add(new Paragraph(String.format("%.2f TND", amountHT)).setFont(regular).setFontSize(10).setFontColor(dark).setTextAlignment(TextAlignment.RIGHT)).setBackgroundColor(white).setPadding(8).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
-                totalsRight.addCell(new Cell().add(new Paragraph("TVA (7%)").setFont(regular).setFontSize(10).setFontColor(gray)).setBackgroundColor(lightGray).setPadding(8).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
+                totalsRight.addCell(new Cell().add(new Paragraph("VAT (7%)").setFont(regular).setFontSize(10).setFontColor(gray)).setBackgroundColor(lightGray).setPadding(8).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
                 totalsRight.addCell(new Cell().add(new Paragraph(String.format("%.2f TND", tax)).setFont(regular).setFontSize(10).setFontColor(gray).setTextAlignment(TextAlignment.RIGHT)).setBackgroundColor(lightGray).setPadding(8).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
-                totalsRight.addCell(new Cell().add(new Paragraph("TOTAL TTC").setFont(bold).setFontSize(12).setFontColor(white)).setBackgroundColor(primary).setPadding(12).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
+                totalsRight.addCell(new Cell().add(new Paragraph("TOTAL INCL. TAX").setFont(bold).setFontSize(12).setFontColor(white)).setBackgroundColor(primary).setPadding(12).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
                 totalsRight.addCell(new Cell().add(new Paragraph(String.format("%.2f TND", ttc)).setFont(bold).setFontSize(12).setFontColor(white).setTextAlignment(TextAlignment.RIGHT)).setBackgroundColor(primary).setPadding(12).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
                 totals.addCell(new Cell().add(totalsRight).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
                 document.add(totals);
@@ -455,15 +455,15 @@ public class CustomRequestServiceImpl implements ICustomRequestService {
             document.add(new Paragraph(" ").setMarginTop(20));
             Table footer = new Table(new float[]{1f}).setWidth(UnitValue.createPercentValue(100));
             Cell footerCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setBackgroundColor(headerBg).setPadding(14).setTextAlignment(TextAlignment.CENTER);
-            footerCell.add(new Paragraph("Merci pour votre confiance - Mawalni 2026").setFont(bold).setFontSize(10).setFontColor(white));
-            footerCell.add(new Paragraph("Cette facture est generee automatiquement et fait foi.").setFont(italic).setFontSize(8).setFontColor(new DeviceRgb(147, 197, 253)));
+            footerCell.add(new Paragraph("Thank you for your trust - Mawalni 2026").setFont(bold).setFontSize(10).setFontColor(white));
+            footerCell.add(new Paragraph("This invoice is automatically generated and is legally binding.").setFont(italic).setFontSize(8).setFontColor(new DeviceRgb(147, 197, 253)));
             footer.addCell(footerCell);
             document.add(footer);
 
             document.close();
             return baos.toByteArray();
         } catch (Exception e) {
-            throw new RuntimeException("Erreur generation facture : " + e.getMessage(), e);
+            throw new RuntimeException("Invoice generation error: " + e.getMessage(), e);
         }
     }
 

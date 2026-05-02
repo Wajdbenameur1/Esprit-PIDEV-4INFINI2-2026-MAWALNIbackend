@@ -237,7 +237,7 @@ public class ProductRequestServiceImpl implements IProductRequestService {
                 .orElseThrow(() -> new RuntimeException("Request not found: " + requestId));
 
         if (req.getStatus() != RequestStatus.PAID) {
-            throw new IllegalStateException("La facture n'est disponible qu'après paiement.");
+            throw new IllegalStateException("Invoice is only available after payment.");
         }
 
         // Récupérer l'offre sélectionnée
@@ -255,18 +255,18 @@ public class ProductRequestServiceImpl implements IProductRequestService {
             // En-tête
             document.add(new Paragraph("MAWALNI")
                     .setFont(bold).setFontSize(22).setFontColor(new DeviceRgb(37, 99, 235)));
-            document.add(new Paragraph("Marketplace Financière pour PMEs Tunisiennes")
+            document.add(new Paragraph("Financial Marketplace for Tunisian SMEs")
                     .setFont(regular).setFontSize(10).setFontColor(new DeviceRgb(107, 114, 128)));
             document.add(new Paragraph("─────────────────────────────────────────────────────────────")
                     .setFont(regular).setFontSize(8).setFontColor(new DeviceRgb(209, 213, 219)));
 
             String invoiceNumber = String.format("DEM-2026-%04d", requestId);
-            document.add(new Paragraph("FACTURE : " + invoiceNumber)
+            document.add(new Paragraph("INVOICE: " + invoiceNumber)
                     .setFont(bold).setFontSize(14).setFontColor(new DeviceRgb(17, 24, 39)));
-            document.add(new Paragraph("Date : " +
+            document.add(new Paragraph("Date: " +
                     (req.getCreatedAt() != null ? req.getCreatedAt().toLocalDate().toString() : "N/A"))
                     .setFont(regular).setFontSize(10));
-            document.add(new Paragraph("Statut : PAYÉE ✓")
+            document.add(new Paragraph("Status: PAID ✓")
                     .setFont(bold).setFontSize(10).setFontColor(new DeviceRgb(22, 163, 74)));
             document.add(new Paragraph(" "));
 
@@ -274,54 +274,54 @@ public class ProductRequestServiceImpl implements IProductRequestService {
             document.add(new Paragraph("CLIENT")
                     .setFont(bold).setFontSize(11).setFontColor(new DeviceRgb(37, 99, 235)));
             if (req.getClient() != null) {
-                document.add(new Paragraph("Nom : " + req.getClient().getName())
+                document.add(new Paragraph("Name: " + req.getClient().getName())
                         .setFont(regular).setFontSize(10));
             }
             document.add(new Paragraph(" "));
 
-            // Détails demande
-            document.add(new Paragraph("DÉTAILS DE LA DEMANDE")
+            // Request details
+            document.add(new Paragraph("REQUEST DETAILS")
                     .setFont(bold).setFontSize(11).setFontColor(new DeviceRgb(37, 99, 235)));
-            document.add(new Paragraph("Produit : " + req.getProductName()).setFont(regular).setFontSize(10));
-            document.add(new Paragraph("Description : " + req.getDescription()).setFont(regular).setFontSize(10));
-            document.add(new Paragraph("Quantité : " + req.getQuantity()).setFont(regular).setFontSize(10));
-            document.add(new Paragraph("Secteur : " + req.getSector()).setFont(regular).setFontSize(10));
+            document.add(new Paragraph("Product: " + req.getProductName()).setFont(regular).setFontSize(10));
+            document.add(new Paragraph("Description: " + req.getDescription()).setFont(regular).setFontSize(10));
+            document.add(new Paragraph("Quantity: " + req.getQuantity()).setFont(regular).setFontSize(10));
+            document.add(new Paragraph("Sector: " + req.getSector()).setFont(regular).setFontSize(10));
             document.add(new Paragraph(" "));
 
-            // Livraison
-            document.add(new Paragraph("LIVRAISON")
+            // Delivery
+            document.add(new Paragraph("DELIVERY")
                     .setFont(bold).setFontSize(11).setFontColor(new DeviceRgb(37, 99, 235)));
             if (req.getDeliveryType() == DeliveryType.HOME_DELIVERY) {
-                document.add(new Paragraph("Mode : Livraison à domicile").setFont(regular).setFontSize(10));
+                document.add(new Paragraph("Method: Home Delivery").setFont(regular).setFontSize(10));
             } else {
-                document.add(new Paragraph("Mode : Point relais").setFont(regular).setFontSize(10));
+                document.add(new Paragraph("Method: Relay Point").setFont(regular).setFontSize(10));
                 if (req.getRelayPointName() != null) {
-                    document.add(new Paragraph("Point : " + req.getRelayPointName()).setFont(regular).setFontSize(10));
-                    document.add(new Paragraph("Adresse : " + req.getRelayPointAddress()).setFont(regular).setFontSize(10));
+                    document.add(new Paragraph("Point: " + req.getRelayPointName()).setFont(regular).setFontSize(10));
+                    document.add(new Paragraph("Address: " + req.getRelayPointAddress()).setFont(regular).setFontSize(10));
                 }
             }
             document.add(new Paragraph(" "));
 
-            // Offre sélectionnée
+            // Selected offer
             if (selectedOffer != null) {
-                document.add(new Paragraph("OFFRE ACCEPTÉE")
+                document.add(new Paragraph("ACCEPTED OFFER")
                         .setFont(bold).setFontSize(11).setFontColor(new DeviceRgb(37, 99, 235)));
-                document.add(new Paragraph("Partenaire : " +
+                document.add(new Paragraph("Partner: " +
                         (selectedOffer.getPartnerEntreprise() != null ? selectedOffer.getPartnerEntreprise().getIdentification() : "N/A"))
                         .setFont(regular).setFontSize(10));
                 if (selectedOffer.getEstimatedDeliveryDate() != null) {
-                    document.add(new Paragraph("Date de livraison : " + selectedOffer.getEstimatedDeliveryDate())
+                    document.add(new Paragraph("Delivery date: " + selectedOffer.getEstimatedDeliveryDate())
                             .setFont(regular).setFontSize(10));
                 }
                 document.add(new Paragraph(" "));
 
-                // Tableau prix
+                // Price table
                 float[] colWidths = {300f, 180f};
                 Table table = new Table(colWidths);
                 table.setWidth(UnitValue.createPercentValue(100));
                 table.addHeaderCell(new Cell().add(new Paragraph("Description").setFont(bold).setFontSize(10))
                         .setBackgroundColor(new DeviceRgb(239, 246, 255)).setPadding(8));
-                table.addHeaderCell(new Cell().add(new Paragraph("Montant").setFont(bold).setFontSize(10))
+                table.addHeaderCell(new Cell().add(new Paragraph("Amount").setFont(bold).setFontSize(10))
                         .setBackgroundColor(new DeviceRgb(239, 246, 255)).setPadding(8));
 
                 table.addCell(new Cell().add(new Paragraph(req.getProductName() + " × " + req.getQuantity())
@@ -336,18 +336,18 @@ public class ProductRequestServiceImpl implements IProductRequestService {
                 double tax = Math.round(ht * 0.07 * 100) / 100.0;
                 double ttc = Math.round(ht * 1.07 * 100) / 100.0;
 
-                document.add(new Paragraph("Montant HT : " + String.format("%.2f TND", ht)).setFont(regular).setFontSize(10));
-                document.add(new Paragraph("TVA (7%) : " + String.format("%.2f TND", tax)).setFont(regular).setFontSize(10));
+                document.add(new Paragraph("Amount (excl. tax): " + String.format("%.2f TND", ht)).setFont(regular).setFontSize(10));
+                document.add(new Paragraph("VAT (7%): " + String.format("%.2f TND", tax)).setFont(regular).setFontSize(10));
                 document.add(new Paragraph("─────────────────────────────────────────────────────────────")
                         .setFont(regular).setFontSize(8).setFontColor(new DeviceRgb(209, 213, 219)));
-                document.add(new Paragraph("TOTAL TTC : " + String.format("%.2f TND", ttc))
+                document.add(new Paragraph("TOTAL INCL. TAX: " + String.format("%.2f TND", ttc))
                         .setFont(bold).setFontSize(13).setFontColor(new DeviceRgb(37, 99, 235)));
             }
 
             document.add(new Paragraph(" "));
             document.add(new Paragraph("─────────────────────────────────────────────────────────────")
                     .setFont(regular).setFontSize(8).setFontColor(new DeviceRgb(209, 213, 219)));
-            document.add(new Paragraph("Merci pour votre confiance — Mawalni © 2026")
+            document.add(new Paragraph("Thank you for your trust — Mawalni © 2026")
                     .setFont(regular).setFontSize(9)
                     .setFontColor(new DeviceRgb(156, 163, 175))
                     .setTextAlignment(TextAlignment.CENTER));
@@ -355,7 +355,7 @@ public class ProductRequestServiceImpl implements IProductRequestService {
             document.close();
             return baos.toByteArray();
         } catch (Exception e) {
-            throw new RuntimeException("Erreur génération facture : " + e.getMessage(), e);
+            throw new RuntimeException("Invoice generation error: " + e.getMessage(), e);
         }
     }
 }
