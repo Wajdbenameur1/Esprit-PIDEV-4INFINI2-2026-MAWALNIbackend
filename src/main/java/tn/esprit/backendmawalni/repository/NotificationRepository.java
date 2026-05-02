@@ -33,4 +33,14 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Modifying
     @Query("DELETE FROM Notification n WHERE n.read = true AND n.createdAt < :cutoff")
     void deleteOldRead(@Param("cutoff") java.time.LocalDateTime cutoff);
+
+    /** Vérifier si une notification existe déjà pour éviter les doublons */
+    boolean existsByUser_UserIdAndEntityIdAndEntityTypeAndTitle(
+            Long userId,
+            Long entityId,
+            String entityType,
+            String title
+    );
+
+
 }

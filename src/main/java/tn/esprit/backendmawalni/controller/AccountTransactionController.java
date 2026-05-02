@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/transactions")
+@RequestMapping({"/api/transactions", "/api/account-transactions"})
 @CrossOrigin(origins = "*")
 public class AccountTransactionController {
 

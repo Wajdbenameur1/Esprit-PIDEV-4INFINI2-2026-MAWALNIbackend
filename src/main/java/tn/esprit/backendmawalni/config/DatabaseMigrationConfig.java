@@ -34,5 +34,13 @@ public class DatabaseMigrationConfig {
         } catch (Exception e) {
             log.debug("[Migration] chat_message.content alter skipped: {}", e.getMessage());
         }
+
+        // ── blocked_account.status → VARCHAR(30) (PENDING_ADMIN_APPROVAL = 22 chars) ──
+        try {
+            jdbc.execute("ALTER TABLE blocked_account MODIFY COLUMN status VARCHAR(30) NOT NULL");
+            log.info("[Migration] blocked_account.status widened to VARCHAR(30)");
+        } catch (Exception e) {
+            log.debug("[Migration] blocked_account.status alter skipped: {}", e.getMessage());
+        }
     }
 }

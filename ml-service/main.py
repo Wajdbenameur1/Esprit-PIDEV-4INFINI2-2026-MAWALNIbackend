@@ -288,3 +288,119 @@ def suggest_comments(req: SuggestionRequest):
         suggestions.append(template.format(topic=topic))
 
     return {"suggestions": suggestions}
+
+
+# ── Credit Scoring ────────────────────────────────────────────────────────────
+
+class CreditScoringRequest(BaseModel):
+    salary: float = 0.0
+    email_verified: int = 0
+    bank_verified: int = 0
+    id_verified: int = 0
+    payslip_verified: int = 0
+    is_owner: int = 0
+    is_married: int = 0
+    number_of_children: int = 0
+    is_active: int = 1
+    total_loans: float = 0.0
+    loan_approval_rate: float = 0.0
+    loan_rejection_rate: float = 0.0
+    avg_loan_amount: float = 0.0
+    avg_interest_rate: float = 0.0
+    avg_duration: float = 0.0
+    has_insurance: int = 0
+    total_repayments: float = 0.0
+    late_payment_rate: float = 0.0
+    payment_reliability: float = 1.0
+    total_paid_amount: float = 0.0
+    avg_payment_amount: float = 0.0
+    total_penalties: float = 0.0
+    months_with_penalty: float = 0.0
+    avg_risk_score: float = 50.0
+    avg_debt_ratio: float = 0.35
+    avg_cash_flow: float = 0.0
+    avg_location_risk: float = 0.5
+    avg_sector_risk: float = 0.5
+    high_risk_count: float = 0.0
+    low_risk_count: float = 0.0
+    approved_reco: int = 0
+    nb_assessments: float = 0.0
+    avg_revenue: float = 0.0
+    avg_cash_flow_fin: float = 0.0
+    avg_debt_ratio_fin: float = 0.35
+    pct_positive_cf: float = 0.5
+
+
+@app.post("/credit-score")
+def credit_score(req: CreditScoringRequest):
+    """
+    Rule-based credit scoring — returns a banking score (0-850),
+    solvency probability, category and decision.
+    """
+    score = 500.0  # base score
+
+    # ── Verification bonuses ──────────────────────────────────────────────
+    score += req.email_verified   * 20
+    score += req.bank_verified    * 40
+    score += req.id_verified      * 30
+    score += req.payslip_verified * 30
+
+    # ── Salary ───────────────────────────────────────────────────────────
+    if req.salary > 5000:   score += 60
+    elif req.salary > 3000: score += 40
+    elif req.salary > 1500: score += 20
+    elif req.salary > 0:    score += 5
+    else:                   score -= 30
+
+    # ── Loan history ─────────────────────────────────────────────────────
+    score += req.loan_approval_rate  * 50
+    score -= req.loan_rejection_rate * 30
+    score -= req.late_payment_rate   * 80
+    score += req.payment_reliability * 60
+    score += req.has_insurance       * 20
+
+    # ── Penalties ────────────────────────────────────────────────────────
+    score -= min(req.total_penalties / 100, 50)
+    score -= min(req.months_with_penalty * 5, 40)
+
+    # ── Risk ─────────────────────────────────────────────────────────────
+    score -= (req.avg_risk_score / 100) * 60
+    score -= req.avg_debt_ratio * 80
+    if req.avg_cash_flow < 0:
+        score -= min(abs(req.avg_cash_flow) / 500, 50)
+    else:
+        score += min(req.avg_cash_flow / 1000, 30)
+
+    # ── Financial snapshots ───────────────────────────────────────────────
+    score += req.pct_positive_cf * 30
+    score -= req.avg_debt_ratio_fin * 40
+
+    # ── Ownership / family ────────────────────────────────────────────────
+    score += req.is_owner * 15
+    score -= req.number_of_children * 3
+
+    # ── Clamp to 300-850 ─────────────────────────────────────────────────
+    banking_score = float(round(max(300.0, min(850.0, score)), 1))
+
+    # ── Solvency probability ──────────────────────────────────────────────
+    prob = round((banking_score - 300) / 550, 4)
+
+    # ── Category & decision ───────────────────────────────────────────────
+    if banking_score >= 750:
+        category, decision, note = "EXCELLENT", "APPROVED", "Excellent credit profile"
+    elif banking_score >= 650:
+        category, decision, note = "GOOD", "APPROVED", "Good credit profile"
+    elif banking_score >= 550:
+        category, decision, note = "FAIR", "REVIEW", "Acceptable profile — manual review recommended"
+    elif banking_score >= 450:
+        category, decision, note = "POOR", "REJECTED", "Weak profile — high risk"
+    else:
+        category, decision, note = "VERY_POOR", "REJECTED", "Very high risk — loan not recommended"
+
+    return JSONResponse(content={
+        "probabilitySolvency": prob,
+        "bankingScore": banking_score,
+        "category": category,
+        "decision": decision,
+        "note": note
+    })

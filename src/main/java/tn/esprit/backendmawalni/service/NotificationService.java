@@ -326,4 +326,36 @@ public class NotificationService {
         if (n.getUser() != null) dto.setUserId(n.getUser().getUserId());
         return dto;
     }
+
+    public void notifyAdminsInfo(String title,
+                                 String message,
+                                 String redirectUrl,
+                                 Long entityId,
+                                 String entityType) {
+
+        userRepo.findAll().stream()
+                .filter(u -> u.getRole() != null && "ADMIN".equalsIgnoreCase(u.getRole().name()))
+                .forEach(admin -> {
+                    boolean alreadyExists = entityId != null
+                            && entityType != null
+                            && notifRepo.existsByUser_UserIdAndEntityIdAndEntityTypeAndTitle(
+                            admin.getUserId(),
+                            entityId,
+                            entityType,
+                            title
+                    );
+
+                    if (!alreadyExists) {
+                        send(
+                                admin.getUserId(),
+                                NotificationType.INFO,
+                                title,
+                                message,
+                                redirectUrl,
+                                entityId,
+                                entityType
+                        );
+                    }
+                });
+    }
 }
