@@ -144,20 +144,20 @@ public class MlServiceLauncher {
     }
 
     private Path findMlServiceDir() {
-        // 1. Cherche d'abord fraud-ml (Elbheyem)
-        for (String candidate : List.of("fraud-ml", "../fraud-ml")) {
-            Path p = Path.of(candidate);
-            if (Files.exists(p.resolve("fraud_api.py"))) {
-                log.info("[MlService] Found fraud-ml directory: {}", p.toAbsolutePath());
-                return p;
-            }
-        }
-
-        // 2. Cherche ensuite ml-service (collègues) — inchangé
+        // 1. Cherche d'abord ml-service (BO3/BO4 + credit-score + comments)
         for (String candidate : List.of("ml-service", "../ml-service", "backend-mawalni/ml-service")) {
             Path p = Path.of(candidate);
             if (Files.exists(p.resolve("main.py"))) {
                 log.info("[MlService] Found ml-service directory: {}", p.toAbsolutePath());
+                return p;
+            }
+        }
+
+        // 2. Fallback fraud-ml si ml-service introuvable
+        for (String candidate : List.of("fraud-ml", "../fraud-ml")) {
+            Path p = Path.of(candidate);
+            if (Files.exists(p.resolve("fraud_api.py"))) {
+                log.info("[MlService] Found fraud-ml directory: {}", p.toAbsolutePath());
                 return p;
             }
         }

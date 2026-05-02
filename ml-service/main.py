@@ -404,3 +404,71 @@ def credit_score(req: CreditScoringRequest):
         "decision": decision,
         "note": note
     })
+
+
+# ── Fraud Detection ───────────────────────────────────────────────────────────
+
+class FraudRequest(BaseModel):
+    amount: float = 0.0
+    txn_hour: int = 12
+    txn_day: int = 0
+    card_status: str = "ACTIVE"
+    avg_amount: float = 0.0
+    is_high_risk: int = 0
+    risk_score: float = 0.0
+
+
+@app.post("/predict")
+def predict_fraud(req: FraudRequest):
+    """
+    Rule-based fraud detection — returns fraud_score (0-100), fraud_probability and label.
+    """
+    score = 0.0
+
+    # ── Amount anomaly ────────────────────────────────────────────
+    if req.avg_amount > 0:
+        ratio = req.amount / req.avg_amount
+        if ratio > 5:    score += 35
+        elif ratio > 3:  score += 20
+        elif ratio > 2:  score += 10
+
+    # ── Night transaction ─────────────────────────────────────────
+    if req.txn_hour >= 23 or req.txn_hour < 6:
+        score += 20
+
+    # ── Card status ───────────────────────────────────────────────
+    if req.card_status in ("BLOCKED", "SUSPENDED"):
+        score += 30
+
+    # ── High risk flag ────────────────────────────────────────────
+    if req.is_high_risk == 1:
+        score += 25
+
+    # ── Risk score ────────────────────────────────────────────────
+    if req.risk_score >= 70:   score += 20
+    elif req.risk_score >= 50: score += 10
+
+    # ── Large amount ──────────────────────────────────────────────
+    if req.amount > 5000:   score += 15
+    elif req.amount > 2000: score += 8
+    elif req.amount > 1000: score += 4
+
+    # ── Weekend ───────────────────────────────────────────────────
+    if req.txn_day >= 5:  # Saturday=5, Sunday=6
+        score += 5
+
+    fraud_score = int(min(100, round(score)))
+    fraud_probability = round(fraud_score / 100.0, 4)
+
+    if fraud_score >= 70:
+        label = "FRAUD"
+    elif fraud_score >= 40:
+        label = "SUSPICIOUS"
+    else:
+        label = "NORMAL"
+
+    return JSONResponse(content={
+        "fraud_score": fraud_score,
+        "fraud_probability": fraud_probability,
+        "label": label
+    })

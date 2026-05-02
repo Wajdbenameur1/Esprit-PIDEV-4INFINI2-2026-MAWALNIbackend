@@ -49,14 +49,13 @@ public class FraudScoreServiceImpl implements IFraudScoreService {
                 .collect(Collectors.toList());
     }
 
-    // ── Toutes les transactions avec score >= 40 ──────────────────
+    // ── Toutes les transactions analysées (score >= 0) ───────────
     @Override
     @Transactional(readOnly = true)
     public List<FraudScoreDTO> getHighRiskTransactions() {
         return transactionRepo.findAll()
                 .stream()
                 .map(this::buildDTO)
-                .filter(dto -> dto.getFraudScore() >= 40)
                 .sorted(Comparator.comparingInt(FraudScoreDTO::getFraudScore).reversed())
                 .collect(Collectors.toList());
     }
