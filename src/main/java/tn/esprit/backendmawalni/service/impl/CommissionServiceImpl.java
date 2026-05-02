@@ -135,7 +135,28 @@ public class CommissionServiceImpl implements ICommissionService {
 
             Cell logoCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
                     .setBackgroundColor(headerBg).setPadding(20);
-            logoCell.add(new Paragraph("MAWALNI").setFont(bold).setFontSize(26).setFontColor(white));
+
+            // Logo + nom sur la même ligne
+            Table brandRow = new Table(UnitValue.createPercentArray(new float[]{12, 88}))
+                    .setWidth(UnitValue.createPercentValue(100)).setMarginBottom(4);
+            Cell imgCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
+                    .setVerticalAlignment(com.itextpdf.layout.properties.VerticalAlignment.MIDDLE).setPadding(0);
+            try {
+                java.io.InputStream logoStream = getClass().getClassLoader().getResourceAsStream("mawalni-logo.png");
+                if (logoStream != null) {
+                    com.itextpdf.io.image.ImageData imgData = com.itextpdf.io.image.ImageDataFactory.create(logoStream.readAllBytes());
+                    com.itextpdf.layout.element.Image logoImg = new com.itextpdf.layout.element.Image(imgData)
+                            .setHeight(24).setAutoScaleWidth(true);
+                    imgCell.add(logoImg);
+                }
+            } catch (Exception ignored) {}
+            brandRow.addCell(imgCell);
+            Cell nameCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER)
+                    .setVerticalAlignment(com.itextpdf.layout.properties.VerticalAlignment.MIDDLE).setPadding(0).setPaddingLeft(8);
+            nameCell.add(new Paragraph("MAWALNI").setFont(bold).setFontSize(26).setFontColor(white).setMargin(0));
+            brandRow.addCell(nameCell);
+            logoCell.add(brandRow);
+
             logoCell.add(new Paragraph("Rapport de Commission Mensuel").setFont(regular).setFontSize(9)
                     .setFontColor(new DeviceRgb(147, 197, 253)));
             header.addCell(logoCell);
