@@ -8,10 +8,14 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backendmawalni.dto.ApiResponse;
 import tn.esprit.backendmawalni.dto.CardAccountDTO;
 import tn.esprit.backendmawalni.entities.enums.AccountStatus;
+import tn.esprit.backendmawalni.exceptions.AccountAlreadyExistsException;
+import tn.esprit.backendmawalni.repository.UserRepository;
 import tn.esprit.backendmawalni.service.ICardAccountService;
 
 import java.math.BigDecimal;
@@ -20,16 +24,16 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/card-accounts")
-// PAS de @CrossOrigin ici — géré globalement par SecurityConfig.corsConfigurationSource()
-// Un @CrossOrigin en plus provoquerait un header Access-Control-Allow-Origin dupliqué
 public class CardAccountController {
 
     private static final Logger log = LoggerFactory.getLogger(CardAccountController.class);
     private final ICardAccountService accountService;
+    private final UserRepository userRepository;
 
     @Autowired
-    public CardAccountController(ICardAccountService accountService) {
+    public CardAccountController(ICardAccountService accountService, UserRepository userRepository) {
         this.accountService = accountService;
+        this.userRepository = userRepository;
     }
 
     // ── CRUD ──────────────────────────────────────────────────────────────────
@@ -38,9 +42,14 @@ public class CardAccountController {
     public ResponseEntity<ApiResponse<CardAccountDTO>> createAccount(
             @Valid @RequestBody CardAccountDTO accountDTO) {
         log.info("REST request to create virtual card account");
-        CardAccountDTO created = accountService.createAccount(accountDTO);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(created, "Compte virtuel créé avec succès"));
+        try {
+            CardAccountDTO created = accountService.createAccount(accountDTO);
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success(created, "Virtual card account created successfully"));
+        } catch (AccountAlreadyExistsException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error(e.getMessage()));
+        }
     }
 
     @GetMapping
@@ -159,10 +168,30 @@ public class CardAccountController {
         log.info("REST request to recharge account ID: {} with amount: {}", id, amount);
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return ResponseEntity.badRequest()
-                    .body(ApiResponse.error("Le montant doit être positif"));
+                    .body(ApiResponse.error("Amount must be positive"));
         }
         CardAccountDTO result = accountService.creditFromTransaction(id, amount);
         return ResponseEntity.ok(ApiResponse.success(result,
-                "Compte rechargé de " + amount + " DT avec succès"));
+                "Account recharged by " + amount + " TND successfully"));
+    }
+
+    // ── Check existing account/card for authenticated user ────────────────────
+
+    @GetMapping("/check-existing")
+    public ResponseEntity<?> checkExisting() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "UNAUTHORIZED", "message", "Authentication required"));
+        }
+        String email = auth.getName();
+        var userOpt = userRepository.findByEmail(email);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "USER_NOT_FOUND", "message", "User not found"));
+        }
+        Long userId = userOpt.get().getUserId();
+        java.util.Map<String, Object> result = accountService.checkExistingForUser(userId);
+        return ResponseEntity.ok(result);
     }
 }

@@ -19,6 +19,7 @@ import tn.esprit.backendmawalni.repository.MicroloanRepository;
 import tn.esprit.backendmawalni.repository.ProjectRepository;
 import tn.esprit.backendmawalni.repository.RepaymentScheduleRowRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
+import tn.esprit.backendmawalni.service.SystemConfigService;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -35,6 +36,7 @@ public class MicroloanService {
     private final RepaymentScheduleRowRepository scheduleRepository;
     private final NotificationService notificationService;
     private final tn.esprit.backendmawalni.repository.RepaymentRepository repaymentRepository;
+    private final SystemConfigService systemConfigService;
 
     // ── GET ALL ───────────────────────────────────────────────────────────────
     public List<MicroloanResponseDTO> getAll() {
@@ -371,7 +373,7 @@ public class MicroloanService {
             overdue = true;
             long monthsOverdue = Math.max(1,
                     java.time.temporal.ChronoUnit.MONTHS.between(row.getDueDate(), java.time.LocalDate.now()));
-            penalty = Math.round(row.getTotal() * 0.0125 * monthsOverdue * 100.0) / 100.0;
+            penalty = Math.round(row.getTotal() * (systemConfigService.getDouble(SystemConfigService.MICROLOAN_PENALTY_RATE) / 100.0) * monthsOverdue * 100.0) / 100.0;
             // Use backend stored penalty if larger (scheduler may have set it)
             penalty = Math.max(penalty, row.getPenaltyAmount() != null ? row.getPenaltyAmount() : 0.0);
         }

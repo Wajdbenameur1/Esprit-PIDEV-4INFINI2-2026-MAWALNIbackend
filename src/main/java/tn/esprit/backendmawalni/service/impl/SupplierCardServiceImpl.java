@@ -9,6 +9,7 @@ import tn.esprit.backendmawalni.dto.SupplierCardDTO;
 import tn.esprit.backendmawalni.entities.CardAccount;
 import tn.esprit.backendmawalni.entities.SupplierCard;
 import tn.esprit.backendmawalni.entities.enums.CardStatus;
+import tn.esprit.backendmawalni.exceptions.CardAlreadyExistsException;
 import tn.esprit.backendmawalni.exceptions.ResourceNotFoundException;
 import tn.esprit.backendmawalni.repository.CardAccountRepository;
 import tn.esprit.backendmawalni.repository.SupplierCardRepository;
@@ -38,6 +39,14 @@ public class SupplierCardServiceImpl implements ISupplierCardService {
     @Override
     public SupplierCardDTO createCard(SupplierCardDTO cardDTO) {
         log.info("Creating new supplier card for account ID: {}", cardDTO.getAccountId());
+
+        // ── One card per account check ────────────────────────────────────────
+        if (cardDTO.getAccountId() != null) {
+            long existingCards = cardRepository.countByCardAccountAccountId(cardDTO.getAccountId());
+            if (existingCards > 0) {
+                throw new CardAlreadyExistsException();
+            }
+        }
 
         SupplierCard card = new SupplierCard();
 

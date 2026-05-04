@@ -30,4 +30,8 @@ public interface ICardAccountService {
     // ── Opérations virtuelles (débitées via transactions) ─────────────────────
     CardAccountDTO creditFromTransaction(Long accountId, BigDecimal amount);
     CardAccountDTO debitFromTransaction(Long accountId, BigDecimal amount);
+
+    // ── One-account-per-user check ────────────────────────────────────────────
+    boolean existsByUserId(Long userId);
+    java.util.Map<String, Object> checkExistingForUser(Long userId);
 }

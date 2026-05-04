@@ -7,8 +7,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.backendmawalni.dto.CardAccountDTO;
 import tn.esprit.backendmawalni.entities.CardAccount;
+import tn.esprit.backendmawalni.entities.SupplierCard;
 import tn.esprit.backendmawalni.entities.User;
 import tn.esprit.backendmawalni.entities.enums.AccountStatus;
+import tn.esprit.backendmawalni.exceptions.AccountAlreadyExistsException;
 import tn.esprit.backendmawalni.exceptions.ResourceNotFoundException;
 import tn.esprit.backendmawalni.repository.CardAccountRepository;
 import tn.esprit.backendmawalni.repository.UserRepository;
@@ -41,6 +43,15 @@ public class CardAccountServiceImpl implements ICardAccountService {
     @Override
     public CardAccountDTO createAccount(CardAccountDTO accountDTO) {
         log.info("Creating new virtual card account");
+
+        // ── One account per user check ────────────────────────────────────────
+        if (accountDTO.getUserId() != null) {
+            boolean alreadyExists = accountRepository.findAll().stream()
+                    .anyMatch(a -> a.getUser() != null && a.getUser().getUserId().equals(accountDTO.getUserId()));
+            if (alreadyExists) {
+                throw new AccountAlreadyExistsException();
+            }
+        }
 
         CardAccount account = new CardAccount();
         account.setAccountNumber(accountDTO.getAccountNumber());
@@ -242,6 +253,43 @@ public class CardAccountServiceImpl implements ICardAccountService {
 
         account.setBalance(account.getBalance().subtract(amount));
         return convertToDTO(accountRepository.save(account));
+    }
+
+    // ── One-account-per-user check ────────────────────────────────────────────
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existsByUserId(Long userId) {
+        return accountRepository.findAll().stream()
+                .anyMatch(a -> a.getUser() != null && a.getUser().getUserId().equals(userId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Object> checkExistingForUser(Long userId) {
+        java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
+
+        java.util.Optional<CardAccount> accountOpt = accountRepository.findAll().stream()
+                .filter(a -> a.getUser() != null && a.getUser().getUserId().equals(userId))
+                .findFirst();
+
+        boolean hasAccount = accountOpt.isPresent();
+        result.put("hasAccount", hasAccount);
+        result.put("accountStatus", hasAccount ? accountOpt.get().getStatus().name() : null);
+
+        boolean hasCard = false;
+        String cardStatus = null;
+        if (hasAccount) {
+            java.util.List<SupplierCard> cards = accountOpt.get().getSupplierCards();
+            hasCard = cards != null && !cards.isEmpty();
+            if (hasCard) {
+                cardStatus = cards.get(0).getStatus().name();
+            }
+        }
+        result.put("hasCard", hasCard);
+        result.put("cardStatus", cardStatus);
+
+        return result;
     }
 
     // ── Conversion entité → DTO ───────────────────────────────────────────────

@@ -43,4 +43,13 @@ public interface AccountTransactionRepository extends JpaRepository<AccountTrans
     @Query("SELECT COUNT(t) FROM AccountTransaction t " +
             "WHERE t.supplierCard.supplierCardId = :cardId AND t.transactionDate > :since")
     long countByCardIdAndDateAfter(@Param("cardId") Long cardId, @Param("since") LocalDateTime since);
+
+    // ── User-level stats for fraud detection ─────────────────────────────────
+
+    @Query("SELECT t FROM AccountTransaction t WHERE t.supplierCard.cardAccount.user.userId = :userId ORDER BY t.transactionDate DESC")
+    List<AccountTransaction> findTop30ByUserId(@Param("userId") Long userId, org.springframework.data.domain.Pageable pageable);
+
+    @Query("SELECT COUNT(t) FROM AccountTransaction t " +
+            "WHERE t.supplierCard.cardAccount.user.userId = :userId AND t.transactionDate > :since")
+    long countByUserIdAndDateAfter(@Param("userId") Long userId, @Param("since") LocalDateTime since);
 }
