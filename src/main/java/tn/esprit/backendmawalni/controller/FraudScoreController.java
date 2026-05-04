@@ -7,7 +7,6 @@ import tn.esprit.backendmawalni.dto.FraudScoreDTO;
 import tn.esprit.backendmawalni.service.IFraudScoreService;
 
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/fraud")
@@ -30,14 +29,5 @@ public class FraudScoreController {
     @GetMapping("/high-risk")
     public ResponseEntity<List<FraudScoreDTO>> highRisk() {
         return ResponseEntity.ok(fraudScoreService.getHighRiskTransactions());
-    }
-
-    /**
-     * Returns historicalAverage (avg of last 30 tx) and nbTx24h for a user.
-     * Called by Angular BEFORE submitting fraud analysis so values are never hardcoded.
-     */
-    @GetMapping("/user-stats/{userId}")
-    public ResponseEntity<Map<String, Object>> userStats(@PathVariable Long userId) {
-        return ResponseEntity.ok(fraudScoreService.getUserStats(userId));
     }
 }

@@ -1,42 +1,5 @@
 package tn.esprit.backendmawalni.service.impl;
 
-/*
- * ══════════════════════════════════════════════════════════════════════════
- * FRAUD DETECTION — Rule Checklist (all 7 rules, cumulative scoring)
- * ══════════════════════════════════════════════════════════════════════════
- * NOTE: Scoring is delegated to the ML model (FastAPI /predict).
- *       The rules below describe what the model was trained on.
- *       getUserStats() provides real historicalAverage and nbTx24h.
- *
- * Rule 1 — Z-score anomaly (+25 pts)
- *   Z = (amount - historicalAverage) / (historicalAverage * 0.3)
- *   If Z > 2 → +25 points
- *
- * Rule 2 — Unusual hour (+20 pts)
- *   If hour < 6 OR hour > 22 → +20 points
- *
- * Rule 3 — High frequency (+15 pts)
- *   If nbTx24h > 10 → +15 points
- *
- * Rule 4 — Large vs account balance (+20 pts)
- *   If amount / accountBalance > 0.8 → +20 points
- *
- * Rule 5 — Large vs card balance (+20 pts)
- *   If amount / cardBalance > 0.8 → +20 points
- *
- * Rule 6 — Blocked card (+30 pts)
- *   If isCardBlocked == true → +30 points
- *
- * Rule 7 — Risky type + unusual hour (+15 pts)
- *   If transactionType == CASH_OUT OR TRANSFER AND unusual hour → +15 points
- *
- * Alert levels:
- *   score < 30  → NORMAL,   recommendedAction = "Authorize"
- *   score 30-70 → WARNING,  recommendedAction = "Review"
- *   score > 70  → CRITICAL, recommendedAction = "Block", isFraudPredicted = true
- * ══════════════════════════════════════════════════════════════════════════
- */
-
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -65,31 +28,6 @@ public class FraudScoreServiceImpl implements IFraudScoreService {
     private final TransactionRiskAssessmentRepository riskRepo;
     private final FraudMLService fraudMLService;
     private final SimpMessagingTemplate messagingTemplate;
-
-    // ── User stats for fraud detection (historicalAverage + nbTx24h) ─────────
-    @Override
-    @Transactional(readOnly = true)
-    public java.util.Map<String, Object> getUserStats(Long userId) {
-        // Last 30 transactions for historical average
-        java.util.List<AccountTransaction> last30 = transactionRepo.findTop30ByUserId(
-                userId,
-                org.springframework.data.domain.PageRequest.of(0, 30)
-        );
-
-        double historicalAverage = last30.stream()
-                .mapToDouble(t -> t.getAmount().doubleValue())
-                .average()
-                .orElse(0.0);
-
-        // Count transactions in last 24 hours
-        java.time.LocalDateTime since24h = java.time.LocalDateTime.now().minusHours(24);
-        long nbTx24h = transactionRepo.countByUserIdAndDateAfter(userId, since24h);
-
-        java.util.Map<String, Object> stats = new java.util.LinkedHashMap<>();
-        stats.put("historicalAverage", Math.round(historicalAverage * 100.0) / 100.0);
-        stats.put("nbTx24h", (int) nbTx24h);
-        return stats;
-    }
 
     // ── Score une seule transaction par ID ────────────────────────
     @Override

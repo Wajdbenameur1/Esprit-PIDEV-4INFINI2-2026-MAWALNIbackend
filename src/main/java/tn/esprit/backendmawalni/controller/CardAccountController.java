@@ -168,30 +168,10 @@ public class CardAccountController {
         log.info("REST request to recharge account ID: {} with amount: {}", id, amount);
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return ResponseEntity.badRequest()
-                    .body(ApiResponse.error("Amount must be positive"));
+                    .body(ApiResponse.error("Le montant doit être positif"));
         }
         CardAccountDTO result = accountService.creditFromTransaction(id, amount);
         return ResponseEntity.ok(ApiResponse.success(result,
-                "Account recharged by " + amount + " TND successfully"));
-    }
-
-    // ── Check existing account/card for authenticated user ────────────────────
-
-    @GetMapping("/check-existing")
-    public ResponseEntity<?> checkExisting() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "UNAUTHORIZED", "message", "Authentication required"));
-        }
-        String email = auth.getName();
-        var userOpt = userRepository.findByEmail(email);
-        if (userOpt.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("error", "USER_NOT_FOUND", "message", "User not found"));
-        }
-        Long userId = userOpt.get().getUserId();
-        java.util.Map<String, Object> result = accountService.checkExistingForUser(userId);
-        return ResponseEntity.ok(result);
+                "Compte rechargé de " + amount + " DT avec succès"));
     }
 }

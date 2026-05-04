@@ -142,7 +142,7 @@ public class Bo1ServiceLauncher {
     private void installDependencies(Path workDir) {
         Path reqFile = workDir.resolve("requirements.txt");
         if (!Files.exists(reqFile)) return;
-        log.info("[BO1] Installing/verifying Python dependencies...");
+                                                                                    log.info("[BO1] Installing/verifying Python dependencies...");
         try {
             ProcessBuilder pipPb = new ProcessBuilder(
                 detectPython(), "-m", "pip", "install", "-r", reqFile.toString(), "-q", "--exists-action", "i"
